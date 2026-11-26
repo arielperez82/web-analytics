@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import { renderHook } from "@testing-library/react";
-import { type AppRouterInstance, AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { type NextRouter, WithNextRouter } from "./next-test-contexts";
 import { RouterUrlSearch, useUrlSearch } from "./url-search-context";
 
 const nothing = () => undefined;
 
-const routerLandingAtOnce: AppRouterInstance = {
+const routerLandingAtOnce: NextRouter = {
   back: nothing,
   forward: nothing,
   refresh: nothing,
@@ -19,9 +19,9 @@ const routerLandingAtOnce: AppRouterInstance = {
 };
 
 const underNextRouter = ({ children }: { children: ReactNode }) => (
-  <AppRouterContext.Provider value={routerLandingAtOnce}>
+  <WithNextRouter router={routerLandingAtOnce}>
     <RouterUrlSearch>{children}</RouterUrlSearch>
-  </AppRouterContext.Provider>
+  </WithNextRouter>
 );
 
 afterEach(() => window.history.replaceState(null, "", "/"));
