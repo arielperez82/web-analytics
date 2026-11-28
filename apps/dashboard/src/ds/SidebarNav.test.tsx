@@ -146,11 +146,11 @@ describe("SidebarNav", () => {
       expect(order.indexOf("me@example.com")).toBeGreaterThan(order.indexOf(links[links.length - 1].textContent ?? ""));
     });
 
-    it("leaves the site chooser and account out when collapsed", () => {
+    it("leaves the site chooser out but keeps the account reachable when collapsed", () => {
       renderNav({ collapsed: true, site: <button type="button">demo.example.com</button>, account: <button type="button">me@example.com</button> });
 
       expect(screen.queryByRole("button", { name: "demo.example.com" })).toBeNull();
-      expect(screen.queryByRole("button", { name: "me@example.com" })).toBeNull();
+      expect(screen.getByRole("button", { name: "me@example.com" })).toBeTruthy();
     });
   });
 });

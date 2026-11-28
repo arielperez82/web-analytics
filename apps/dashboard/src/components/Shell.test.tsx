@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { installFakeApi, removeFakeApi } from "@/test/fake-api";
@@ -29,17 +29,24 @@ const renderShell = () => {
 };
 
 describe("Shell", () => {
-  it("offers the theme switcher beside the signed-in account", async () => {
+  it("keeps the theme choice out of the way until the account menu is opened", async () => {
     renderShell();
 
-    const themes = await screen.findByRole("group", { name: "Theme" });
+    const menu = await screen.findByRole("button", { name: "Account menu" });
 
-    expect(within(themes).getAllByRole("button").map((button) => button.textContent)).toEqual([
-      "System",
-      "Light",
-      "Dark",
-      "High contrast",
-    ]);
-    expect(screen.getByText("viewer@example.com")).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Theme" })).toBeNull();
+    fireEvent.click(menu);
+    const dialog = screen.getByRole("dialog", { name: "Account" });
+    expect(within(dialog).getByRole("combobox", { name: "Theme" })).toBeTruthy();
+    expect(within(dialog).getByText("viewer@example.com")).toBeTruthy();
+  });
+
+  it("keeps the account menu reachable when the sidebar is collapsed", async () => {
+    window.localStorage.setItem("sidebar-collapsed", "true");
+    renderShell();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Account menu" }));
+
+    expect(screen.getByRole("combobox", { name: "Theme" })).toBeTruthy();
   });
 });

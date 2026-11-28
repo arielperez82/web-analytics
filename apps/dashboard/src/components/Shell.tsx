@@ -1,7 +1,6 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { signOut } from "next-auth/react";
 import type { ReactNode } from "react";
 
 import { PageHeader } from "@/ds/PageHeader";
@@ -14,10 +13,10 @@ import { useEndpoint } from "@/lib/use-endpoint";
 import { rangeLabel } from "@/lib/range-label";
 import { useSidebarCollapsed } from "@/lib/use-sidebar-collapsed";
 
+import { AccountMenu } from "./AccountMenu";
 import { CompareControl } from "./CompareControl";
 import { DateRangePicker } from "./DateRangePicker";
 import { FilterMenu } from "./FilterMenu";
-import { ThemeSwitcher } from "./ThemeSwitcher";
 import { fmt, type Row } from "./ui";
 
 type TenantsLoad = ReturnType<typeof useEndpoint<Row>>;
@@ -100,15 +99,7 @@ const ShellFrame = ({
           </select>
           </>
         }
-        account={
-          <>
-            <ThemeSwitcher />
-            <span>{email}</span>
-            <button type="button" onClick={() => void signOut({ callbackUrl: "/login" })}>
-              Sign out
-            </button>
-          </>
-        }
+        account={<AccountMenu email={email} collapsed={sidebar.collapsed} />}
       />
       <div className="app">
         <PageHeader
