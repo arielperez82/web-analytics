@@ -18,6 +18,22 @@ describe("the design system foundation", () => {
     expect(ruleFor("body")).toContain("var(--font-sans)");
   });
 
+  it("opens the account menu upward from the sidebar foot, in the text colour", () => {
+    expect(ruleFor(".account-menu .account-popover")).toContain("bottom:100%");
+    expect(ruleFor(".account-menu .account-popover")).toContain("top:auto");
+    expect(ruleFor(".account-menu .account-popover")).toContain("color:var(--text)");
+  });
+
+  it("spaces the theme label from its select inside the account menu", () => {
+    expect(ruleFor(".account-menu .filter")).toContain("gap:8px");
+  });
+
+  it("keeps the account trigger quiet: a small initial, with a long email ellipsized", () => {
+    expect(ruleFor(".account-trigger")).toContain("background:none");
+    expect(ruleFor(".account-initial")).toContain("border-radius:50%");
+    expect(ruleFor(".account-email")).toContain("text-overflow:ellipsis");
+  });
+
   it("draws cards and panels with the 14px radius", () => {
     expect(ruleFor(".card")).toContain("border-radius:14px");
     expect(ruleFor(".panel")).toContain("border-radius:14px");
