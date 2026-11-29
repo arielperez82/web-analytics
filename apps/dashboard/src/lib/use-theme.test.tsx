@@ -32,7 +32,7 @@ describe("useTheme", () => {
 
   it("hands the page back to the media queries when system is chosen again", () => {
     const { result } = renderHook(() => useTheme());
-    act(() => result.current.choose("contrast"));
+    act(() => result.current.choose("light"));
 
     act(() => result.current.choose("system"));
 
@@ -41,12 +41,12 @@ describe("useTheme", () => {
 
   it("remembers the choice for the next visit", () => {
     const first = renderHook(() => useTheme());
-    act(() => first.result.current.choose("contrast"));
+    act(() => first.result.current.choose("light"));
     first.unmount();
 
     const second = renderHook(() => useTheme());
 
-    expect(second.result.current.choice).toBe("contrast");
+    expect(second.result.current.choice).toBe("light");
   });
 
   it("shows system on the first render and the saved choice straight after", () => {

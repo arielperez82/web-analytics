@@ -36,7 +36,7 @@ describe("theme script", () => {
     expect(attribute()).toBeNull();
   });
 
-  it.each(["sepia", "Dark", "", "\"><script>"])("ignores the saved value %j", (raw) => {
+  it.each(["sepia", "Dark", "", "\"><script>", "contrast"])("ignores the saved value %j", (raw) => {
     window.localStorage.setItem("theme", raw);
 
     run();

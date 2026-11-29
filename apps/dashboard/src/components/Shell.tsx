@@ -1,7 +1,6 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { signOut } from "next-auth/react";
 import type { ReactNode } from "react";
 
 import { PageHeader } from "@/ds/PageHeader";
@@ -14,10 +13,10 @@ import { useEndpoint } from "@/lib/use-endpoint";
 import { rangeLabel } from "@/lib/range-label";
 import { useSidebarCollapsed } from "@/lib/use-sidebar-collapsed";
 
+import { AccountMenu } from "./AccountMenu";
 import { CompareControl } from "./CompareControl";
 import { DateRangePicker } from "./DateRangePicker";
 import { FilterMenu } from "./FilterMenu";
-import { ThemeSwitcher } from "./ThemeSwitcher";
 import { fmt, type Row } from "./ui";
 
 type TenantsLoad = ReturnType<typeof useEndpoint<Row>>;
@@ -53,6 +52,7 @@ const ShellFrame = ({
   const pathname = usePathname();
   const onSpeed = pathname === "/speed";
   const onOverview = pathname === "/";
+  const onSettings = pathname === "/settings";
   const comparable = onOverview || onSpeed || pathname.startsWith("/reports/");
   const domains = useEndpoint<Row>("domains", { tenant_id: tenant }, settled);
   const online = useEndpoint<Row>("current_visitors", { tenant_id: tenant, domain: state.domain }, settled);
@@ -100,21 +100,19 @@ const ShellFrame = ({
           </select>
           </>
         }
-        account={
-          <>
-            <ThemeSwitcher />
-            <span>{email}</span>
-            <button type="button" onClick={() => void signOut({ callbackUrl: "/login" })}>
-              Sign out
-            </button>
-          </>
-        }
+        account={<AccountMenu email={email} collapsed={sidebar.collapsed} />}
       />
       <div className="app">
         <PageHeader
-          title={onSpeed ? "Speed Insights" : "Overview"}
-          subtitle={`${rangeLabel(state.range)} · ${zone} · ${fmt(online.data?.[0]?.sessions ?? 0)} online now`}
+          title={onSettings ? "Settings" : onSpeed ? "Speed Insights" : "Overview"}
+          subtitle={
+            onSettings
+              ? "Preferences for this browser"
+              : `${rangeLabel(state.range)} · ${zone} · ${fmt(online.data?.[0]?.sessions ?? 0)} online now`
+          }
         >
+          {!onSettings && (
+          <>
           <FilterMenu
             filters={state.filters}
             params={params}
@@ -129,8 +127,10 @@ const ShellFrame = ({
             onChange={(range) => update({ ...state, range })}
             onZoneChange={(tz) => update({ ...state, tz })}
           />
+          </>
+          )}
         </PageHeader>
-        {(filters.length > 0 || custom || onOverview) && (
+        {!onSettings && (filters.length > 0 || custom || onOverview) && (
           <div className="chips">
             {custom && (
               <button onClick={() => update({ ...state, range: { days: DEFAULT_DAYS } })}>

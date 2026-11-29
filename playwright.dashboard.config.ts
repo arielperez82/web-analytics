@@ -17,6 +17,7 @@ export default defineConfig({
     timeout: 120_000,
     env: {
       NEXT_DIST_DIR: '.next-acceptance',
+      NEXT_DEV_INDICATORS: '0',
       NODE_ENV: 'development',
       NEXTAUTH_URL: dashboardUrl,
       NEXTAUTH_SECRET: 'acceptance-nextauth-secret',

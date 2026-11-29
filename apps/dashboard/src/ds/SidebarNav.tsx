@@ -88,7 +88,7 @@ export const SidebarNav = ({ items, collapsed, onToggle, brand, site, account }:
           </li>
         ))}
       </ul>
-      {collapsed || account === undefined ? null : <div className="sidebar-account">{account}</div>}
+      {account === undefined ? null : <div className="sidebar-account">{account}</div>}
     </nav>
   );
 };

@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { installFakeApi, removeFakeApi } from "@/test/fake-api";
 
 import { Shell } from "./Shell";
 
+const location = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/",
+  usePathname: () => location.pathname,
   useRouter: () => ({ replace: () => undefined }),
   useSearchParams: () => new URLSearchParams(""),
 }));
@@ -17,6 +18,7 @@ afterEach(() => {
   cleanup();
   removeFakeApi();
   window.localStorage.clear();
+  location.pathname = "/";
 });
 
 const renderShell = () => {
@@ -29,17 +31,34 @@ const renderShell = () => {
 };
 
 describe("Shell", () => {
-  it("offers the theme switcher beside the signed-in account", async () => {
+  it("keeps settings and sign out behind the account menu, reachable when the sidebar is collapsed", async () => {
+    window.localStorage.setItem("sidebar-collapsed", "true");
     renderShell();
 
-    const themes = await screen.findByRole("group", { name: "Theme" });
+    fireEvent.click(await screen.findByRole("button", { name: "Account menu" }));
 
-    expect(within(themes).getAllByRole("button").map((button) => button.textContent)).toEqual([
-      "System",
-      "Light",
-      "Dark",
-      "High contrast",
-    ]);
-    expect(screen.getByText("viewer@example.com")).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Main" }).getAttribute("data-collapsed")).toBe("true");
+    const dialog = screen.getByRole("dialog", { name: "Account" });
+    expect(within(dialog).getByRole("link", { name: "Settings" })).toBeTruthy();
+    expect(within(dialog).getByText("viewer@example.com")).toBeTruthy();
+  });
+
+  it("shows the report filters and range controls on the overview", async () => {
+    renderShell();
+
+    expect(await screen.findByRole("button", { name: /Filters/ })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Compare to" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Quick ranges" })).toBeTruthy();
+  });
+
+  it("titles the settings page and leaves out the report filters and range controls", async () => {
+    location.pathname = "/settings";
+    renderShell();
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Filters/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Compare to" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Quick ranges" })).toBeNull();
+    expect(screen.queryByText("Showing all traffic.")).toBeNull();
   });
 });
