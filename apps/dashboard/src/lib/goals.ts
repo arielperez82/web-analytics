@@ -1,3 +1,4 @@
+import { describeEventConditions, eventMatchParam, type EventCondition, parseConditionList } from "./event-match";
 import { checkEventPattern } from "./event-pattern";
 
 export const DENOMINATORS = ["session", "visitor", "page_view", "none"] as const;
@@ -11,9 +12,11 @@ type Counted = { readonly denominator?: Denominator };
 export type PathGoal = Counted & { readonly name: string; readonly path: string };
 export type EventGoal = Counted & { readonly name: string; readonly event: string };
 export type EventPatternGoal = Counted & { readonly name: string; readonly eventPattern: string };
-export type Goal = PathGoal | EventGoal | EventPatternGoal;
+export type EventMatchGoal = Counted & { readonly name: string; readonly events: readonly EventCondition[] };
+export type Goal = PathGoal | EventGoal | EventPatternGoal | EventMatchGoal;
 
 export const isEventGoal = (goal: Goal): goal is EventGoal => "event" in goal;
+export const isEventMatchGoal = (goal: Goal): goal is EventMatchGoal => "events" in goal;
 export const isEventPatternGoal = (goal: Goal): goal is EventPatternGoal => "eventPattern" in goal;
 
 export const denominatorOf = (goal: Goal): Denominator => goal.denominator ?? DEFAULT_DENOMINATOR;
@@ -30,6 +33,14 @@ const denominatorQuery = (goal: Goal): Readonly<Record<string, string>> =>
 export const describeGoal = (goal: Goal): GoalDescription => {
   if (isEventGoal(goal))
     return { query: { goal_event: goal.event, ...denominatorQuery(goal) }, label: goal.event, key: `event:${goal.event}:${denominatorOf(goal)}:${goal.name}` };
+  if (isEventMatchGoal(goal)) {
+    const match = eventMatchParam(goal.events);
+    return {
+      query: { goal_event_match: match, ...denominatorQuery(goal) },
+      label: describeEventConditions(goal.events),
+      key: `match:${match}:${denominatorOf(goal)}:${goal.name}`,
+    };
+  }
   if (isEventPatternGoal(goal))
     return {
       query: { goal_event_pattern: goal.eventPattern, ...denominatorQuery(goal) },
@@ -68,14 +79,20 @@ const toPatternGoal = (name: string, label: string, eventPattern: unknown): Even
   return check.valid ? { name, eventPattern } : `${label} has an unsafe eventPattern: ${check.reason}`;
 };
 
+const toMatchGoal = (name: string, label: string, events: unknown): EventMatchGoal | string => {
+  const conditions = parseConditionList(events);
+  return typeof conditions === "string" ? `${label} has invalid events: ${conditions}` : { name, events: conditions };
+};
+
 const toBaseGoal = (entry: unknown, index: number): Goal | string => {
   if (!isRecord(entry)) return `Goal ${index + 1} is not an object`;
-  const { name, path, event, eventPattern } = entry;
+  const { name, path, event, eventPattern, events } = entry;
   const label = typeof name === "string" && name ? name : `Goal ${index + 1}`;
   if (typeof name !== "string" || !name.trim() || name.length > MAX_NAME_LENGTH)
     return `${label} needs a name of 1 to ${MAX_NAME_LENGTH} characters`;
-  if ([path, event, eventPattern].filter((value) => value !== undefined).length > 1)
-    return `${label} needs one of a path, an event or an eventPattern, not several`;
+  if ([path, event, eventPattern, events].filter((value) => value !== undefined).length > 1)
+    return `${label} needs one of a path, an event, events or an eventPattern, not several`;
+  if (events !== undefined) return toMatchGoal(name, label, events);
   if (eventPattern !== undefined) return toPatternGoal(name, label, eventPattern);
   if (event !== undefined)
     return typeof event === "string" && isValidGoalEvent(event)
