@@ -6,6 +6,7 @@ const dashboardUrl = `http://localhost:${DASHBOARD_PORT}`;
 export default defineConfig({
   testDir: '.',
   testMatch: ['acceptance/dashboard/**/*.spec.ts'],
+  testIgnore: ['**/.claude/**'],
   fullyParallel: true,
   reporter: 'list',
   timeout: 60_000,

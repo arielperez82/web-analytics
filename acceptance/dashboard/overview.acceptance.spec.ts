@@ -564,8 +564,9 @@ test.describe('time zone', () => {
   }) => {
     const api = await stubApi(page, routes);
     await signIn(page);
-    const calendar = page.getByRole('button', { name: /Asia\/Tokyo/ });
+    const calendar = page.getByRole('button', { name: /^More/ });
     await expect(calendar).toBeVisible();
+    await expect(calendar).not.toContainText('Asia/Tokyo');
     await calendar.click();
     await expect(page.getByLabel('Time zone')).toHaveValue('Asia/Tokyo');
     await expect
