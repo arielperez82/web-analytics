@@ -421,41 +421,50 @@ describe("proxyEndpoint", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("forwards a safe goal_event_pattern to conversions", async () => {
+  it("does not forward the retired goal_event_pattern", async () => {
     const { deps, calls } = createFakeDeps();
     const result = await proxyEndpoint(request("conversions", new URLSearchParams({ goal_event_pattern: "signup_.*" }).toString()), deps);
+    expect(calls.every((call) => !call.url.includes("goal_event_pattern"))).toBe(true);
+    expect(result.status === 400 || calls.length === 1).toBe(true);
+  });
+
+  const match = (overrides: Record<string, unknown> = {}) =>
+    JSON.stringify([{ op: "starts_with", values: ["signup_", "register_"], not: false, ignore_case: true, ...overrides }]);
+
+  it("forwards the validated conditions, not the text it was sent", async () => {
+    const { deps, calls } = createFakeDeps();
+    const twoValues = '[{"op":"equals","values":[null],"not":true,"ignore_case":false,"values":["a"]}]';
+    const result = await proxyEndpoint(request("conversions", new URLSearchParams({ goal_event_match: twoValues }).toString()), deps);
     expect(result.status).toBe(200);
-    expect(calls[0]?.url).toBe("http://tb.test/v0/pipes/conversions.json?tenant_id=acme&goal_event_pattern=signup_.*");
+    expect(new URL(calls[0]?.url ?? "").searchParams.get("goal_event_match")).toBe(
+      '[{"op":"equals","values":["a"],"not":true,"ignore_case":false}]',
+    );
+  });
+
+  it("forwards a valid goal_event_match to conversions untouched", async () => {
+    const { deps, calls } = createFakeDeps();
+    const raw = match();
+    const result = await proxyEndpoint(request("conversions", new URLSearchParams({ goal_event_match: raw }).toString()), deps);
+    expect(result.status).toBe(200);
+    expect(new URL(calls[0]?.url ?? "").searchParams.get("goal_event_match")).toBe(raw);
   });
 
   it.each([
-    ["a nested quantifier", "(a+)+"],
-    ["a backreference", "(a)\\1"],
-    ["a lookahead", "a(?=b)"],
-    ["a wrapper escape", "a)|(.*"],
-    ["an empty pattern", ""],
-    ["a pattern over the cap", "a".repeat(101)],
-    ["a space", "sign up"],
-    ["a non-ascii letter", "caf\u00e9"],
-    ["an unbounded repeat", "a{2,}"],
-    ["a lazy quantifier", "a+?"],
-    ["a repeat over the cap", "a{21}"],
-    ["a backwards class range", "[z-a]"],
-  ])("rejects %s with 400 and never calls Tinybird", async (_label, bad) => {
+    ["not JSON", "{"],
+    ["an empty list", "[]"],
+    ["a regex operator", match({ op: "regex" })],
+    ["a quote in a value", match({ values: ["a'b"] })],
+    ["a space in a value", match({ values: ["a b"] })],
+    ["a missing flag", JSON.stringify([{ op: "equals", values: ["a"], not: false }])],
+    ["an empty value", match({ values: [""] })],
+    ["too many values", match({ values: Array.from({ length: 11 }, (_, i) => `e${i}`) })],
+    ["a parameter over the cap", `[${"{},".repeat(400)}{}]`],
+  ])("rejects a goal_event_match with %s with 400 and never calls Tinybird", async (_label, bad) => {
     const { deps, calls } = createFakeDeps();
-    const query = new URLSearchParams({ goal_event_pattern: bad }).toString();
-    const result = await proxyEndpoint(request("conversions", query), deps);
+    const result = await proxyEndpoint(request("conversions", new URLSearchParams({ goal_event_match: bad }).toString()), deps);
     expect(result.status).toBe(400);
-    expect(result.body).toEqual({ error: "Invalid goal_event_pattern" });
+    expect(result.body).toEqual({ error: "Invalid goal_event_match" });
     expect(calls).toHaveLength(0);
-  });
-
-  it("forwards a repeat at the cap, so the 400 above comes from the validator and not the wiring", async () => {
-    const { deps, calls } = createFakeDeps();
-    const query = new URLSearchParams({ goal_event_pattern: "a{20}" }).toString();
-    const result = await proxyEndpoint(request("conversion_summary", query), deps);
-    expect(result.status).toBe(200);
-    expect(calls).toHaveLength(1);
   });
 
   it.each(["session", "visitor", "page_view", "none"])("forwards goal_denominator %s to conversions", async (choice) => {

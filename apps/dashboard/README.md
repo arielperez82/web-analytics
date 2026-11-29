@@ -24,19 +24,53 @@ overview says so. One panel is shown per goal; a malformed goal is dropped and i
 
 Each entry of `DASHBOARD_GOALS` has a `name` and exactly one way to recognise the conversion:
 
-| Key            | Matches                                                                                                        |
-| -------------- | -------------------------------------------------------------------------------------------------------------- |
-| `path`         | A page: starts with `/`, no `%`, `?` or `#`. A trailing slash is ignored.                                      |
-| `event`        | A tracked event by exact name (letters, digits, `_` `.` `:` `-`, at most 100). This is the default for events. |
-| `eventPattern` | A tracked event by pattern. Opt in only when one exact name is not enough, for example `signup_.*`.            |
+| Key      | Matches                                                                                                        |
+| -------- | -------------------------------------------------------------------------------------------------------------- |
+| `path`   | A page: starts with `/`, no `%`, `?` or `#`. A trailing slash is ignored.                                      |
+| `event`  | A tracked event by exact name (letters, digits, `_` `.` `:` `-`, at most 100). This is the default for events. |
+| `events` | A tracked event by conditions: a list of up to 5, see below.                                                   |
 
 ```json
 [
   { "name": "Booked", "path": "/book/confirmed" },
   { "name": "Signed up", "event": "signup_completed" },
-  { "name": "Any signup", "eventPattern": "(?:signup|register)_[a-z]+" }
+  {
+    "name": "Real signups",
+    "events": [
+      { "startsWith": ["signup_", "register_"] },
+      { "endsWith": "_test", "not": true }
+    ]
+  }
 ]
 ```
+
+### Event conditions
+
+`events` is a list of 1 to 5 conditions. A session converts when one of its events satisfies every condition.
+
+Each condition has exactly one operator, whose value is a name or a list of up to 10 names (each 1 to 100 characters):
+
+| Operator     | Matches an event name that                                           |
+| ------------ | -------------------------------------------------------------------- |
+| `equals`     | is the name                                                          |
+| `startsWith` | starts with the name                                                 |
+| `endsWith`   | ends with the name                                                   |
+| `contains`   | contains the name                                                    |
+| `glob`       | fits the name, where `*` is any run of characters and `?` is any one |
+
+- A condition with several names is satisfied by any one of them.
+- `"not": true` turns the condition around: the event must not match.
+- `"ignoreCase": true` compares without regard to case. The default is case sensitive.
+- Names use letters, digits and `_` `.` `:` `-`; a `glob` may also use `*` and `?`. A literal `_` is never a wildcard.
+  A goal with a name outside these is dropped and its error is shown on the page.
+- Conditions look at custom events only: a page view or a web vital never counts, so a goal made only of `not`
+  conditions does not convert every session that viewed a page.
+- A goal whose conditions come to more than 1000 characters once sent is refused on the page with that reason.
+- An `eventPattern` goal, from before regex goals were removed, is refused on the page: use `events`. For example
+  `{ "eventPattern": "signup_.*" }` becomes `{ "events": [{ "startsWith": "signup_" }] }`.
+- The dashboard checks the list before it asks the API, the proxy checks it again and forwards the list it
+  validated, and the API checks the structure and limits a third time, so a direct call with a read token cannot
+  bypass them.
 
 ### Denominator
 
@@ -84,26 +118,6 @@ each panel, and the panels do not know they describe the same action. For exampl
 `{ "name": "Booked (page)", "path": "/book/confirmed" }` and `{ "name": "Booked (event)", "event": "booking_confirmed" }`,
 one visitor who lands on `/book/confirmed` and sends `booking_confirmed` is one conversion in "Booked (page)" and one
 conversion in "Booked (event)". Do not add the two panels together.
-
-### Event patterns
-
-A pattern is matched by ClickHouse `match()`, which uses RE2: it has no catastrophic backtracking. Patterns are
-also limited to a safe subset. The dashboard checks them when it reads its configuration and again in the proxy
-before every request, and the Tinybird pipe checks the parts that protect the whole-name match (balanced parentheses,
-no `(?` forms other than `(?:`, not empty, at most 100 characters) so a direct call with a read token cannot bypass
-them. An unsafe pattern is refused with the reason shown on the page, never run.
-
-- The pattern must match the whole event name. `signup` does not match `signup_done`; write `signup_.*`.
-- Matching is case sensitive, like an exact event name. `signup_.*` does not match `Signup_done`.
-- Allowed: literal characters, `.`, `\d \w \s \D \W \S`, escaped punctuation such as `\.`, `\/` and `\:`, character
-  classes such as `[a-z]` and `[^_]` (ranges must run low to high between plain characters), groups `( )` and
-  `(?: )`, alternation `|`, `?` `*` `+`, bounded repeats `{n}` and `{m,n}` (at most 20), and the anchors `^` and `$`.
-- Refused: backreferences (`\1`), lookaround and every other `(?` form (named groups, flags), a quantifier on a group
-  that already contains a quantifier (`(a+)+`), stacked, lazy or possessive quantifiers (`a**`, `a+?`, `a++`),
-  unbounded counted repeats (`{2,}`), POSIX classes, impossible class ranges (`[z-a]`, `[\w-z]`), spaces and
-  non-ASCII characters, and patterns over 100 characters.
-- The pattern is passed to Tinybird as a template parameter. Tinybird's `String()` substitutes it as an escaped
-  literal, not as a true bound query parameter, so its safety rests on that escaping plus the checks above.
 
 ## Identity proxy (`POST /api/tracking`)
 

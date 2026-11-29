@@ -1,5 +1,5 @@
 import { type CompareChoice, closedWindow, COMPARE_PARAMS, comparedWindow, isCompareChoice, isValidInstant } from "./compare-window";
-import { isValidEventPattern } from "./event-pattern";
+import { eventMatchParam, parseEventMatchParam } from "./event-match";
 import { isDenominator, isValidGoalEvent, isValidGoalPath } from "./goals";
 import { isValidTimeZone, localDay } from "./time-zone";
 
@@ -50,7 +50,7 @@ const FORWARDED_PARAMS: readonly string[] = [
   "include_bots",
   "goal_path",
   "goal_event",
-  "goal_event_pattern",
+  "goal_event_match",
   "goal_denominator",
   "tz",
   "from_at",
@@ -91,6 +91,9 @@ const forwardedQuery = (
 type Compared = { readonly query: URLSearchParams } | { readonly error: string };
 
 const refused = (error: string): Compared => ({ error });
+
+const withParam = (query: URLSearchParams, key: string, value: string): URLSearchParams =>
+  new URLSearchParams([...[...query].filter(([name]) => name !== key), [key, value]]);
 
 const optional = (query: URLSearchParams, key: string): string | undefined => query.get(key) ?? undefined;
 
@@ -189,9 +192,10 @@ export const proxyEndpoint = async (
   const goalEvent = query.get("goal_event");
   if (goalEvent !== null && !isValidGoalEvent(goalEvent))
     return { status: 400, body: { error: "Invalid goal_event" } };
-  const goalEventPattern = query.get("goal_event_pattern");
-  if (goalEventPattern !== null && !isValidEventPattern(goalEventPattern))
-    return { status: 400, body: { error: "Invalid goal_event_pattern" } };
+  const goalEventMatch = query.get("goal_event_match");
+  const conditions = goalEventMatch === null ? undefined : parseEventMatchParam(goalEventMatch);
+  if (typeof conditions === "string")
+    return { status: 400, body: { error: "Invalid goal_event_match" } };
   const goalDenominator = query.get("goal_denominator");
   if (goalDenominator !== null && !isDenominator(goalDenominator))
     return { status: 400, body: { error: "Invalid goal_denominator" } };
@@ -210,7 +214,8 @@ export const proxyEndpoint = async (
   if (tz !== null && !isValidTimeZone(tz))
     return { status: 400, body: { error: "Invalid tz" } };
 
-  const compared = comparedQuery(query, (now ?? (() => new Date()))());
+  const validated = conditions === undefined ? query : withParam(query, "goal_event_match", eventMatchParam(conditions));
+  const compared = comparedQuery(validated, (now ?? (() => new Date()))());
   if ("error" in compared) return { status: 400, body: { error: compared.error } };
 
   const qs = forwardedQuery(await startingAtFirstData(name, compared.query, { tinybird, tenantId, fetch }), tenantId);
