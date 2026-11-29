@@ -24,8 +24,14 @@ describe("the design system foundation", () => {
     expect(ruleFor(".account-menu .account-popover")).toContain("color:var(--text)");
   });
 
-  it("spaces the theme label from its select inside the account menu", () => {
-    expect(ruleFor(".account-menu .filter")).toContain("gap:8px");
+  it("marks the chosen theme icon with the accent and shows keyboard focus on its option", () => {
+    expect(ruleFor(".theme-option:has(input:checked)")).toContain("background:var(--accent-soft)");
+    expect(ruleFor(".theme-option:has(input:checked)")).toContain("color:var(--accent-text)");
+    expect(ruleFor(".theme-option:has(input:focus-visible)")).toContain("outline:2px solid var(--focus-ring)");
+  });
+
+  it("lays a setting out as its name beside its control", () => {
+    expect(ruleFor(".setting")).toContain("justify-content:space-between");
   });
 
   it("keeps the account trigger quiet: a small initial, with a long email ellipsized", () => {
