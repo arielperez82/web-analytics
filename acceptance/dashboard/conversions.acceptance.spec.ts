@@ -65,6 +65,27 @@ test('a goal shows the summary headline and each channel as the API returned the
   );
 });
 
+test('a goal is asked for under the filters the viewer has chosen', async ({
+  page,
+}) => {
+  const api = await stubApi(page, {
+    ...emptyOverview,
+    conversion_summary: [],
+    conversions: [],
+  });
+  await signIn(page);
+
+  await page.goto('/?location=FR&device=mobile-ios&browser=safari');
+
+  for (const endpoint of ['conversions', 'conversion_summary'])
+    await expect
+      .poll(() => {
+        const query = api.requestsTo(endpoint).at(-1);
+        return ['location', 'device', 'browser'].map(key => query?.get(key));
+      })
+      .toEqual(['FR', 'mobile-ios', 'safari']);
+});
+
 test('a goal nobody reached says there is no data', async ({ page }) => {
   await stubApi(page, {
     ...emptyOverview,
