@@ -59,6 +59,12 @@ export const stubApi = async (
   };
 };
 
+export const waitForHydration = async (page: Page): Promise<void> => {
+  await page.waitForURL(url => url.searchParams.has('tz'), {
+    timeout: 30_000,
+  });
+};
+
 export const signIn = async (page: Page): Promise<void> => {
   await page.goto('/login', { waitUntil: 'networkidle' });
   await page.getByPlaceholder('dev login email').fill('acceptance@example.com');
@@ -66,9 +72,7 @@ export const signIn = async (page: Page): Promise<void> => {
   await page.waitForURL(url => !url.pathname.startsWith('/login'), {
     timeout: 30_000,
   });
-  await page.waitForURL(url => url.searchParams.has('tz'), {
-    timeout: 30_000,
-  });
+  await waitForHydration(page);
 };
 
 export const pickFilter = async (

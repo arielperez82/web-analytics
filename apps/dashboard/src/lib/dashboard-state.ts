@@ -115,8 +115,10 @@ export const drillDay = (state: DashboardState, day: string): DashboardState => 
     : { ...rest, range: { from: day, to: day }, grain: "hour" };
 };
 
-export const hrefWithSearch = (pathname: string, search: string): string =>
-  search === "" ? pathname : `${pathname}?${search}`;
+export const hrefWithSearch = (pathname: string, search: string): string => {
+  const bare = search.startsWith("?") ? search.slice(1) : search;
+  return bare === "" ? pathname : `${pathname}?${bare}`;
+};
 
 export const hrefFor = (pathname: string, state: DashboardState): string => hrefWithSearch(pathname, toSearch(state));
 

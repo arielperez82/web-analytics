@@ -1,33 +1,35 @@
 // @vitest-environment jsdom
 import { renderHook } from "@testing-library/react";
-import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { type ReactNode, useLayoutEffect } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { DashboardState } from "./dashboard-state";
+import { fakeUrlSearch } from "./fake-url-search";
+import { lateRouter } from "./late-router";
+import { WithSearchParams } from "./next-test-contexts";
+import { routerUrlSearch } from "./router-url-search";
 import { browserTimeZone } from "./time-zone";
 import type { UrlSearch } from "./url-search";
 import { UrlSearchProvider } from "./url-search-context";
 import { useDashboardState } from "./use-dashboard-state";
 
-const fakeUrlSearch = (initial: string): UrlSearch => {
-  const held = { search: initial };
-  return {
-    read: () => held.search,
-    replace: (search) => {
-      held.search = search;
-    },
-  };
-};
-
-const visit = <Result,>(search: string, use: () => Result) => {
-  const urlSearch = fakeUrlSearch(search);
+const visitThrough = <Result,>(urlSearch: UrlSearch, search: string, use: () => Result) => {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <UrlSearchProvider value={urlSearch}>
-      <SearchParamsContext.Provider value={new URLSearchParams(search)}>{children}</SearchParamsContext.Provider>
+      <WithSearchParams search={search}>{children}</WithSearchParams>
     </UrlSearchProvider>
   );
   return { ...renderHook(use, { wrapper }), url: () => new URLSearchParams(urlSearch.read()) };
 };
+
+const visit = <Result,>(search: string, use: () => Result) => visitThrough(fakeUrlSearch(search), search, use);
+
+const changingBeforeTheZoneIsWritten = (change: (state: DashboardState) => DashboardState) => () => {
+  const { state, update } = useDashboardState();
+  useLayoutEffect(() => update(change(state)), []);
+};
+
+afterEach(() => window.history.replaceState(null, "", "/"));
 
 describe("useDashboardState", () => {
   it("sends the time zone chosen in the URL with every request", () => {
@@ -99,14 +101,42 @@ describe("useDashboardState", () => {
   });
 
   it("keeps a range picked before the time zone was written into the URL", () => {
-    const { url } = visit("domain=a.example", () => {
-      const { state, update } = useDashboardState();
-      useLayoutEffect(() => update({ ...state, range: { preset: "last_24_hours" } }), []);
-    });
+    const { url } = visit(
+      "domain=a.example",
+      changingBeforeTheZoneIsWritten((state) => ({ ...state, range: { preset: "last_24_hours" } })),
+    );
 
     expect(url().get("range")).toBe("last_24_hours");
     expect(url().get("domain")).toBe("a.example");
     expect(url().get("tz")).toBe(browserTimeZone());
+  });
+
+  it("keeps a time zone picked before the browser zone was written into the URL", () => {
+    const elsewhere = browserTimeZone() === "Asia/Tokyo" ? "America/New_York" : "Asia/Tokyo";
+    const { url } = visit(
+      "domain=a.example",
+      changingBeforeTheZoneIsWritten((state) => ({ ...state, tz: elsewhere })),
+    );
+
+    expect(url().get("tz")).toBe(elsewhere);
+    expect(url().get("domain")).toBe("a.example");
+  });
+
+  it("keeps a range picked before the zone was written when the Next router writes the URL and lands late", () => {
+    window.history.replaceState(null, "", "/?domain=a.example");
+    const router = lateRouter();
+    visitThrough(
+      routerUrlSearch(router),
+      "domain=a.example",
+      changingBeforeTheZoneIsWritten((state) => ({ ...state, range: { preset: "last_24_hours" } })),
+    );
+
+    router.land();
+
+    const landed = new URLSearchParams(window.location.search);
+    expect(landed.get("range")).toBe("last_24_hours");
+    expect(landed.get("domain")).toBe("a.example");
+    expect(landed.get("tz")).toBe(browserTimeZone());
   });
 
   it("leaves a URL that already names a time zone alone", () => {
