@@ -55,6 +55,28 @@ const rowOf = async (label: string): Promise<HTMLElement> => {
 };
 
 describe("RankedTable", () => {
+  it("titles its columns on the overview as well as on the detail view", async () => {
+    renderTable({ comparison: { compare: "previous_period" } });
+
+    await rowOf("ES");
+    const titles = screen.getAllByRole("columnheader").map((header) => header.textContent);
+    expect(titles).toEqual(["Locations", "Sessions", "Hits", "vs previous period"]);
+  });
+
+  it("leaves out the comparison column title when not comparing", async () => {
+    renderTable();
+
+    await rowOf("ES");
+    expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Locations", "Sessions", "Hits"]);
+  });
+
+  it("marks the change cell so its chip stays small and on one line", async () => {
+    renderTable({ comparison: { compare: "previous_period" } });
+
+    const cells = (await rowOf("ES")).querySelectorAll("td");
+    expect(cells[3]?.classList.contains("change")).toBe(true);
+  });
+
   it("sizes each bar from the percentage the API gives, not from the sessions", async () => {
     renderTable();
 

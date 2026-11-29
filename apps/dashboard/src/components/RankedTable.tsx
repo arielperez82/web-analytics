@@ -77,11 +77,9 @@ export const RankedTable = ({
         onRetry={retry}
       />
       <table>
-        {detail && (
-          <thead>
-            <tr><th>{report.heading}</th><th className="num">Sessions</th><th className="num">Hits</th>{comparison !== undefined && <th className="num">vs {comparisonWords(comparison.compare)}</th>}</tr>
-          </thead>
-        )}
+        <thead>
+          <tr><th>{report.heading}</th><th className="num">Sessions</th><th className="num">Hits</th>{comparison !== undefined && <th className="num">vs {comparisonWords(comparison.compare)}</th>}</tr>
+        </thead>
         <tbody>
           {rows.map((row) => {
             const label = String(row[report.labelKey] ?? "");
@@ -95,7 +93,7 @@ export const RankedTable = ({
                 </td>
                 <td className="num">{fmt(row.sessions)}</td>
                 <td className="num muted">{fmt(row.hits)}</td>
-                {comparison !== undefined && <td className="num">{changeOf(row, comparison.compare)}</td>}
+                {comparison !== undefined && <td className="num change">{changeOf(row, comparison.compare)}</td>}
               </tr>
             );
           })}

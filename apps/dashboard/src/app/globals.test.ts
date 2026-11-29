@@ -15,6 +15,11 @@ const ruleFor = (selector: string): string => {
 };
 
 describe("the design system foundation", () => {
+  it("keeps a breakdown change chip small and on one line", () => {
+    expect(ruleFor("td.change .ds-badge")).toContain("font-size:11px");
+    expect(ruleFor("td.change .ds-badge")).toContain("white-space:nowrap");
+  });
+
   it("sets text in Inter, the design system face", () => {
     expect(layout).toContain("Inter");
     expect(ruleFor("body")).toContain("var(--font-sans)");
