@@ -1,4 +1,4 @@
-export const THEME_CHOICES = ["system", "light", "dark", "contrast"] as const;
+export const THEME_CHOICES = ["system", "light", "dark"] as const;
 
 export type ThemeChoice = (typeof THEME_CHOICES)[number];
 
