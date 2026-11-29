@@ -21,5 +21,5 @@ export const usePopover = () => {
       }, 0);
     },
   });
-  return { open, container, trigger, close, show: () => setOpen(true), toggle: () => (open ? close() : setOpen(true)) };
+  return { open, container, trigger, close, hide: () => setOpen(false), show: () => setOpen(true), toggle: () => (open ? close() : setOpen(true)) };
 };

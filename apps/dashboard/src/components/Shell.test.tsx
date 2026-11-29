@@ -37,9 +37,18 @@ describe("Shell", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Account menu" }));
 
+    expect(screen.getByRole("navigation", { name: "Main" }).getAttribute("data-collapsed")).toBe("true");
     const dialog = screen.getByRole("dialog", { name: "Account" });
     expect(within(dialog).getByRole("link", { name: "Settings" })).toBeTruthy();
     expect(within(dialog).getByText("viewer@example.com")).toBeTruthy();
+  });
+
+  it("shows the report filters and range controls on the overview", async () => {
+    renderShell();
+
+    expect(await screen.findByRole("button", { name: /Filters/ })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Compare to" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Quick ranges" })).toBeTruthy();
   });
 
   it("titles the settings page and leaves out the report filters and range controls", async () => {

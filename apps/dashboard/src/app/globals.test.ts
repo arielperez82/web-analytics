@@ -30,6 +30,14 @@ describe("the design system foundation", () => {
     expect(ruleFor(".theme-option:has(input:focus-visible)")).toContain("outline:2px solid var(--focus-ring)");
   });
 
+  it("pins the account menu under the top bar on a phone, clear of the clipping bar", () => {
+    expect(css).toMatch(/@media \(max-width:640px\)\{[^@]*\n\.account-menu \.account-popover\{[^}]*position:fixed/);
+  });
+
+  it("gives theme options a 44px touch target on phones and touch screens", () => {
+    expect(css).toMatch(/@media \(max-width:640px\),\(pointer:coarse\)\{[^@]*\n\.theme-option\{[^}]*height:44px/);
+  });
+
   it("lays a setting out as its name beside its control", () => {
     expect(ruleFor(".setting")).toContain("justify-content:space-between");
   });

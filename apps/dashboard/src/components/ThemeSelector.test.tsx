@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { ThemeSelector } from "./ThemeSelector";
@@ -13,13 +13,18 @@ afterEach(() => {
 const radio = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
 
 describe("ThemeSelector", () => {
-  it("is a named radio group of system, light and dark, one icon each", () => {
+  it("is a named radio group of system, light and dark, each with its own icon", () => {
     render(<ThemeSelector />);
 
-    expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeTruthy();
-    expect(screen.getAllByRole("radio")).toHaveLength(3);
-    expect([radio("System"), radio("Light"), radio("Dark")]).toHaveLength(3);
-    expect(document.querySelectorAll("svg[aria-hidden=true]")).toHaveLength(3);
+    const group = screen.getByRole("radiogroup", { name: "Theme" });
+    const shapes = ["System", "Light", "Dark"].map((name) => {
+      const label = radio(name).closest("label");
+      return label?.querySelector("svg[aria-hidden=true] path")?.getAttribute("d");
+    });
+
+    expect(within(group).getAllByRole("radio")).toHaveLength(3);
+    expect(shapes.every((shape) => typeof shape === "string" && shape.length > 0)).toBe(true);
+    expect(new Set(shapes).size).toBe(3);
   });
 
   it("starts on system", () => {

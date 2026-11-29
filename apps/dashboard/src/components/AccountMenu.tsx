@@ -21,12 +21,12 @@ export const AccountMenu = ({ email, collapsed }: { readonly email: string; read
         <span className="account-initial" aria-hidden="true">
           {email.slice(0, 1).toUpperCase()}
         </span>
-        <span className={collapsed ? "ds-sr" : "account-email"}>{email}</span>
+        {!collapsed && <span className="account-email">{email}</span>}
       </button>
       {popover.open && (
         <div className="popover account-popover" role="dialog" aria-label="Account">
           <span className="account-signed-in">{email}</span>
-          <Link href="/settings" onClick={popover.close}>
+          <Link href="/settings" onClick={popover.hide}>
             Settings
           </Link>
           <button type="button" onClick={() => void signOut({ callbackUrl: "/login" })}>

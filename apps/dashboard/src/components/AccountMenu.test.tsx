@@ -35,7 +35,8 @@ describe("AccountMenu", () => {
     expect(within(menu).getByText("viewer@example.com")).toBeTruthy();
     expect(within(menu).getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings");
     expect(within(menu).getByRole("button", { name: "Sign out" })).toBeTruthy();
-    expect(screen.queryByRole("combobox", { name: "Theme" })).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Theme" })).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
   });
 
   it("closes once settings is chosen", () => {
@@ -45,6 +46,15 @@ describe("AccountMenu", () => {
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
 
     expect(screen.queryByRole("dialog", { name: "Account" })).toBeNull();
+  });
+
+  it("leaves focus to the page being opened once settings is chosen", () => {
+    renderMenu();
+    fireEvent.click(trigger());
+
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+
+    expect(document.activeElement).not.toBe(trigger());
   });
 
   it("signs out to the login page", () => {
@@ -66,13 +76,15 @@ describe("AccountMenu", () => {
     expect(document.activeElement).toBe(trigger());
   });
 
-  it("keeps the email beside the trigger when open and for screen readers only when collapsed", () => {
+  it("shows the email beside the initial when the sidebar is open", () => {
     renderMenu();
-    expect(trigger().querySelector(".ds-sr")).toBeNull();
-    cleanup();
 
+    expect(within(trigger()).getByText("viewer@example.com")).toBeTruthy();
+  });
+
+  it("shrinks to the initial alone when the sidebar is collapsed, still named Account menu", () => {
     renderMenu(true);
 
-    expect(trigger().querySelector(".ds-sr")?.textContent).toBe("viewer@example.com");
+    expect(trigger().textContent).toBe("V");
   });
 });
