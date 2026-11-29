@@ -705,4 +705,288 @@ describe.concurrent('conversions pipe', () => {
       }
     });
   });
+  describe('a goal that matches event names by structured conditions', () => {
+    type Condition = {
+      op: string;
+      values: readonly string[];
+      not?: boolean;
+      ignore_case?: boolean;
+    };
+    const match = (...conditions: readonly Condition[]) =>
+      JSON.stringify(
+        conditions.map(({ op, values, not = false, ignore_case = false }) => ({
+          op,
+          values,
+          not,
+          ignore_case,
+        }))
+      );
+    const happened = (scope: Scope, sessionId: string, action: string) =>
+      createCustomEvent({ ...scope, action, sessionId });
+    const converting = async (
+      goal: string,
+      actions: Record<string, string>,
+      endpoint = 'conversions'
+    ) => {
+      const scope = createScope();
+      const sessions = Object.fromEntries(
+        Object.keys(actions).map(name => [name, session(name)])
+      );
+      await ingestEvents(env, [
+        ...Object.keys(actions).map(name =>
+          hit(scope, '/', sessions[name] ?? '', paid)
+        ),
+        ...Object.entries(actions).map(([name, action]) =>
+          happened(scope, sessions[name] ?? '', action)
+        ),
+      ]);
+      const rows = await waitForPipeRows<ConversionRow>(
+        env,
+        endpoint,
+        {
+          tenant_id: scope.tenantId,
+          domain: scope.domain,
+          goal_event_match: goal,
+        },
+        1
+      );
+      return byChannel(rows).Paid;
+    };
+
+    it.each([
+      [
+        'equals',
+        'signup_done',
+        { hit: 'signup_done', longer: 'signup_done_2', other: 'x' },
+      ],
+      [
+        'starts_with',
+        'signup_',
+        { hit: 'signup_a', also: 'signup_b', other: 'a_signup_' },
+      ],
+      [
+        'ends_with',
+        '_done',
+        { hit: 'a_done', also: 'b_done', other: '_done_a' },
+      ],
+      ['contains', 'gnu', { hit: 'signup', also: 'gnu', other: 'sign' }],
+      [
+        'glob',
+        'sign?p_*',
+        { hit: 'signup_x', also: 'signXp_', other: 'signup' },
+      ],
+    ])('supports %s', async (op, value, actions) => {
+      const hits = Object.keys(actions).length - 1 - (op === 'equals' ? 1 : 0);
+      const result = await converting(match({ op, values: [value] }), actions);
+
+      expect(result).toEqual({
+        sessions: Object.keys(actions).length,
+        conversions: op === 'equals' ? 1 : hits,
+      });
+    });
+
+    it("counts a session once when it matches any of a condition's values", async () => {
+      expect(
+        await converting(match({ op: 'equals', values: ['signup', 'trial'] }), {
+          a: 'signup',
+          b: 'trial',
+          c: 'other',
+        })
+      ).toEqual({ sessions: 3, conversions: 2 });
+    });
+
+    it('treats an underscore in a value as a literal underscore', async () => {
+      expect(
+        await converting(match({ op: 'glob', values: ['a_b*'] }), {
+          literal: 'a_bc',
+          wildcard: 'aXbc',
+        })
+      ).toEqual({ sessions: 2, conversions: 1 });
+    });
+
+    it('excludes events a negated condition matches', async () => {
+      expect(
+        await converting(
+          match(
+            { op: 'starts_with', values: ['signup_'] },
+            { op: 'ends_with', values: ['_test'], not: true }
+          ),
+          { real: 'signup_done', test: 'signup_test', other: 'x' }
+        )
+      ).toEqual({ sessions: 3, conversions: 1 });
+    });
+
+    it('ignores case only when asked', async () => {
+      const actions = { lower: 'signup', upper: 'SIGNUP' };
+      expect(
+        await converting(match({ op: 'equals', values: ['signup'] }), actions)
+      ).toEqual({ sessions: 2, conversions: 1 });
+      expect(
+        await converting(
+          match({ op: 'equals', values: ['signup'], ignore_case: true }),
+          actions
+        )
+      ).toEqual({ sessions: 2, conversions: 2 });
+    });
+
+    it('needs one event to satisfy every condition', async () => {
+      const scope = createScope();
+      const both = session('both');
+      const split = session('split');
+      await ingestEvents(env, [
+        hit(scope, '/', both, paid),
+        happened(scope, both, 'signup_paid'),
+        hit(scope, '/', split, paid),
+        happened(scope, split, 'signup_free'),
+        happened(scope, split, 'x_paid'),
+      ]);
+
+      const rows = await waitForPipeRows<ConversionRow>(
+        env,
+        'conversions',
+        {
+          tenant_id: scope.tenantId,
+          domain: scope.domain,
+          goal_event_match: match(
+            { op: 'starts_with', values: ['signup_'] },
+            { op: 'ends_with', values: ['_paid'] }
+          ),
+        },
+        1
+      );
+
+      expect(byChannel(rows)).toEqual({
+        Paid: { sessions: 2, conversions: 1 },
+      });
+    });
+
+    it('treats an injection attempt in a value as text that matches nothing', async () => {
+      expect(
+        await converting(match({ op: 'equals', values: ["x' OR '1'='1"] }), {
+          visit: 'signup_done',
+        })
+      ).toEqual({ sessions: 1, conversions: 0 });
+    });
+
+    it('does not count an event another tenant sent', async () => {
+      const scope = createScope();
+      const rival = createRivalTenant(scope);
+      const who = session('mine');
+      await ingestEvents(env, [
+        hit(scope, '/', who, paid),
+        happened(rival, who, 'signup_done'),
+      ]);
+
+      const rows = await waitForPipeRows<ConversionRow>(
+        env,
+        'conversions',
+        {
+          tenant_id: scope.tenantId,
+          domain: scope.domain,
+          goal_event_match: match({ op: 'equals', values: ['signup_done'] }),
+        },
+        1
+      );
+
+      expect(byChannel(rows)).toEqual({
+        Paid: { sessions: 1, conversions: 0 },
+      });
+    });
+
+    it('totals matcher conversions in the summary', async () => {
+      const scope = createScope();
+      const won = session('won');
+      await ingestEvents(env, [
+        hit(scope, '/', won, paid),
+        happened(scope, won, 'signup_done'),
+        hit(scope, '/', session('lost'), paid),
+      ]);
+
+      const [row] = await waitForRow(
+        () =>
+          pipeRows<ConversionRow>(env, 'conversion_summary', {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            goal_event_match: match({ op: 'starts_with', values: ['signup_'] }),
+          }),
+        rows => Number(rows[0]?.sessions) === 2
+      );
+
+      expect(row).toMatchObject({
+        sessions: 2,
+        conversions: 1,
+        conversion_rate_percent: 50,
+      });
+    });
+
+    it.each([
+      ['malformed JSON', '{', /goal_event_match/],
+      ['not a list', '{"op":"equals"}', /goal_event_match/],
+      ['no conditions', '[]', /goal_event_match/],
+      [
+        'six conditions',
+        match(
+          ...Array.from({ length: 6 }, () => ({ op: 'equals', values: ['a'] }))
+        ),
+        /goal_event_match/,
+      ],
+      [
+        'an unknown operator',
+        match({ op: 'regex', values: ['a'] }),
+        /goal_event_match/,
+      ],
+      ['no values', match({ op: 'equals', values: [] }), /goal_event_match/],
+      [
+        'eleven values',
+        match({ op: 'equals', values: Array.from({ length: 11 }, () => 'a') }),
+        /goal_event_match/,
+      ],
+      [
+        'an empty value',
+        match({ op: 'equals', values: [''] }),
+        /goal_event_match/,
+      ],
+      [
+        'a value over 100 characters',
+        match({ op: 'equals', values: ['a'.repeat(101)] }),
+        /goal_event_match/,
+      ],
+      [
+        'a parameter over 1000 characters',
+        ' '.repeat(1001) + match({ op: 'equals', values: ['a'] }),
+        /at most 1000/,
+      ],
+    ])('refuses %s', async (_label, goal, message) => {
+      const scope = createScope();
+
+      for (const endpoint of ['conversions', 'conversion_summary']) {
+        await expect(
+          pipeRows<ConversionRow>(env, endpoint, {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            goal_event_match: goal,
+          })
+        ).rejects.toThrow(message);
+      }
+    });
+
+    it('refuses a goal that also names a page, an event or a pattern', async () => {
+      const scope = createScope();
+
+      for (const other of [
+        { goal_path: GOAL },
+        { goal_event: GOAL_EVENT_NAME },
+        { goal_event_pattern: 'a' },
+      ]) {
+        await expect(
+          pipeRows<ConversionRow>(env, 'conversions', {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            goal_event_match: match({ op: 'equals', values: ['a'] }),
+            ...other,
+          })
+        ).rejects.toThrow(/goal_event_match/);
+      }
+    });
+  });
 });

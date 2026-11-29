@@ -1477,7 +1477,60 @@ export type ChannelsOutput = InferOutputRow<typeof channels>;
 
 export const GOAL_EVENT_PATTERN_MAX_LENGTH = 100;
 
-const goalEventMatchSql = `{% if defined(goal_event_pattern) %}match(action, concat('^(?:', {{ String(goal_event_pattern, description="RE2 pattern matched against the whole event name, e.g. signup_.*") }}, ')$')){% else %}action = {{ String(goal_event, description="Name of the goal event, e.g. signup_completed") }}{% end %}`;
+export const GOAL_EVENT_MATCH_MAX_LENGTH = 1000;
+export const GOAL_EVENT_MATCH_MAX_CONDITIONS = 5;
+export const GOAL_EVENT_MATCH_MAX_VALUES = 10;
+export const GOAL_EVENT_MATCH_MAX_VALUE_LENGTH = 100;
+
+const goalEventMatchParamSql = `{{ String(goal_event_match, description="JSON list of event-name conditions, each {op, values, not, ignore_case}; one event must satisfy every condition") }}`;
+
+const matchOp = "JSONExtractString(condition, 'op')";
+const matchSubject = "if(JSONExtractBool(condition, 'ignore_case'), lower(action), action)";
+const matchValue = "if(JSONExtractBool(condition, 'ignore_case'), lower(raw_value), raw_value)";
+const likeEscaped = `replaceAll(replaceAll(replaceAll(${matchValue}, char(92), concat(char(92), char(92))), '%', concat(char(92), '%')), '_', concat(char(92), '_'))`;
+const globAsLike = `replaceAll(replaceAll(${likeEscaped}, '*', '%'), '?', '_')`;
+
+const goalEventConditionsSql = `arrayAll(
+                    condition -> xor(
+                        JSONExtractBool(condition, 'not'),
+                        arrayExists(
+                            raw_value -> multiIf(
+                                ${matchOp} = 'equals', ${matchSubject} = ${matchValue},
+                                ${matchOp} = 'starts_with', startsWith(${matchSubject}, ${matchValue}),
+                                ${matchOp} = 'ends_with', endsWith(${matchSubject}, ${matchValue}),
+                                ${matchOp} = 'contains', position(${matchSubject}, ${matchValue}) > 0,
+                                ${matchOp} = 'glob', like(${matchSubject}, ${globAsLike}),
+                                0
+                            ),
+                            JSONExtract(condition, 'values', 'Array(String)')
+                        )
+                    ),
+                    JSONExtractArrayRaw(${goalEventMatchParamSql})
+                )`;
+
+const goalEventMatchSql = `{% if defined(goal_event_match) %}${goalEventConditionsSql}{% elif defined(goal_event_pattern) %}match(action, concat('^(?:', {{ String(goal_event_pattern, description="RE2 pattern matched against the whole event name, e.g. signup_.*") }}, ')$')){% else %}action = {{ String(goal_event, description="Name of the goal event, e.g. signup_completed") }}{% end %}`;
+
+const goalMatchStructureSql = `(SELECT throwIf(
+                NOT (
+                    isValidJSON(${goalEventMatchParamSql})
+                    AND JSONType(${goalEventMatchParamSql}) = 'Array'
+                    AND length(JSONExtractArrayRaw(${goalEventMatchParamSql})) BETWEEN 1 AND ${GOAL_EVENT_MATCH_MAX_CONDITIONS}
+                    AND arrayAll(
+                        condition -> JSONType(condition) = 'Object'
+                            AND JSONExtractString(condition, 'op') IN ('equals', 'starts_with', 'ends_with', 'contains', 'glob')
+                            AND JSONType(condition, 'not') = 'Bool'
+                            AND JSONType(condition, 'ignore_case') = 'Bool'
+                            AND JSONType(condition, 'values') = 'Array'
+                            AND length(JSONExtractArrayRaw(condition, 'values')) BETWEEN 1 AND ${GOAL_EVENT_MATCH_MAX_VALUES}
+                            AND arrayAll(
+                                raw_value -> length(raw_value) BETWEEN 1 AND ${GOAL_EVENT_MATCH_MAX_VALUE_LENGTH},
+                                JSONExtract(condition, 'values', 'Array(String)')
+                            ),
+                        JSONExtractArrayRaw(${goalEventMatchParamSql})
+                    )
+                ),
+                'goal_event_match must be a list of 1 to ${GOAL_EVENT_MATCH_MAX_CONDITIONS} conditions, each with op, 1 to ${GOAL_EVENT_MATCH_MAX_VALUES} values of 1 to ${GOAL_EVENT_MATCH_MAX_VALUE_LENGTH} characters, not and ignore_case'
+            ))`;
 
 const goalPatternBalanceSql = `(SELECT throwIf(
                 arrayMin(arrayCumSum(parenthesis_steps)) < 0 OR arraySum(parenthesis_steps) != 0,
@@ -1496,11 +1549,14 @@ const goalPatternBalanceSql = `(SELECT throwIf(
                 ) AS parenthesis_steps
             ))`;
 
-const goalPatternStandaloneGuardSql = `{% if defined(goal_event_pattern) %}WHERE ${goalPatternBalanceSql} = 0{% end %}`;
+const goalPatternStandaloneGuardSql = `{% if defined(goal_event_match) %}WHERE ${goalMatchStructureSql} = 0{% elif defined(goal_event_pattern) %}WHERE ${goalPatternBalanceSql} = 0{% end %}`;
 
 const goalValidationSql = `
-            {% if defined(goal_path) + defined(goal_event) + defined(goal_event_pattern) != 1 %}
-            {{ custom_error({'error': 'Give exactly one of goal_path, goal_event or goal_event_pattern'}) }}
+            {% if defined(goal_path) + defined(goal_event) + defined(goal_event_pattern) + defined(goal_event_match) != 1 %}
+            {{ custom_error({'error': 'Give exactly one of goal_path, goal_event or goal_event_pattern (or goal_event_match)'}) }}
+            {% end %}
+            {% if defined(goal_event_match) and len(goal_event_match) > ${GOAL_EVENT_MATCH_MAX_LENGTH} %}
+            {{ custom_error({'error': 'goal_event_match must be at most ${GOAL_EVENT_MATCH_MAX_LENGTH} characters'}) }}
             {% end %}
             {% if defined(goal_event_pattern) and len(goal_event_pattern) == 0 %}
             {{ custom_error({'error': 'goal_event_pattern must not be empty'}) }}
@@ -1527,7 +1583,7 @@ const goalSessionReachedEventSql = (sessionKey: string) => `(tenant_id, ${sessio
             )`;
 
 const goalConvertedColumn = `,${goalValidationSql}
-            {% if defined(goal_event) or defined(goal_event_pattern) %}
+            {% if defined(goal_event) or defined(goal_event_pattern) or defined(goal_event_match) %}
             max(${goalSessionReachedEventSql("session_id")}) as converted
             {% else %}
             max(${pathKey("pathname")} = ${pathKey('{{ String(goal_path, description="Path of the goal page, e.g. /book/confirmed") }}')}) as converted
@@ -1550,7 +1606,7 @@ const goalEventOnlySessionsNode = () =>
             argMin(domainWithoutWWW(referrer), timestamp) as referrer_domain,
             argMin(domainWithoutWWW(domain), timestamp) as site_domain,
             toUInt64(0) as hits,
-            {% if defined(goal_event) or defined(goal_event_pattern) %}
+            {% if defined(goal_event) or defined(goal_event_pattern) or defined(goal_event_match) %}
             toUInt8(max(${goalSessionReachedEventSql("session_id")})) as converted
             {% else %}
             toUInt8(0) as converted
@@ -1630,6 +1686,12 @@ const goalParams = {
     .optional()
     .describe(
       `RE2 pattern for the whole event name, case sensitive, at most ${GOAL_EVENT_PATTERN_MAX_LENGTH} characters, e.g. signup_.*. Give this, goal_path or goal_event.`,
+    ),
+  goal_event_match: p
+    .string()
+    .optional()
+    .describe(
+      `JSON list of 1 to ${GOAL_EVENT_MATCH_MAX_CONDITIONS} event-name conditions [{op, values, not, ignore_case}], op one of equals, starts_with, ends_with, contains, glob; at most ${GOAL_EVENT_MATCH_MAX_LENGTH} characters. One event must satisfy every condition. Give this, goal_path, goal_event or goal_event_pattern.`,
     ),
   goal_denominator: p
     .string()
