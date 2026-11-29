@@ -269,6 +269,217 @@ describe.concurrent('conversions pipe', () => {
     expect(rows.map(row => row.channel)).toEqual(['Email', 'Paid']);
   });
 
+  describe('the dashboard filters', () => {
+    type SummaryRow = {
+      sessions: number | string;
+      conversions: number | string;
+    };
+    const IPHONE =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+    const FIREFOX =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:132.0) Gecko/20100101 Firefox/132.0';
+    const GOAL_EVENT = 'signup_completed';
+    const params = (scope: Scope, extra: Record<string, string>) => ({
+      tenant_id: scope.tenantId,
+      domain: scope.domain,
+      goal_event: GOAL_EVENT,
+      ...extra,
+    });
+    const settled = (scope: Scope, sessions: number) =>
+      waitForRow(
+        () =>
+          pipeRows<SummaryRow>(env, 'conversion_summary', params(scope, {})),
+        rows => Number(rows[0]?.sessions) === sessions
+      );
+    const filteredSummary = async (
+      scope: Scope,
+      filter: Record<string, string>
+    ) => {
+      const [row] = await pipeRows<SummaryRow>(
+        env,
+        'conversion_summary',
+        params(scope, filter)
+      );
+      return {
+        sessions: Number(row?.sessions),
+        conversions: Number(row?.conversions),
+      };
+    };
+    const filteredChannels = async (
+      scope: Scope,
+      filter: Record<string, string>
+    ) =>
+      byChannel(
+        await pipeRows<ConversionRow>(env, 'conversions', params(scope, filter))
+      );
+    const reached = (
+      scope: Scope,
+      sessionId: string,
+      payload: Record<string, unknown> = {}
+    ) =>
+      createCustomEvent({ ...scope, action: GOAL_EVENT, sessionId, payload });
+
+    it('counts only the sessions from the chosen country', async () => {
+      const scope = createScope();
+      const [es, fr] = [session('es'), session('fr')] as const;
+      await ingestEvents(env, [
+        hit(scope, '/', es, { ...paid, location: 'ES' }),
+        reached(scope, es, { location: 'ES' }),
+        hit(scope, '/', fr, { ...paid, location: 'FR' }),
+        reached(scope, fr, { location: 'FR' }),
+        hit(scope, '/', session('es-lost'), { ...paid, location: 'ES' }),
+      ]);
+      await settled(scope, 3);
+
+      expect(await filteredSummary(scope, { location: 'ES' })).toEqual({
+        sessions: 2,
+        conversions: 1,
+      });
+      expect(await filteredChannels(scope, { location: 'ES' })).toEqual({
+        Paid: { sessions: 2, conversions: 1 },
+      });
+    });
+
+    it('counts only the sessions from the chosen device', async () => {
+      const scope = createScope();
+      const [phone, desktop] = [session('phone'), session('desktop')] as const;
+      await ingestEvents(env, [
+        hit(scope, '/', phone, { ...paid, userAgent: IPHONE }),
+        reached(scope, phone, { user_agent: IPHONE }),
+        hit(scope, '/', desktop, { ...paid, userAgent: FIREFOX }),
+        reached(scope, desktop, { user_agent: FIREFOX }),
+        hit(scope, '/', session('desktop-lost'), {
+          ...paid,
+          userAgent: FIREFOX,
+        }),
+      ]);
+      await settled(scope, 3);
+
+      expect(await filteredSummary(scope, { device: 'mobile-ios' })).toEqual({
+        sessions: 1,
+        conversions: 1,
+      });
+      expect(await filteredSummary(scope, { device: 'desktop' })).toEqual({
+        sessions: 2,
+        conversions: 1,
+      });
+    });
+
+    it('counts only the sessions from the chosen browser', async () => {
+      const scope = createScope();
+      const [fox, safari] = [session('fox'), session('safari')] as const;
+      await ingestEvents(env, [
+        hit(scope, '/', fox, { ...paid, userAgent: FIREFOX }),
+        reached(scope, fox, { user_agent: FIREFOX }),
+        hit(scope, '/', safari, { ...paid, userAgent: IPHONE }),
+      ]);
+      await settled(scope, 2);
+
+      expect(await filteredSummary(scope, { browser: 'firefox' })).toEqual({
+        sessions: 1,
+        conversions: 1,
+      });
+      expect(await filteredSummary(scope, { browser: 'safari' })).toEqual({
+        sessions: 1,
+        conversions: 0,
+      });
+    });
+
+    it('applies every chosen filter together', async () => {
+      const scope = createScope();
+      const [both, wrongDevice, wrongCountry] = [
+        session('both'),
+        session('device'),
+        session('country'),
+      ] as const;
+      await ingestEvents(env, [
+        hit(scope, '/', both, { ...paid, location: 'ES', userAgent: IPHONE }),
+        reached(scope, both, { location: 'ES', user_agent: IPHONE }),
+        hit(scope, '/', wrongDevice, {
+          ...paid,
+          location: 'ES',
+          userAgent: FIREFOX,
+        }),
+        reached(scope, wrongDevice, { location: 'ES', user_agent: FIREFOX }),
+        hit(scope, '/', wrongCountry, {
+          ...paid,
+          location: 'FR',
+          userAgent: IPHONE,
+        }),
+        reached(scope, wrongCountry, { location: 'FR', user_agent: IPHONE }),
+      ]);
+      await settled(scope, 3);
+
+      expect(
+        await filteredSummary(scope, { location: 'ES', device: 'mobile-ios' })
+      ).toEqual({ sessions: 1, conversions: 1 });
+    });
+
+    it('does not bring a filtered-out session back through its events', async () => {
+      const scope = createScope();
+      const fr = session('fr');
+      await ingestEvents(env, [
+        hit(scope, '/', fr, { ...paid, location: 'FR' }),
+        reached(scope, fr, { location: 'FR' }),
+      ]);
+      await settled(scope, 1);
+
+      expect(await filteredSummary(scope, { location: 'ES' })).toEqual({
+        sessions: 0,
+        conversions: 0,
+      });
+    });
+
+    it('filters a session that sent only events by what those events carry', async () => {
+      const scope = createScope();
+      const [fr, es] = [session('fr'), session('es')] as const;
+      await ingestEvents(env, [
+        reached(scope, fr, { location: 'FR', user_agent: IPHONE }),
+        reached(scope, es, { location: 'ES', user_agent: FIREFOX }),
+      ]);
+      await settled(scope, 2);
+
+      expect(await filteredSummary(scope, { location: 'FR' })).toEqual({
+        sessions: 1,
+        conversions: 1,
+      });
+      expect(await filteredSummary(scope, { device: 'desktop' })).toEqual({
+        sessions: 1,
+        conversions: 1,
+      });
+      expect(await filteredSummary(scope, { browser: 'chrome' })).toEqual({
+        sessions: 0,
+        conversions: 0,
+      });
+    });
+
+    it('filters a goal page too', async () => {
+      const scope = createScope();
+      const [es, fr] = [session('es'), session('fr')] as const;
+      await ingestEvents(env, [
+        hit(scope, '/', es, { ...paid, location: 'ES' }),
+        hit(scope, GOAL, es, { location: 'ES', offsetSeconds: 10 }),
+        hit(scope, '/', fr, { ...paid, location: 'FR' }),
+        hit(scope, GOAL, fr, { location: 'FR', offsetSeconds: 10 }),
+      ]);
+      await waitForPipeRows<ConversionRow>(
+        env,
+        'conversions',
+        { tenant_id: scope.tenantId, domain: scope.domain, goal_path: GOAL },
+        1
+      );
+
+      const [row] = await pipeRows<SummaryRow>(env, 'conversion_summary', {
+        tenant_id: scope.tenantId,
+        domain: scope.domain,
+        goal_path: GOAL,
+        location: 'FR',
+      });
+
+      expect(row).toMatchObject({ sessions: 1, conversions: 1 });
+    });
+  });
+
   describe('summary', () => {
     type SummaryRow = {
       sessions: number | string;

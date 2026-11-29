@@ -12,6 +12,7 @@ import {
 } from "@tinybirdco/sdk";
 import { visitorClassSql } from "./payload-columns";
 import { crossFilterParams, crossFilters } from "./cross-filters";
+import { browserSql, deviceSql } from "./user-agent";
 import { tenantParam, tenantScopeSql } from "./tenant";
 import { dashboardToken } from "./tokens";
 import { tzParam, tzSql } from "./time-zone";
@@ -1321,7 +1322,7 @@ const pathKey = (expression: string): string => {
   return `if(trimRight(${decoded}, '/') = '', '/', trimRight(${decoded}, '/'))`;
 };
 
-const channelVisitsNode = (extraColumns = "", period: "current" | "previous" = "current", name?: string) =>
+const channelVisitsNode = (extraColumns = "", period: "current" | "previous" = "current", name?: string, filters = "") =>
   node({
     name: name ?? (period === "current" ? "sessions" : "prior_sessions"),
     description: "First page view of each session, with its UTMs and referrer",
@@ -1343,9 +1344,9 @@ const channelVisitsNode = (extraColumns = "", period: "current" | "previous" = "
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Filter by domain") }}
             {% end %}
-            {% if Int32(include_bots, 0) != 1 %}
+            {% if Int32(include_bots, 0) != 1 and String(device, '') != 'bot' %}
             AND is_bot = 0
-            {% end %}
+            {% end %}${filters}
         GROUP BY tenant_id, domain, session_id
       `,
   });
@@ -1586,7 +1587,9 @@ const goalEventOnlySessionsNode = () =>
             toUInt8(0) as converted
             {% end %}
         FROM (
-            SELECT tenant_id, domain, session_id, visitor_id, id_mode, timestamp, utm_medium, referrer
+            SELECT tenant_id, domain, session_id, visitor_id, id_mode, timestamp, utm_medium, referrer, location,
+                ${deviceSql} as device,
+                ${browserSql} as browser
             FROM analytics_events
             WHERE action NOT IN ('page_hit', 'web_vital')
                 AND session_id IS NOT NULL
@@ -1596,9 +1599,9 @@ const goalEventOnlySessionsNode = () =>
                 {% if defined(domain) %}
                 AND domain = {{ String(domain, description="Filter by domain") }}
                 {% end %}
-                {% if Int32(include_bots, 0) != 1 %}
+                {% if Int32(include_bots, 0) != 1 and String(device, '') != 'bot' %}
                 AND is_bot = 0
-                {% end %}
+                {% end %}${crossFilters}
         )
         WHERE (tenant_id, session_id) NOT IN (SELECT tenant_id, session_id FROM page_view_sessions)
         GROUP BY tenant_id, domain, session_id
@@ -1606,7 +1609,7 @@ const goalEventOnlySessionsNode = () =>
   });
 
 const goalSessionsNodes = () => [
-  channelVisitsNode(goalConvertedColumn, "current", "page_view_sessions"),
+  channelVisitsNode(goalConvertedColumn, "current", "page_view_sessions", crossFilters),
   goalEventOnlySessionsNode(),
   node({
     name: "sessions",
@@ -1647,6 +1650,7 @@ const goalMeasureColumns = `
             if(isNull(denominator), CAST(NULL AS Nullable(Float64)), toNullable(if(denominator = 0, 0, round(conversions * 100.0 / denominator, 2)))) as conversion_rate_percent`;
 
 const goalParams = {
+  ...crossFilterParams,
   goal_path: p
     .string()
     .optional()
