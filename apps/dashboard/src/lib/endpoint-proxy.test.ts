@@ -458,6 +458,35 @@ describe("proxyEndpoint", () => {
     expect(calls).toHaveLength(1);
   });
 
+  const match = (overrides: Record<string, unknown> = {}) =>
+    JSON.stringify([{ op: "starts_with", values: ["signup_", "register_"], not: false, ignore_case: true, ...overrides }]);
+
+  it("forwards a valid goal_event_match to conversions untouched", async () => {
+    const { deps, calls } = createFakeDeps();
+    const raw = match();
+    const result = await proxyEndpoint(request("conversions", new URLSearchParams({ goal_event_match: raw }).toString()), deps);
+    expect(result.status).toBe(200);
+    expect(new URL(calls[0]?.url ?? "").searchParams.get("goal_event_match")).toBe(raw);
+  });
+
+  it.each([
+    ["not JSON", "{"],
+    ["an empty list", "[]"],
+    ["a regex operator", match({ op: "regex" })],
+    ["a quote in a value", match({ values: ["a'b"] })],
+    ["a space in a value", match({ values: ["a b"] })],
+    ["a missing flag", JSON.stringify([{ op: "equals", values: ["a"], not: false }])],
+    ["an empty value", match({ values: [""] })],
+    ["too many values", match({ values: Array.from({ length: 11 }, (_, i) => `e${i}`) })],
+    ["a parameter over the cap", `[${"{},".repeat(400)}{}]`],
+  ])("rejects a goal_event_match with %s with 400 and never calls Tinybird", async (_label, bad) => {
+    const { deps, calls } = createFakeDeps();
+    const result = await proxyEndpoint(request("conversions", new URLSearchParams({ goal_event_match: bad }).toString()), deps);
+    expect(result.status).toBe(400);
+    expect(result.body).toEqual({ error: "Invalid goal_event_match" });
+    expect(calls).toHaveLength(0);
+  });
+
   it.each(["session", "visitor", "page_view", "none"])("forwards goal_denominator %s to conversions", async (choice) => {
     const { deps, calls } = createFakeDeps();
     const result = await proxyEndpoint(request("conversion_summary", `goal_path=/thanks&goal_denominator=${choice}`), deps);

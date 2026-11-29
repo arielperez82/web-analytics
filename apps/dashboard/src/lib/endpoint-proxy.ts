@@ -1,4 +1,5 @@
 import { type CompareChoice, closedWindow, COMPARE_PARAMS, comparedWindow, isCompareChoice, isValidInstant } from "./compare-window";
+import { parseEventMatchParam } from "./event-match";
 import { isValidEventPattern } from "./event-pattern";
 import { isDenominator, isValidGoalEvent, isValidGoalPath } from "./goals";
 import { isValidTimeZone, localDay } from "./time-zone";
@@ -51,6 +52,7 @@ const FORWARDED_PARAMS: readonly string[] = [
   "goal_path",
   "goal_event",
   "goal_event_pattern",
+  "goal_event_match",
   "goal_denominator",
   "tz",
   "from_at",
@@ -192,6 +194,9 @@ export const proxyEndpoint = async (
   const goalEventPattern = query.get("goal_event_pattern");
   if (goalEventPattern !== null && !isValidEventPattern(goalEventPattern))
     return { status: 400, body: { error: "Invalid goal_event_pattern" } };
+  const goalEventMatch = query.get("goal_event_match");
+  if (goalEventMatch !== null && typeof parseEventMatchParam(goalEventMatch) === "string")
+    return { status: 400, body: { error: "Invalid goal_event_match" } };
   const goalDenominator = query.get("goal_denominator");
   if (goalDenominator !== null && !isDenominator(goalDenominator))
     return { status: 400, body: { error: "Invalid goal_denominator" } };
