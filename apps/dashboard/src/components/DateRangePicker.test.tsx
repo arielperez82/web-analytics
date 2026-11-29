@@ -26,7 +26,7 @@ const renderPicker = (overrides: Partial<Parameters<typeof DateRangePicker>[0]> 
   return { ...view, picked, zones };
 };
 
-const other = () => screen.getByRole("button", { name: /Europe\/Madrid/ });
+const other = () => screen.getByRole("button", { name: /▾$/ });
 const dialog = () => screen.getByRole("dialog", { name: "Date range" });
 
 describe("DateRangePicker", () => {
@@ -64,7 +64,7 @@ describe("DateRangePicker", () => {
     });
   });
 
-  describe("Other", () => {
+  describe("More", () => {
     it("keeps the rest out of sight until it is opened", () => {
       renderPicker();
       expect(screen.queryByRole("dialog", { name: "Date range" })).toBeNull();
@@ -116,19 +116,21 @@ describe("DateRangePicker", () => {
       expect(other().textContent).toContain("2026-11-01 → 2026-11-05");
     });
 
-    it("says Other while a quick range is in use, and names the range otherwise", () => {
+    it("says More while a quick range is in use, and names the range otherwise", () => {
       const quick = renderPicker();
-      expect(other().textContent).toMatch(/^Other ·/);
+      expect(other().textContent).toMatch(/^More ▾$/);
       quick.unmount();
 
       renderPicker({ range: { preset: "this_month" } });
-      expect(other().textContent).toMatch(/^This Month ·/);
+      expect(other().textContent).toMatch(/^This Month ▾$/);
     });
 
-    it("names the time zone on its button", () => {
+    it("keeps the time zone off its button, since it lives in the menu", () => {
       renderPicker();
 
-      expect(other().textContent).toContain("Europe/Madrid");
+      expect(other().textContent).not.toContain("Europe/Madrid");
+      fireEvent.click(other());
+      expect((within(dialog()).getByLabelText("Time zone") as HTMLSelectElement).value).toBe("Europe/Madrid");
     });
 
     it("closes on Escape from inside and gives focus back to its button", async () => {
@@ -238,7 +240,7 @@ describe("DateRangePicker", () => {
   });
 
   describe("time zone", () => {
-    it("is kept inside Other, out of sight until it opens", () => {
+    it("is kept inside More, out of sight until it opens", () => {
       renderPicker();
       expect(screen.queryByLabelText("Time zone")).toBeNull();
 
@@ -247,7 +249,7 @@ describe("DateRangePicker", () => {
       expect((screen.getByLabelText("Time zone") as HTMLSelectElement).value).toBe("Europe/Madrid");
     });
 
-    it("reports the zone the viewer picks and keeps Other open", () => {
+    it("reports the zone the viewer picks and keeps More open", () => {
       const { zones } = renderPicker();
       fireEvent.click(other());
 

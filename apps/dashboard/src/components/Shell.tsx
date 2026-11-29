@@ -113,20 +113,26 @@ const ShellFrame = ({
         >
           {!onSettings && (
           <>
-          <FilterMenu
-            filters={state.filters}
-            params={params}
-            onChange={(next) => update({ ...state, filters: next })}
-            includeBots={state.includeBots === true}
-            onIncludeBotsChange={(include) => update({ ...state, includeBots: include || undefined })}
-          />
-          {comparable && <CompareControl state={state} onChange={update} />}
-          <DateRangePicker
-            range={state.range}
-            zone={zone}
-            onChange={(range) => update({ ...state, range })}
-            onZoneChange={(tz) => update({ ...state, tz })}
-          />
+          <div className="controls-row" data-controls-row>
+            <DateRangePicker
+              range={state.range}
+              zone={zone}
+              onChange={(range) => update({ ...state, range })}
+              onZoneChange={(tz) => update({ ...state, tz })}
+            />
+            <FilterMenu
+              filters={state.filters}
+              params={params}
+              onChange={(next) => update({ ...state, filters: next })}
+              includeBots={state.includeBots === true}
+              onIncludeBotsChange={(include) => update({ ...state, includeBots: include || undefined })}
+            />
+          </div>
+          {comparable && (
+            <div className="controls-row" data-controls-row>
+              <CompareControl state={state} onChange={update} />
+            </div>
+          )}
           </>
           )}
         </PageHeader>

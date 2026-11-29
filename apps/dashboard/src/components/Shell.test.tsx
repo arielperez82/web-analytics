@@ -51,6 +51,27 @@ describe("Shell", () => {
     expect(screen.getByRole("group", { name: "Quick ranges" })).toBeTruthy();
   });
 
+  it("puts the dates and filters on the first row and the comparison on the second", async () => {
+    renderShell();
+
+    const filters = await screen.findByRole("button", { name: /Filters/ });
+    const dates = screen.getByRole("group", { name: "Quick ranges" });
+    const compare = screen.getByRole("group", { name: "Compare to" });
+    const rowOf = (element: HTMLElement) => element.closest("[data-controls-row]");
+    expect(rowOf(dates)).not.toBeNull();
+    expect(rowOf(filters)).toBe(rowOf(dates));
+    expect(rowOf(compare)).not.toBe(rowOf(dates));
+    expect(rowOf(dates)?.compareDocumentPosition(rowOf(compare) as Element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("puts the dates before the filters on the first row", async () => {
+    renderShell();
+
+    const filters = await screen.findByRole("button", { name: /Filters/ });
+    const dates = screen.getByRole("group", { name: "Quick ranges" });
+    expect(dates.compareDocumentPosition(filters)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it("titles the settings page and leaves out the report filters and range controls", async () => {
     location.pathname = "/settings";
     renderShell();

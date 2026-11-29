@@ -534,7 +534,7 @@ test('a shortcut stays in the link, and the API only ever sees dates', async ({
   const api = await stubApi(page, routes);
   await signIn(page);
 
-  await page.getByRole('button', { name: /^Other · / }).click();
+  await page.getByRole('button', { name: /^More/ }).click();
   await page.getByRole('button', { name: 'This Week' }).click();
 
   await expect(page).toHaveURL(/range=this_week/);

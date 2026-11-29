@@ -66,7 +66,7 @@ export const DateRangePicker = ({
         data-active={quickLabel === undefined}
         onClick={toggle}
       >
-        {quickLabel === undefined ? rangeLabel(range) : "Other"} · {zone} ▾
+        {quickLabel === undefined ? rangeLabel(range) : "More"} ▾
       </button>
       {popover.open && (
         <div className="popover" role="dialog" aria-label="Date range">
