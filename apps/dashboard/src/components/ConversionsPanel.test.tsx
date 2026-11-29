@@ -117,6 +117,33 @@ describe("ConversionsPanel", () => {
     expect(queries.some((query) => query.has("goal_path") || query.has("goal_event"))).toBe(false);
   });
 
+  it("asks for the event conditions, and says what they are, when the goal matches by conditions", async () => {
+    const api = installFakeApi({ conversions: channelRows, conversion_summary: [summary] });
+    render(
+      <ConversionsPanel
+        goal={{
+          name: "Real signups",
+          events: [
+            { operator: "startsWith", values: ["signup_", "register_"], not: false, ignoreCase: false },
+            { operator: "endsWith", values: ["_test"], not: true, ignoreCase: false },
+          ],
+        }}
+        params={params}
+      />,
+    );
+
+    await screen.findByText(/sessions\s+converted/);
+
+    expect(screen.getByText("Real signups · starts with signup_ or register_, and not ends with _test")).toBeTruthy();
+    const queries = [...api.requestsTo("conversions"), ...api.requestsTo("conversion_summary")];
+    const expected = JSON.stringify([
+      { op: "starts_with", values: ["signup_", "register_"], not: false, ignore_case: false },
+      { op: "ends_with", values: ["_test"], not: true, ignore_case: false },
+    ]);
+    expect(queries.map((query) => query.get("goal_event_match"))).toEqual([expected, expected]);
+    expect(queries.some((query) => query.has("goal_path") || query.has("goal_event") || query.has("goal_event_pattern"))).toBe(false);
+  });
+
   describe("denominator", () => {
     const cellsOf = () =>
       Array.from(document.querySelectorAll("tbody tr")).map((row) =>

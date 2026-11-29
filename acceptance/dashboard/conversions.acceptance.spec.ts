@@ -125,6 +125,67 @@ test('a pattern goal is titled as a pattern and asks the API with the pattern', 
   ).toBe(true);
 });
 
+test('an event-conditions goal is titled by its conditions and asks the API with them', async ({
+  page,
+}) => {
+  const expectedMatch = JSON.stringify([
+    {
+      op: 'starts_with',
+      values: ['signup_', 'register_'],
+      not: false,
+      ignore_case: false,
+    },
+    { op: 'ends_with', values: ['_test'], not: true, ignore_case: false },
+  ]);
+  const api = await stubApi(page, {
+    ...emptyOverview,
+    conversion_summary: [
+      {
+        conversions: 3,
+        sessions: 30,
+        denominator: 30,
+        conversion_rate_percent: 10,
+      },
+    ],
+    conversions: [
+      {
+        channel: 'Direct',
+        sessions: 30,
+        denominator: 30,
+        conversions: 3,
+        conversion_rate_percent: 10,
+      },
+    ],
+  });
+  await signIn(page);
+
+  const panel = page.locator('section.panel', { hasText: 'Real signups' });
+  await expect(panel.getByRole('heading')).toHaveText(
+    'Real signups · starts with signup_ or register_, and not ends with _test'
+  );
+  await expect(
+    panel.getByText('3 of 30 sessions converted (10%)')
+  ).toBeVisible();
+  await expect
+    .poll(() =>
+      api
+        .requestsTo('conversions')
+        .some(query => query.get('goal_event_match') === expectedMatch)
+    )
+    .toBe(true);
+  expect(
+    api
+      .requestsTo('conversions')
+      .filter(query => query.has('goal_event_match'))
+      .every(
+        query =>
+          !query.has('goal_path') &&
+          !query.has('goal_event') &&
+          !query.has('goal_event_pattern')
+      )
+  ).toBe(true);
+});
+
 test('a goal with a denominator sends it to the API and shows the rate the API returned', async ({
   page,
 }) => {

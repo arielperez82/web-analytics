@@ -29,14 +29,42 @@ Each entry of `DASHBOARD_GOALS` has a `name` and exactly one way to recognise th
 | `path`         | A page: starts with `/`, no `%`, `?` or `#`. A trailing slash is ignored.                                      |
 | `event`        | A tracked event by exact name (letters, digits, `_` `.` `:` `-`, at most 100). This is the default for events. |
 | `eventPattern` | A tracked event by pattern. Opt in only when one exact name is not enough, for example `signup_.*`.            |
+| `events`       | A tracked event by conditions: a list of up to 5, see below.                                                   |
 
 ```json
 [
   { "name": "Booked", "path": "/book/confirmed" },
   { "name": "Signed up", "event": "signup_completed" },
-  { "name": "Any signup", "eventPattern": "(?:signup|register)_[a-z]+" }
+  { "name": "Any signup", "eventPattern": "(?:signup|register)_[a-z]+" },
+  {
+    "name": "Real signups",
+    "events": [
+      { "startsWith": ["signup_", "register_"] },
+      { "endsWith": "_test", "not": true }
+    ]
+  }
 ]
 ```
+
+### Event conditions
+
+`events` is a list of 1 to 5 conditions. A session converts when one of its events satisfies every condition.
+
+Each condition has exactly one operator, whose value is a name or a list of up to 10 names (each 1 to 100 characters):
+
+| Operator     | Matches an event name that                                           |
+| ------------ | -------------------------------------------------------------------- |
+| `equals`     | is the name                                                          |
+| `startsWith` | starts with the name                                                 |
+| `endsWith`   | ends with the name                                                   |
+| `contains`   | contains the name                                                    |
+| `glob`       | fits the name, where `*` is any run of characters and `?` is any one |
+
+- A condition with several names is satisfied by any one of them.
+- `"not": true` turns the condition around: the event must not match.
+- `"ignoreCase": true` compares without regard to case. The default is case sensitive.
+- Names use letters, digits and `_` `.` `:` `-`; a `glob` may also use `*` and `?`. A literal `_` is never a wildcard.
+- The dashboard checks the list before it asks the API, and the API checks it again.
 
 ### Denominator
 

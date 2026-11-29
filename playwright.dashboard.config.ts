@@ -28,6 +28,13 @@ export default defineConfig({
         { name: 'Signed up', path: '/welcome/done' },
         { name: 'Any signup', eventPattern: 'signup_.*' },
         {
+          name: 'Real signups',
+          events: [
+            { startsWith: ['signup_', 'register_'] },
+            { endsWith: '_test', not: true },
+          ],
+        },
+        {
           name: 'Booked per visitor',
           path: '/welcome/back',
           denominator: 'visitor',
