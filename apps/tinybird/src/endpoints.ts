@@ -1506,7 +1506,7 @@ const goalEventConditionsSql = `arrayAll(
                     JSONExtractArrayRaw(${goalEventMatchParamSql})
                 )`;
 
-const goalEventMatchSql = `{% if defined(goal_event_match) %}${goalEventConditionsSql}{% else %}action = {{ String(goal_event, description="Name of the goal event, e.g. signup_completed") }}{% end %}`;
+const goalEventMatchSql = `{% if defined(goal_event_match) %}(action NOT IN ('page_hit', 'web_vital') AND ${goalEventConditionsSql}){% else %}action = {{ String(goal_event, description="Name of the goal event, e.g. signup_completed") }}{% end %}`;
 
 const goalMatchStructureSql = `(SELECT throwIf(
                 NOT (
@@ -1516,10 +1516,12 @@ const goalMatchStructureSql = `(SELECT throwIf(
                     AND arrayAll(
                         condition -> JSONType(condition) = 'Object'
                             AND JSONExtractString(condition, 'op') IN ('equals', 'starts_with', 'ends_with', 'contains', 'glob')
+                            AND arraySort(JSONExtractKeys(condition)) = ['ignore_case', 'not', 'op', 'values']
                             AND JSONType(condition, 'not') = 'Bool'
                             AND JSONType(condition, 'ignore_case') = 'Bool'
                             AND JSONType(condition, 'values') = 'Array'
                             AND length(JSONExtractArrayRaw(condition, 'values')) BETWEEN 1 AND ${GOAL_EVENT_MATCH_MAX_VALUES}
+                            AND arrayAll(raw_item -> JSONType(raw_item) = 'String', JSONExtractArrayRaw(condition, 'values'))
                             AND arrayAll(
                                 raw_value -> length(raw_value) BETWEEN 1 AND ${GOAL_EVENT_MATCH_MAX_VALUE_LENGTH},
                                 JSONExtract(condition, 'values', 'Array(String)')
