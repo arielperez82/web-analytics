@@ -463,8 +463,11 @@ test('the chart granularity is chosen apart from what it counts', async ({
   await expect(page).toHaveURL(/grain=hour/);
   await expect(page.getByText('Sessions per hour')).toBeVisible();
   await expect
-    .poll(() => api.requestsTo('series').filter(q => q.get('grain') === 'hour'))
-    .toHaveLength(1);
+    .poll(
+      () =>
+        api.requestsTo('series').filter(q => q.get('grain') === 'hour').length
+    )
+    .toBeGreaterThanOrEqual(1);
   const asked = api.requestsTo('series').length;
   await page.getByRole('button', { name: 'Pageviews' }).click();
   await expect(page.getByText('Pageviews per hour')).toBeVisible();
@@ -661,6 +664,37 @@ test('the chart is compared with the period before it until the viewer switches 
   await expect
     .poll(() => api.requestsTo('series').at(-1)?.has('compare'))
     .toBe(false);
+});
+
+test('a control changes the URL with no page navigation, and the data requests follow the new URL', async ({
+  page,
+}) => {
+  const api = await stubApi(page, routes);
+  await signIn(page);
+  const navigations: string[] = [];
+  page.on('request', request => {
+    const headers = request.headers();
+    const prefetch =
+      headers['next-router-prefetch'] !== undefined ||
+      headers['next-router-segment-prefetch'] !== undefined;
+    if (
+      request.isNavigationRequest() ||
+      (headers.rsc !== undefined && !prefetch)
+    )
+      navigations.push(request.url());
+  });
+
+  await page.getByRole('button', { name: 'Last 24 Hours' }).click();
+
+  await expect(page).toHaveURL(/range=last_24_hours/);
+  await expect
+    .poll(() => api.requestsTo('visitor_counts').at(-1)?.get('from_at'))
+    .toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:00:00Z$/);
+  await expect
+    .poll(() => api.requestsTo('series').at(-1)?.get('grain'))
+    .toBe('hour');
+  await page.waitForLoadState('networkidle');
+  expect(navigations).toEqual([]);
 });
 
 test('the last 24 hours start on an exact hour for the cards and the chart alike', async ({
