@@ -118,18 +118,18 @@ describe("Kpis", () => {
 
     const known = within(await card("Known visitors"));
     await waitFor(() => expect(known.getByText("120")).toBeTruthy());
-    expect(known.getByText("+20 (+20%)")).toBeTruthy();
+    expect(known.getByText("+20% (+20)")).toBeTruthy();
     expect(known.getByText("Up")).toBeTruthy();
     expect(known.getByText("vs previous period")).toBeTruthy();
     expect(known.getByText("41.5% of sessions from people who accepted tracking")).toBeTruthy();
     expect(within(await card("Anonymous visitors")).getByText("340")).toBeTruthy();
     expect(within(await card("Sessions")).getByText("410")).toBeTruthy();
-    expect(within(await card("Sessions")).getByText("+30 (+7.89%)")).toBeTruthy();
+    expect(within(await card("Sessions")).getByText("+7.89% (+30)")).toBeTruthy();
     expect(within(await card("Pageviews")).getByText("1,234")).toBeTruthy();
     expect(within(await card("Bounce rate")).getByText("37.5%")).toBeTruthy();
-    expect(within(await card("Bounce rate")).getByText("-1.5 pp (-3.85%)")).toBeTruthy();
+    expect(within(await card("Bounce rate")).getByText("-3.85% (-1.5 pp)")).toBeTruthy();
     expect(within(await card("Avg session")).getByText("95s")).toBeTruthy();
-    expect(within(await card("Avg session")).getByText("0s (0%)")).toBeTruthy();
+    expect(within(await card("Avg session")).getByText("0% (0s)")).toBeTruthy();
   });
 
   it("marks each change with a direction word and a tone that depends on which way is better", async () => {
@@ -140,12 +140,12 @@ describe("Kpis", () => {
       return badge;
     };
 
-    expect((await change("Known visitors", "+20 (+20%)")).getAttribute("data-tone")).toBe("good");
-    expect((await change("Anonymous visitors", "-10 (-2.86%)")).getAttribute("data-tone")).toBe("bad");
-    expect((await change("Bounce rate", "-1.5 pp (-3.85%)")).getAttribute("data-tone")).toBe("good");
-    expect((await change("Sessions", "+30 (+7.89%)")).getAttribute("data-tone")).toBe("good");
-    expect((await change("Pageviews", "+234 (+23.4%)")).getAttribute("data-tone")).toBe("good");
-    expect((await change("Avg session", "0s (0%)")).getAttribute("data-tone")).toBe("neutral");
+    expect((await change("Known visitors", "+20% (+20)")).getAttribute("data-tone")).toBe("good");
+    expect((await change("Anonymous visitors", "-2.86% (-10)")).getAttribute("data-tone")).toBe("bad");
+    expect((await change("Bounce rate", "-3.85% (-1.5 pp)")).getAttribute("data-tone")).toBe("good");
+    expect((await change("Sessions", "+7.89% (+30)")).getAttribute("data-tone")).toBe("good");
+    expect((await change("Pageviews", "+23.4% (+234)")).getAttribute("data-tone")).toBe("good");
+    expect((await change("Avg session", "0% (0s)")).getAttribute("data-tone")).toBe("neutral");
     expect(within(await card("Bounce rate")).getByText("Down")).toBeTruthy();
     expect(within(await card("Avg session")).getByText("No change")).toBeTruthy();
   });
@@ -155,7 +155,7 @@ describe("Kpis", () => {
 
     const sessions = within(await card("Sessions"));
 
-    expect((await sessions.findByText("+1 (0%)")).closest(".ds-badge")?.getAttribute("data-tone")).toBe("good");
+    expect((await sessions.findByText("0% (+1)")).closest(".ds-badge")?.getAttribute("data-tone")).toBe("good");
     expect(sessions.getByText("Up")).toBeTruthy();
   });
 
@@ -164,11 +164,11 @@ describe("Kpis", () => {
     const change = async (name: string) => heard((await card(name)).querySelector(".delta"));
 
     await waitFor(async () =>
-      expect(await change("Bounce rate")).toBe("Down minus 1.5 percentage points, minus 3.85 percent vs previous period"),
+      expect(await change("Bounce rate")).toBe("Down minus 3.85 percent, minus 1.5 percentage points vs previous period"),
     );
-    expect(await change("Avg session")).toBe("No change 0 seconds, 0 percent vs previous period");
-    expect(await change("Anonymous visitors")).toBe("Down minus 10, minus 2.86 percent vs previous period");
-    expect(await change("Known visitors")).toBe("Up plus 20, plus 20 percent vs previous period");
+    expect(await change("Avg session")).toBe("No change 0 percent, 0 seconds vs previous period");
+    expect(await change("Anonymous visitors")).toBe("Down minus 2.86 percent, minus 10 vs previous period");
+    expect(await change("Known visitors")).toBe("Up plus 20 percent, plus 20 vs previous period");
   });
 
   it("says there is no previous data, in place of a change, when the API returns none", async () => {
@@ -192,7 +192,7 @@ describe("Kpis", () => {
     expect(heard((await card("Bounce rate")).querySelector(".delta"))).toBe("No previous data");
     expect(heard((await card("Avg session")).querySelector(".delta"))).toBe("No previous data");
     expect(avg.getByText("No previous data").closest(".ds-badge")?.getAttribute("data-tone")).toBe("neutral");
-    expect(within(await card("Pageviews")).getByText("+234 (+23.4%)")).toBeTruthy();
+    expect(within(await card("Pageviews")).getByText("+23.4% (+234)")).toBeTruthy();
   });
 
   it("reads no previous data when only the growth is null", async () => {
@@ -228,11 +228,11 @@ describe("Kpis", () => {
     const change = async (name: string) => heard((await card(name)).querySelector(".delta"));
 
     await waitFor(async () =>
-      expect(await change("Bounce rate")).toBe("Up plus 1 percentage point, plus 2.56 percent vs previous period"),
+      expect(await change("Bounce rate")).toBe("Up plus 2.56 percent, plus 1 percentage point vs previous period"),
     );
-    expect(await change("Avg session")).toBe("Down minus 1 second, minus 1.05 percent vs previous period");
-    expect(within(await card("Bounce rate")).getByText("+1 pp (+2.56%)")).toBeTruthy();
-    expect(within(await card("Avg session")).getByText("-1s (-1.05%)")).toBeTruthy();
+    expect(await change("Avg session")).toBe("Down minus 1.05 percent, minus 1 second vs previous period");
+    expect(within(await card("Bounce rate")).getByText("+2.56% (+1 pp)")).toBeTruthy();
+    expect(within(await card("Avg session")).getByText("-1.05% (-1s)")).toBeTruthy();
   });
 
   it("keeps the short change text on screen and out of what is read aloud", async () => {
@@ -240,9 +240,9 @@ describe("Kpis", () => {
     const shown = async (name: string, text: string) =>
       (await within(await card(name)).findByText(text)).getAttribute("aria-hidden");
 
-    expect(await shown("Bounce rate", "-1.5 pp (-3.85%)")).toBe("true");
-    expect(await shown("Avg session", "0s (0%)")).toBe("true");
-    expect(await shown("Sessions", "+30 (+7.89%)")).toBe("true");
+    expect(await shown("Bounce rate", "-3.85% (-1.5 pp)")).toBe("true");
+    expect(await shown("Avg session", "0% (0s)")).toBe("true");
+    expect(await shown("Sessions", "+7.89% (+30)")).toBe("true");
   });
 
   it("keeps the words that are read aloud off the screen", async () => {
@@ -250,9 +250,9 @@ describe("Kpis", () => {
     const hidden = async (name: string, words: string) =>
       (await within(await card(name)).findByText(words)).classList.contains("ds-sr");
 
-    expect(await hidden("Bounce rate", "minus 1.5 percentage points, minus 3.85 percent")).toBe(true);
-    expect(await hidden("Avg session", "0 seconds, 0 percent")).toBe(true);
-    expect(await hidden("Sessions", "plus 30, plus 7.89 percent")).toBe(true);
+    expect(await hidden("Bounce rate", "minus 3.85 percent, minus 1.5 percentage points")).toBe(true);
+    expect(await hidden("Avg session", "0 percent, 0 seconds")).toBe(true);
+    expect(await hidden("Sessions", "plus 7.89 percent, plus 30")).toBe(true);
   });
 
   it("names each metric card by its label alone and groups them as the key figures", async () => {
@@ -291,12 +291,12 @@ describe("Kpis", () => {
     const known = await describedBy("Known visitors");
     const sessions = await describedBy("Sessions");
 
-    expect(known).toContain("plus 20, plus 20 percent");
+    expect(known).toContain("plus 20 percent, plus 20");
     expect(known).toContain("Unique people, counted once across the range");
     expect(known).toContain("41.5% of sessions from people who accepted tracking");
     expect(sessions.split(" | ")).toEqual([
       "410",
-      "Up plus 30, plus 7.89 percent vs previous period",
+      "Up plus 7.89 percent, plus 30 vs previous period",
       "Exact for small counts, within 1% for large ones.",
     ]);
   });
@@ -448,7 +448,7 @@ describe("Kpis", () => {
     const sent = (endpoint: string) => Object.fromEntries(api.requestsTo(endpoint).at(-1) ?? []);
     expect(sent("visitor_counts")).toMatchObject(chosen);
     expect(sent("engagement")).toMatchObject(chosen);
-    expect(within(await card("Sessions")).getByText("+30 (+7.89%)")).toBeTruthy();
+    expect(within(await card("Sessions")).getByText("+7.89% (+30)")).toBeTruthy();
   });
 
   it("shows the figures without a change when nothing is compared", async () => {
@@ -458,8 +458,8 @@ describe("Kpis", () => {
     await waitFor(() => expect(sessions.getByText("410")).toBeTruthy());
     expect(within(await card("Bounce rate")).getByText("37.5%")).toBeTruthy();
     expect(screen.queryAllByText("vs previous period")).toHaveLength(0);
-    expect(screen.queryAllByText("+30 (+7.89%)")).toHaveLength(0);
-    expect(screen.queryAllByText("-1.5 pp (-3.85%)")).toHaveLength(0);
+    expect(screen.queryAllByText("+7.89% (+30)")).toHaveLength(0);
+    expect(screen.queryAllByText("-3.85% (-1.5 pp)")).toHaveLength(0);
     expect(api.requestsTo("visitor_counts").at(-1)?.has("compare")).toBe(false);
   });
 
@@ -578,7 +578,7 @@ describe("Kpis", () => {
     expect(await legendItems()).toEqual(["This period", title]);
     const known = within(await card("Known visitors"));
     await waitFor(() => expect(known.getByText(`vs ${words}`).className).toContain("ds-sr"));
-    expect(heard((await card("Sessions")).querySelector(".delta"))).toBe(`Up plus 30, plus 7.89 percent vs ${words}`);
+    expect(heard((await card("Sessions")).querySelector(".delta"))).toBe(`Up plus 7.89 percent, plus 30 vs ${words}`);
   });
 
   it("is titled by metric and time group alone", async () => {

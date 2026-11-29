@@ -77,9 +77,9 @@ test('a report compares each row with the chosen period using the API figures', 
   await expect(
     page.getByRole('columnheader', { name: 'vs previous' })
   ).toBeVisible();
-  await expect(rows.nth(0)).toContainText('+2 (+25%)');
+  await expect(rows.nth(0)).toContainText('+25% (+2)');
   await expect(rows.nth(1)).toContainText('(direct)');
-  await expect(rows.nth(1)).toContainText('-1 (-10%)');
+  await expect(rows.nth(1)).toContainText('-10% (-1)');
   await expect(rows.nth(2)).toContainText('Gone (was 3)');
   const query = api.requestsTo('top_locations').at(-1);
   expect(query?.get('include_previous_period')).toBe('true');

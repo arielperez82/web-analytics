@@ -2,7 +2,7 @@ import { Badge } from "@/ds/Badge";
 import type { CompareChoice } from "@/lib/compare-window";
 import { comparisonWords } from "@/lib/comparison-words";
 import { deltaOf } from "@/lib/delta";
-import { type Spoken, spokenSignedPercent } from "@/lib/format";
+import { type Spoken, spokenChange, spokenSignedPercent } from "@/lib/format";
 
 export const ChangeBadge = ({
   change,
@@ -18,10 +18,10 @@ export const ChangeBadge = ({
   readonly against: CompareChoice;
 }) => {
   const delta = deltaOf({ change, higherIsBetter });
-  const figure = amount(change);
-  const share = typeof percent === "number" ? spokenSignedPercent(percent) : undefined;
-  const text = share === undefined ? figure.text : `${figure.text} (${share.text})`;
-  const spoken = share === undefined ? figure.spoken : `${figure.spoken}, ${share.spoken}`;
+  const { text, spoken } = spokenChange({
+    amount: amount(change),
+    percent: typeof percent === "number" ? spokenSignedPercent(percent) : undefined,
+  });
   return (
     <>
       <Badge tone={delta.tone} arrow={delta.arrow} word={delta.word}>

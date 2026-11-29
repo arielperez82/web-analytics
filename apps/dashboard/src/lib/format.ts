@@ -68,6 +68,11 @@ export const spokenSignedPercent = (value: number): Spoken => ({
   spoken: speak({ formatter: signedPercentInWords, value }),
 });
 
+export const spokenChange = ({ amount, percent }: { readonly amount: Spoken; readonly percent?: Spoken }): Spoken =>
+  percent === undefined
+    ? amount
+    : { text: `${percent.text} (${amount.text})`, spoken: `${percent.spoken}, ${amount.spoken}` };
+
 export const spokenSignedPoints = (value: number): Spoken => ({
   text: `${signedNumber.format(value)} pp`,
   spoken: `${speak({ formatter: signedNumber, value })} percentage ${plural.select(value) === "one" ? "point" : "points"}`,

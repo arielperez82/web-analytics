@@ -21,6 +21,7 @@ import {
   formatPercent,
   formatSeconds,
   type Spoken,
+  spokenChange,
   spokenSignedNumber,
   spokenSignedPercent,
   spokenSignedPoints,
@@ -78,11 +79,13 @@ const growthOf = ({
 }): Growth => {
   if (row?.[`${key}_change`] == null || row[`${key}_growth_percent`] == null) return "no-previous-data";
   const change = field(row, `${key}_change`);
-  const amount = format(change);
-  const percent = spokenSignedPercent(field(row, `${key}_growth_percent`));
+  const { text, spoken } = spokenChange({
+    amount: format(change),
+    percent: spokenSignedPercent(field(row, `${key}_growth_percent`)),
+  });
   return {
-    text: `${amount.text} (${percent.text})`,
-    spoken: `${amount.spoken}, ${percent.spoken}`,
+    text,
+    spoken,
     delta: deltaOf({ change, higherIsBetter }),
     against,
   };

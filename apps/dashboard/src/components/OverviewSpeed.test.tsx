@@ -120,11 +120,11 @@ describe("OverviewSpeed", () => {
   it("shows a faster vital as a good change and speaks it in words with the unit", async () => {
     renderPanel([vital("LCP", 2100, { previous_p75: 2300, p75_change: -200, p75_change_percent: -8.69 })], { compare: "previous_period" });
 
-    const text = await screen.findByText("-200 (-8.69%)");
+    const text = await screen.findByText("-8.69% (-200)");
     const badge = text.closest<HTMLElement>(".ds-badge");
     expect(badge?.getAttribute("data-tone")).toBe("good");
     expect(text.getAttribute("aria-hidden")).toBe("true");
-    expect(badge && spokenOf(badge)).toBe("minus 200 milliseconds, minus 8.69 percent");
+    expect(badge && spokenOf(badge)).toBe("minus 8.69 percent, minus 200 milliseconds");
   });
 
   it.each([
@@ -142,17 +142,17 @@ describe("OverviewSpeed", () => {
   it("shows a slower vital as a bad change", async () => {
     renderPanel([vital("INP", 300, { previous_p75: 200, p75_change: 100, p75_change_percent: 50 })], { compare: "previous_period" });
 
-    const badge = (await screen.findByText("+100 (+50%)")).closest<HTMLElement>(".ds-badge");
+    const badge = (await screen.findByText("+50% (+100)")).closest<HTMLElement>(".ds-badge");
     expect(badge?.getAttribute("data-tone")).toBe("bad");
-    expect(badge && spokenOf(badge)).toBe("plus 100 milliseconds, plus 50 percent");
+    expect(badge && spokenOf(badge)).toBe("plus 50 percent, plus 100 milliseconds");
   });
 
   it("speaks a unitless CLS change without a unit", async () => {
     renderPanel([vital("CLS", 0.2, { previous_p75: 0.1, p75_change: 0.1, p75_change_percent: 100 })], { compare: "previous_period" });
 
-    const badge = (await screen.findByText("+0.1 (+100%)")).closest<HTMLElement>(".ds-badge");
+    const badge = (await screen.findByText("+100% (+0.1)")).closest<HTMLElement>(".ds-badge");
     expect(badge?.getAttribute("data-tone")).toBe("bad");
-    expect(badge && spokenOf(badge)).toBe("plus 0.1, plus 100 percent");
+    expect(badge && spokenOf(badge)).toBe("plus 100 percent, plus 0.1");
   });
 
   it("says so when a vital has no earlier figure", async () => {

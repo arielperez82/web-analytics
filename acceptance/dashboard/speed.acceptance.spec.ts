@@ -89,7 +89,7 @@ test('speed insights are compared with the period before, until the viewer switc
   await page.goto('/speed?from=2026-11-08&to=2026-11-14');
 
   const main = page.getByRole('main');
-  await expect(main.getByText('-200 (-8.69%)')).toBeVisible();
+  await expect(main.getByText('-8.69% (-200)')).toBeVisible();
   await expect(main.getByText('was 2,300.5 ms')).toBeVisible();
   await expect(
     main.getByRole('columnheader', { name: 'Score vs previous' })
@@ -119,7 +119,7 @@ test('speed insights are compared with the period before, until the viewer switc
 
   await expect(page).toHaveURL(/compare=off/);
   await expect(main.getByText('2,100.5')).toBeVisible();
-  await expect(main.getByText('-200 (-8.69%)')).toHaveCount(0);
+  await expect(main.getByText('-8.69% (-200)')).toHaveCount(0);
   await expect(
     main.getByRole('columnheader', { name: 'Score vs previous' })
   ).toHaveCount(0);

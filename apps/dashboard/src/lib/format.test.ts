@@ -7,6 +7,7 @@ import {
   formatSeconds,
   formatSignedNumber,
   formatSignedPercent,
+  spokenChange,
   spokenSignedNumber,
   spokenSignedPercent,
   spokenSignedPoints,
@@ -71,6 +72,23 @@ describe("format", () => {
       expect(spokenSignedPercent(-3.85)).toEqual({ text: "-3.85%", spoken: "minus 3.85 percent" });
       expect(spokenSignedPercent(1)).toEqual({ text: "+1%", spoken: "plus 1 percent" });
       expect(spokenSignedPercent(0)).toEqual({ text: "0%", spoken: "0 percent" });
+    });
+  });
+
+  describe("a change shown as percent first, then the amount in parentheses", () => {
+    it("leads with the percent and puts the amount after it", () => {
+      expect(spokenChange({ amount: spokenSignedNumber(3), percent: spokenSignedPercent(10.07) })).toEqual({
+        text: "+10.07% (+3)",
+        spoken: "plus 10.07 percent, plus 3",
+      });
+    });
+
+    it("keeps the unit on the amount", () => {
+      expect(spokenChange({ amount: spokenSignedPoints(-1.5), percent: spokenSignedPercent(-3.85) }).text).toBe("-3.85% (-1.5 pp)");
+    });
+
+    it("shows only the amount when there is no percent", () => {
+      expect(spokenChange({ amount: spokenSignedNumber(3) })).toEqual(spokenSignedNumber(3));
     });
   });
 

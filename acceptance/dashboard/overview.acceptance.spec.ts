@@ -112,12 +112,12 @@ test('the overview shows the figures the API computed', async ({ page }) => {
 
   await expect(
     page.getByRole('button', { name: 'Known visitors' })
-  ).toContainText('+20 (+20%)');
+  ).toContainText('+20% (+20)');
   await expect(
     page.getByRole('button', { name: 'Known visitors' })
   ).toContainText('Up');
-  await expect(page.getByText('+30 (+7.89%)')).toBeVisible();
-  await expect(page.getByText('-1.5 pp (-3.85%)')).toBeVisible();
+  await expect(page.getByText('+7.89% (+30)')).toBeVisible();
+  await expect(page.getByText('-3.85% (-1.5 pp)')).toBeVisible();
   await expect(page.getByText('1,234')).toBeVisible();
   await expect(page.getByText('37.5%', { exact: true })).toBeVisible();
 });
@@ -137,7 +137,7 @@ test('the Speed panel sits level with Pages and Sources and shows the API vitals
   await expect(speed.getByText('TTFB p75')).toHaveCount(0);
   await expect(speed.getByText('2,100.5')).toBeVisible();
   await expect(speed.getByText('Needs Improvement')).toBeVisible();
-  await expect(speed.getByText('-199.5 (-8.67%)')).toBeVisible();
+  await expect(speed.getByText('-8.67% (-199.5)')).toBeVisible();
 
   const boxes = await Promise.all(
     ['Pages', 'Sources', 'Speed'].map(name =>
@@ -160,7 +160,7 @@ test('a screen reader hears each change with its sign and unit in words, while t
       - /children: equal
       - text: Bounce rate
       - strong: 37.5%
-      - text: Down minus 1.5 percentage points, minus 3.85 percent vs previous period
+      - text: Down minus 3.85 percent, minus 1.5 percentage points vs previous period
   `);
   await expect(page.getByRole('group', { name: 'Avg session' }))
     .toMatchAriaSnapshot(`
@@ -168,20 +168,20 @@ test('a screen reader hears each change with its sign and unit in words, while t
       - /children: equal
       - text: Avg session
       - strong: 95s
-      - text: No change 0 seconds, 0 percent vs previous period
+      - text: No change 0 percent, 0 seconds vs previous period
   `);
   await expect(
     page.getByRole('button', { name: 'Known visitors' })
   ).toHaveAccessibleDescription(
-    /^120 Up plus 20, plus 20 percent vs previous period /
+    /^120 Up plus 20 percent, plus 20 vs previous period /
   );
-  await expect(page.getByText('-1.5 pp (-3.85%)')).toBeVisible();
-  await expect(page.getByText('0s (0%)')).toBeVisible();
-  await expect(page.getByText('+20 (+20%)')).toBeVisible();
+  await expect(page.getByText('-3.85% (-1.5 pp)')).toBeVisible();
+  await expect(page.getByText('0% (0s)')).toBeVisible();
+  await expect(page.getByText('+20% (+20)')).toBeVisible();
   for (const spoken of [
-    'minus 1.5 percentage points, minus 3.85 percent',
-    '0 seconds, 0 percent',
-    'plus 20, plus 20 percent',
+    'minus 3.85 percent, minus 1.5 percentage points',
+    '0 percent, 0 seconds',
+    'plus 20 percent, plus 20',
   ]) {
     const words = page.getByText(spoken, { exact: true });
     await expect(words).toHaveCSS('position', 'absolute');
@@ -201,7 +201,7 @@ for (const width of [1280, 375]) {
       .getByRole('group', { name: 'Key figures' })
       .locator('.kpi');
     await expect(cards).toHaveCount(6);
-    await expect(cards.first()).toContainText('+20 (+20%)');
+    await expect(cards.first()).toContainText('+20% (+20)');
 
     const placements = await Promise.all(
       Array.from({ length: 6 }, async (_, index) => {
@@ -803,8 +803,8 @@ test('the key figures are compared with the period before, and show no change on
   await expect
     .poll(() => api.requestsTo('engagement').at(-1)?.get('compare'))
     .toBe('previous_period');
-  await expect(sessions).toContainText('+30 (+7.89%)');
-  await expect(page.getByText('-1.5 pp (-3.85%)')).toBeVisible();
+  await expect(sessions).toContainText('+7.89% (+30)');
+  await expect(page.getByText('-3.85% (-1.5 pp)')).toBeVisible();
 
   await page
     .getByRole('group', { name: 'Compare to' })
@@ -818,8 +818,8 @@ test('the key figures are compared with the period before, and show no change on
     .poll(() => api.requestsTo('engagement').at(-1)?.has('compare'))
     .toBe(false);
   await expect(sessions).toContainText('410');
-  await expect(sessions).not.toContainText('+30 (+7.89%)');
-  await expect(page.getByText('-1.5 pp (-3.85%)')).toHaveCount(0);
+  await expect(sessions).not.toContainText('+7.89% (+30)');
+  await expect(page.getByText('-3.85% (-1.5 pp)')).toHaveCount(0);
 });
 
 for (const [label, choice] of [

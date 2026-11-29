@@ -129,8 +129,8 @@ describe("RankedTable", () => {
   it("shows each row's change as the API computed it, in the KPI style", async () => {
     renderTable({ comparison });
 
-    expect(within(await rowOf("ES")).getByText("+2 (+25%)")).toBeTruthy();
-    expect(within(await rowOf("(direct)")).getByText("-1 (-10%)")).toBeTruthy();
+    expect(within(await rowOf("ES")).getByText("+25% (+2)")).toBeTruthy();
+    expect(within(await rowOf("(direct)")).getByText("-10% (-1)")).toBeTruthy();
   });
 
   it("says New for a row that only the current period has", async () => {
