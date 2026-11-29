@@ -431,6 +431,16 @@ describe("proxyEndpoint", () => {
   const match = (overrides: Record<string, unknown> = {}) =>
     JSON.stringify([{ op: "starts_with", values: ["signup_", "register_"], not: false, ignore_case: true, ...overrides }]);
 
+  it("forwards the validated conditions, not the text it was sent", async () => {
+    const { deps, calls } = createFakeDeps();
+    const twoValues = '[{"op":"equals","values":[null],"not":true,"ignore_case":false,"values":["a"]}]';
+    const result = await proxyEndpoint(request("conversions", new URLSearchParams({ goal_event_match: twoValues }).toString()), deps);
+    expect(result.status).toBe(200);
+    expect(new URL(calls[0]?.url ?? "").searchParams.get("goal_event_match")).toBe(
+      '[{"op":"equals","values":["a"],"not":true,"ignore_case":false}]',
+    );
+  });
+
   it("forwards a valid goal_event_match to conversions untouched", async () => {
     const { deps, calls } = createFakeDeps();
     const raw = match();

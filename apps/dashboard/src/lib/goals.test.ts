@@ -122,7 +122,20 @@ describe("parseGoals with a retired eventPattern", () => {
     ]);
     const result = parseGoals(raw);
     expect(result.goals).toEqual([{ name: "Good", event: "ok" }]);
-    expect(result.errors).toEqual(["Old needs a path starting with / and without %, ? or #, or an event"]);
+    expect(result.errors).toEqual(["Old has an eventPattern, which was removed; use events"]);
+  });
+
+  it("refuses an eventPattern next to another key instead of ignoring it", () => {
+    const raw = JSON.stringify([
+      { name: "WithPath", path: "/a", eventPattern: "b.*" },
+      { name: "WithEvent", event: "a", eventPattern: "b.*" },
+    ]);
+    const result = parseGoals(raw);
+    expect(result.goals).toEqual([]);
+    expect(result.errors).toEqual([
+      "WithPath has an eventPattern, which was removed; use events",
+      "WithEvent has an eventPattern, which was removed; use events",
+    ]);
   });
 
   it("names every kind of goal when several are given", () => {
@@ -171,6 +184,21 @@ describe("parseGoals with event matcher goals", () => {
     const raw = JSON.stringify([{ name: "A", event: "a", events: [{ equals: "a" }] }]);
     expect(parseGoals(raw).goals).toEqual([]);
     expect(parseGoals(raw).errors).toHaveLength(1);
+  });
+});
+
+describe("parseGoals with events too long to send", () => {
+  it("refuses a goal whose conditions exceed the 1000 characters the API takes, and says so", () => {
+    const values = Array.from({ length: 10 }, (_, index) => `value_number_${index}`);
+    const events = Array.from({ length: 5 }, () => ({ startsWith: values }));
+    const result = parseGoals(JSON.stringify([{ name: "Big", events }]));
+    expect(result.goals).toEqual([]);
+    expect(result.errors).toEqual(["Big has events that are too long: at most 1000 characters once sent"]);
+  });
+
+  it("accepts a goal that is within the limits of values and conditions and short enough to send", () => {
+    const events = Array.from({ length: 5 }, () => ({ equals: Array.from({ length: 10 }, () => "v") }));
+    expect(parseGoals(JSON.stringify([{ name: "Wide", events }])).errors).toEqual([]);
   });
 });
 

@@ -91,9 +91,31 @@ describe("eventMatchParam and parseEventMatchParam", () => {
     ["an unknown key", JSON.stringify([{ op: "equals", values: ["a"], not: false, ignore_case: false, x: 1 }])],
     ["a quote in a value", JSON.stringify([{ op: "equals", values: ["a'b"], not: false, ignore_case: false }])],
     ["more than 5 conditions", JSON.stringify(Array.from({ length: 6 }, () => ({ op: "equals", values: ["a"], not: false, ignore_case: false })))],
-    ["more than 1000 characters", JSON.stringify([{ op: "equals", values: ["a".repeat(100)], not: false, ignore_case: false, pad: "x".repeat(1000) }])],
+
   ])("refuses a parameter that is %s", (_label, raw) => {
     expect(typeof parseEventMatchParam(raw)).toBe("string");
+  });
+
+  const wire = (values: readonly string[], count = 1) =>
+    JSON.stringify(Array.from({ length: count }, () => ({ op: "equals", values, not: false, ignore_case: false })));
+
+  it("refuses a well formed parameter over 1000 characters, and says that is why", () => {
+    const raw = wire(Array.from({ length: 10 }, () => "a".repeat(15)), 5);
+    expect(raw.length).toBeGreaterThan(1000);
+    expect(parseEventMatchParam(raw)).toBe("the match is limited to 1000 characters");
+  });
+
+  it("accepts each limit exactly", () => {
+    const nine = Array.from({ length: 9 }, () => "a".repeat(100));
+    const filler = wire([...nine, "x"]).length - 1;
+    const exactly1000 = wire([...nine, "x".repeat(1000 - filler)]);
+    expect(exactly1000).toHaveLength(1000);
+    expect([
+      wire(["a"], 5),
+      wire(Array.from({ length: 10 }, () => "a")),
+      wire(["a".repeat(100)]),
+      exactly1000,
+    ].map((raw) => typeof parseEventMatchParam(raw))).toEqual(["object", "object", "object", "object"]);
   });
 });
 

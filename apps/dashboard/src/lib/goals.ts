@@ -1,4 +1,4 @@
-import { describeEventConditions, eventMatchParam, type EventCondition, parseConditionList } from "./event-match";
+import { describeEventConditions, eventMatchParam, type EventCondition, MAX_MATCH_PARAM_LENGTH, parseConditionList } from "./event-match";
 
 export const DENOMINATORS = ["session", "visitor", "page_view", "none"] as const;
 export type Denominator = (typeof DENOMINATORS)[number];
@@ -66,7 +66,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const toMatchGoal = (name: string, label: string, events: unknown): EventMatchGoal | string => {
   const conditions = parseConditionList(events);
-  return typeof conditions === "string" ? `${label} has invalid events: ${conditions}` : { name, events: conditions };
+  if (typeof conditions === "string") return `${label} has invalid events: ${conditions}`;
+  return eventMatchParam(conditions).length > MAX_MATCH_PARAM_LENGTH
+    ? `${label} has events that are too long: at most ${MAX_MATCH_PARAM_LENGTH} characters once sent`
+    : { name, events: conditions };
 };
 
 const toBaseGoal = (entry: unknown, index: number): Goal | string => {
@@ -75,6 +78,7 @@ const toBaseGoal = (entry: unknown, index: number): Goal | string => {
   const label = typeof name === "string" && name ? name : `Goal ${index + 1}`;
   if (typeof name !== "string" || !name.trim() || name.length > MAX_NAME_LENGTH)
     return `${label} needs a name of 1 to ${MAX_NAME_LENGTH} characters`;
+  if ("eventPattern" in entry) return `${label} has an eventPattern, which was removed; use events`;
   if ([path, event, events].filter((value) => value !== undefined).length > 1)
     return `${label} needs one of a path, an event or events, not several`;
   if (events !== undefined) return toMatchGoal(name, label, events);
