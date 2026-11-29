@@ -1,6 +1,7 @@
 @import "../ds/tokens.css";
 @import "../ds/components.css";
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--font-sans),system-ui,sans-serif}
+a{color:var(--accent-text)}
 .app{flex:1;min-width:0;max-width:1216px;margin:0 auto;padding:0 16px 48px}
 .page-head{display:flex;gap:14px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:24px 0 18px}.page-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.page-sub{margin:4px 0 0;font-size:14px;color:var(--muted)}
 .page-head h1{font-size:24px;font-weight:700;letter-spacing:-.01em;margin:0 8px 0 0}.spacer{flex:1}.live{color:var(--good);font-size:13px}

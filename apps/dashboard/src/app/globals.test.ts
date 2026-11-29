@@ -6,10 +6,12 @@ import { describe, expect, it } from "vitest";
 const css = readFileSync(fileURLToPath(new URL("./globals.css", import.meta.url)), "utf8");
 const layout = readFileSync(fileURLToPath(new URL("./layout.tsx", import.meta.url)), "utf8");
 
+const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 const ruleFor = (selector: string): string => {
-  const start = css.indexOf(`${selector}{`);
-  if (start < 0) throw new Error(`globals.css has no rule for ${selector}`);
-  return css.slice(start, css.indexOf("}", start));
+  const match = new RegExp(`(?:^|[}\\n])(${escapeRegExp(selector)}\\{[^}]*)`).exec(css);
+  if (!match?.[1]) throw new Error(`globals.css has no rule for ${selector}`);
+  return match[1];
 };
 
 describe("the design system foundation", () => {
@@ -46,6 +48,10 @@ describe("the design system foundation", () => {
     expect(ruleFor(".account-trigger")).toContain("background:none");
     expect(ruleFor(".account-initial")).toContain("border-radius:50%");
     expect(ruleFor(".account-email")).toContain("text-overflow:ellipsis");
+  });
+
+  it("colours links with a theme token, never the browser default blue", () => {
+    expect(ruleFor("a")).toContain("color:var(--accent-text)");
   });
 
   it("draws cards and panels with the 14px radius", () => {
