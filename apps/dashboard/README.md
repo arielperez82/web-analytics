@@ -24,18 +24,16 @@ overview says so. One panel is shown per goal; a malformed goal is dropped and i
 
 Each entry of `DASHBOARD_GOALS` has a `name` and exactly one way to recognise the conversion:
 
-| Key            | Matches                                                                                                        |
-| -------------- | -------------------------------------------------------------------------------------------------------------- |
-| `path`         | A page: starts with `/`, no `%`, `?` or `#`. A trailing slash is ignored.                                      |
-| `event`        | A tracked event by exact name (letters, digits, `_` `.` `:` `-`, at most 100). This is the default for events. |
-| `eventPattern` | A tracked event by pattern. Opt in only when one exact name is not enough, for example `signup_.*`.            |
-| `events`       | A tracked event by conditions: a list of up to 5, see below.                                                   |
+| Key      | Matches                                                                                                        |
+| -------- | -------------------------------------------------------------------------------------------------------------- |
+| `path`   | A page: starts with `/`, no `%`, `?` or `#`. A trailing slash is ignored.                                      |
+| `event`  | A tracked event by exact name (letters, digits, `_` `.` `:` `-`, at most 100). This is the default for events. |
+| `events` | A tracked event by conditions: a list of up to 5, see below.                                                   |
 
 ```json
 [
   { "name": "Booked", "path": "/book/confirmed" },
   { "name": "Signed up", "event": "signup_completed" },
-  { "name": "Any signup", "eventPattern": "(?:signup|register)_[a-z]+" },
   {
     "name": "Real signups",
     "events": [

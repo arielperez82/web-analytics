@@ -105,18 +105,6 @@ describe("ConversionsPanel", () => {
     expect(queries.some((query) => query.has("goal_path"))).toBe(false);
   });
 
-  it("asks for the event pattern, and says it is a pattern, when the goal matches by pattern", async () => {
-    const api = installFakeApi({ conversions: channelRows, conversion_summary: [summary] });
-    render(<ConversionsPanel goal={{ name: "Any signup", eventPattern: "signup_.*" }} params={params} />);
-
-    await screen.findByText(/sessions\s+converted/);
-
-    expect(screen.getByText("Any signup · pattern signup_.*")).toBeTruthy();
-    const queries = [...api.requestsTo("conversions"), ...api.requestsTo("conversion_summary")];
-    expect(queries.map((query) => query.get("goal_event_pattern"))).toEqual(["signup_.*", "signup_.*"]);
-    expect(queries.some((query) => query.has("goal_path") || query.has("goal_event"))).toBe(false);
-  });
-
   it("asks for the event conditions, and says what they are, when the goal matches by conditions", async () => {
     const api = installFakeApi({ conversions: channelRows, conversion_summary: [summary] });
     render(
@@ -141,7 +129,7 @@ describe("ConversionsPanel", () => {
       { op: "ends_with", values: ["_test"], not: true, ignore_case: false },
     ]);
     expect(queries.map((query) => query.get("goal_event_match"))).toEqual([expected, expected]);
-    expect(queries.some((query) => query.has("goal_path") || query.has("goal_event") || query.has("goal_event_pattern"))).toBe(false);
+    expect(queries.some((query) => query.has("goal_path") || query.has("goal_event"))).toBe(false);
   });
 
   describe("denominator", () => {

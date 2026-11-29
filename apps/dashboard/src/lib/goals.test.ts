@@ -114,53 +114,20 @@ describe("parseGoals with event goals", () => {
   });
 });
 
-describe("parseGoals with event pattern goals", () => {
-  it("reads a goal that matches event names with a safe pattern", () => {
-    const raw = JSON.stringify([{ name: "Any signup", eventPattern: "signup_.*" }]);
-    expect(parseGoals(raw)).toEqual({
-      goals: [{ name: "Any signup", eventPattern: "signup_.*" }],
-      errors: [],
-    });
-  });
-
-  it("fails closed on an unsafe pattern and says why", () => {
+describe("parseGoals with a retired eventPattern", () => {
+  it("refuses an eventPattern goal and keeps the rest", () => {
     const raw = JSON.stringify([
       { name: "Good", event: "ok" },
-      { name: "Nested", eventPattern: "(a+)+" },
-      { name: "Lookahead", eventPattern: "a(?=b)" },
-      { name: "Not text", eventPattern: 5 },
+      { name: "Old", eventPattern: "signup_.*" },
     ]);
     const result = parseGoals(raw);
     expect(result.goals).toEqual([{ name: "Good", event: "ok" }]);
-    expect(result.errors).toHaveLength(3);
-    expect(result.errors[0]).toMatch(/Nested.*nested quantifier/);
-    expect(result.errors[1]).toMatch(/Lookahead.*\(\?:/);
-    expect(result.errors[2]).toContain("Not text");
+    expect(result.errors).toEqual(["Old needs a path starting with / and without %, ? or #, or an event"]);
   });
 
-  it("names each reason a pattern goal can be refused", () => {
-    const raw = JSON.stringify([
-      { name: "Empty", eventPattern: "" },
-      { name: "Text", eventPattern: ["a"] },
-      { name: "Unsafe", eventPattern: "a++" },
-      { name: "Several", path: "/a", event: "b", eventPattern: "c" },
-    ]);
-    expect(parseGoals(raw).errors).toEqual([
-      "Empty has an unsafe eventPattern: pattern is empty",
-      "Text needs an eventPattern that is text",
-      expect.stringMatching(/^Unsafe has an unsafe eventPattern: stacked quantifiers/),
-      "Several needs one of a path, an event, events or an eventPattern, not several",
-    ]);
-  });
-
-  it("allows only one of path, event and eventPattern", () => {
-    const raw = JSON.stringify([
-      { name: "A", event: "a", eventPattern: "a.*" },
-      { name: "B", path: "/b", eventPattern: "b.*" },
-    ]);
-    const result = parseGoals(raw);
-    expect(result.goals).toEqual([]);
-    expect(result.errors).toHaveLength(2);
+  it("names every kind of goal when several are given", () => {
+    const raw = JSON.stringify([{ name: "Several", path: "/a", event: "b", events: [{ equals: "c" }] }]);
+    expect(parseGoals(raw).errors).toEqual(["Several needs one of a path, an event or events, not several"]);
   });
 });
 
@@ -210,18 +177,15 @@ describe("parseGoals with event matcher goals", () => {
 describe("goal presentation", () => {
   const path = { name: "Booked", path: "/book" };
   const event = { name: "Signed up", event: "signup_completed" };
-  const pattern = { name: "Any signup", eventPattern: "signup_.*" };
 
   it("asks the API with the parameter that matches the goal kind", () => {
     expect(describeGoal(path).query).toEqual({ goal_path: "/book" });
     expect(describeGoal(event).query).toEqual({ goal_event: "signup_completed" });
-    expect(describeGoal(pattern).query).toEqual({ goal_event_pattern: "signup_.*" });
   });
 
-  it("labels a goal with what it matches, saying so for a pattern", () => {
+  it("labels a goal with what it matches", () => {
     expect(describeGoal(path).label).toBe("/book");
     expect(describeGoal(event).label).toBe("signup_completed");
-    expect(describeGoal(pattern).label).toBe("pattern signup_.*");
   });
 
   it("asks the API for matcher goals with one JSON parameter and labels them in words", () => {
@@ -237,25 +201,25 @@ describe("goal presentation", () => {
     expect(new Set([first, second, describeGoal({ name: "x", event: "a" }).key]).size).toBe(3);
   });
 
-  it("keys the three kinds apart even when the text is the same", () => {
-    const keys = [describeGoal(path).key, describeGoal({ name: "x", event: "/book" }).key, describeGoal({ name: "x", eventPattern: "/book" }).key];
-    expect(new Set(keys).size).toBe(3);
+  it("keys the kinds apart even when the text is the same", () => {
+    const keys = [describeGoal(path).key, describeGoal({ name: "x", event: "/book" }).key];
+    expect(new Set(keys).size).toBe(2);
   });
 });
 
 describe("goal denominators", () => {
-  it("reads a denominator on a path, event or pattern goal", () => {
+  it("reads a denominator on a path, event or events goal", () => {
     const raw = JSON.stringify([
       { name: "A", path: "/a", denominator: "visitor" },
       { name: "B", event: "b", denominator: "page_view" },
-      { name: "C", eventPattern: "c_.*", denominator: "none" },
+      { name: "C", events: [{ startsWith: "c_" }], denominator: "none" },
       { name: "D", path: "/d", denominator: "session" },
     ]);
     expect(parseGoals(raw)).toEqual({
       goals: [
         { name: "A", path: "/a", denominator: "visitor" },
         { name: "B", event: "b", denominator: "page_view" },
-        { name: "C", eventPattern: "c_.*", denominator: "none" },
+        { name: "C", events: [{ operator: "startsWith", values: ["c_"], not: false, ignoreCase: false }], denominator: "none" },
         { name: "D", path: "/d", denominator: "session" },
       ],
       errors: [],
