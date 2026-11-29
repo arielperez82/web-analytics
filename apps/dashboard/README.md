@@ -62,13 +62,15 @@ Each condition has exactly one operator, whose value is a name or a list of up t
 - `"not": true` turns the condition around: the event must not match.
 - `"ignoreCase": true` compares without regard to case. The default is case sensitive.
 - Names use letters, digits and `_` `.` `:` `-`; a `glob` may also use `*` and `?`. A literal `_` is never a wildcard.
+  A goal with a name outside these is dropped and its error is shown on the page.
 - Conditions look at custom events only: a page view or a web vital never counts, so a goal made only of `not`
   conditions does not convert every session that viewed a page.
 - A goal whose conditions come to more than 1000 characters once sent is refused on the page with that reason.
 - An `eventPattern` goal, from before regex goals were removed, is refused on the page: use `events`. For example
   `{ "eventPattern": "signup_.*" }` becomes `{ "events": [{ "startsWith": "signup_" }] }`.
 - The dashboard checks the list before it asks the API, the proxy checks it again and forwards the list it
-  validated, and the API checks it a third time, so a direct call with a read token cannot bypass the rules.
+  validated, and the API checks the structure and limits a third time, so a direct call with a read token cannot
+  bypass them.
 
 ### Denominator
 
