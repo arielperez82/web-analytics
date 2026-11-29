@@ -1475,8 +1475,6 @@ export const channels = defineEndpoint("channels", {
 export type ChannelsParams = InferParams<typeof channels>;
 export type ChannelsOutput = InferOutputRow<typeof channels>;
 
-export const GOAL_EVENT_PATTERN_MAX_LENGTH = 100;
-
 export const GOAL_EVENT_MATCH_MAX_LENGTH = 1000;
 export const GOAL_EVENT_MATCH_MAX_CONDITIONS = 5;
 export const GOAL_EVENT_MATCH_MAX_VALUES = 10;
@@ -1508,7 +1506,7 @@ const goalEventConditionsSql = `arrayAll(
                     JSONExtractArrayRaw(${goalEventMatchParamSql})
                 )`;
 
-const goalEventMatchSql = `{% if defined(goal_event_match) %}${goalEventConditionsSql}{% elif defined(goal_event_pattern) %}match(action, concat('^(?:', {{ String(goal_event_pattern, description="RE2 pattern matched against the whole event name, e.g. signup_.*") }}, ')$')){% else %}action = {{ String(goal_event, description="Name of the goal event, e.g. signup_completed") }}{% end %}`;
+const goalEventMatchSql = `{% if defined(goal_event_match) %}${goalEventConditionsSql}{% else %}action = {{ String(goal_event, description="Name of the goal event, e.g. signup_completed") }}{% end %}`;
 
 const goalMatchStructureSql = `(SELECT throwIf(
                 NOT (
@@ -1532,40 +1530,14 @@ const goalMatchStructureSql = `(SELECT throwIf(
                 'goal_event_match must be a list of 1 to ${GOAL_EVENT_MATCH_MAX_CONDITIONS} conditions, each with op, 1 to ${GOAL_EVENT_MATCH_MAX_VALUES} values of 1 to ${GOAL_EVENT_MATCH_MAX_VALUE_LENGTH} characters, not and ignore_case'
             ))`;
 
-const goalPatternBalanceSql = `(SELECT throwIf(
-                arrayMin(arrayCumSum(parenthesis_steps)) < 0 OR arraySum(parenthesis_steps) != 0,
-                'goal_event_pattern has unbalanced parentheses'
-            ) FROM (
-                SELECT arrayMap(
-                    c -> if(c = '(', 1, if(c = ')', -1, 0)),
-                    extractAll(
-                        replaceRegexpAll(
-                            replaceRegexpAll({{ String(goal_event_pattern, description="RE2 pattern matched against the whole event name, e.g. signup_.*") }}, concat(char(92), char(92), '.'), ''),
-                            '[[][^]]*[]]',
-                            ''
-                        ),
-                        '.'
-                    )
-                ) AS parenthesis_steps
-            ))`;
-
-const goalPatternStandaloneGuardSql = `{% if defined(goal_event_match) %}WHERE ${goalMatchStructureSql} = 0{% elif defined(goal_event_pattern) %}WHERE ${goalPatternBalanceSql} = 0{% end %}`;
+const goalStandaloneGuardSql = `{% if defined(goal_event_match) %}WHERE ${goalMatchStructureSql} = 0{% end %}`;
 
 const goalValidationSql = `
-            {% if defined(goal_path) + defined(goal_event) + defined(goal_event_pattern) + defined(goal_event_match) != 1 %}
-            {{ custom_error({'error': 'Give exactly one of goal_path, goal_event or goal_event_pattern (or goal_event_match)'}) }}
+            {% if defined(goal_path) + defined(goal_event) + defined(goal_event_match) != 1 %}
+            {{ custom_error({'error': 'Give exactly one of goal_path, goal_event or goal_event_match'}) }}
             {% end %}
             {% if defined(goal_event_match) and len(goal_event_match) > ${GOAL_EVENT_MATCH_MAX_LENGTH} %}
             {{ custom_error({'error': 'goal_event_match must be at most ${GOAL_EVENT_MATCH_MAX_LENGTH} characters'}) }}
-            {% end %}
-            {% if defined(goal_event_pattern) and len(goal_event_pattern) == 0 %}
-            {{ custom_error({'error': 'goal_event_pattern must not be empty'}) }}
-            {% end %}
-            {% if defined(goal_event_pattern) and len(goal_event_pattern) > ${GOAL_EVENT_PATTERN_MAX_LENGTH} %}
-            {{ custom_error({'error': 'goal_event_pattern must be at most ${GOAL_EVENT_PATTERN_MAX_LENGTH} characters'}) }}
-            {% end %}
-            {% if defined(goal_event_pattern) and '(?' in goal_event_pattern.replace('(?:', '') %}
-            {{ custom_error({'error': 'goal_event_pattern allows only (?: groups; lookaround, named groups and flags are not supported'}) }}
             {% end %}
             {% if String(goal_denominator, 'session') not in ['session', 'visitor', 'page_view', 'none'] %}
             {{ custom_error({'error': 'goal_denominator must be one of session, visitor, page_view or none'}) }}
@@ -1583,7 +1555,7 @@ const goalSessionReachedEventSql = (sessionKey: string) => `(tenant_id, ${sessio
             )`;
 
 const goalConvertedColumn = `,${goalValidationSql}
-            {% if defined(goal_event) or defined(goal_event_pattern) or defined(goal_event_match) %}
+            {% if defined(goal_event) or defined(goal_event_match) %}
             max(${goalSessionReachedEventSql("session_id")}) as converted
             {% else %}
             max(${pathKey("pathname")} = ${pathKey('{{ String(goal_path, description="Path of the goal page, e.g. /book/confirmed") }}')}) as converted
@@ -1606,7 +1578,7 @@ const goalEventOnlySessionsNode = () =>
             argMin(domainWithoutWWW(referrer), timestamp) as referrer_domain,
             argMin(domainWithoutWWW(domain), timestamp) as site_domain,
             toUInt64(0) as hits,
-            {% if defined(goal_event) or defined(goal_event_pattern) or defined(goal_event_match) %}
+            {% if defined(goal_event) or defined(goal_event_match) %}
             toUInt8(max(${goalSessionReachedEventSql("session_id")})) as converted
             {% else %}
             toUInt8(0) as converted
@@ -1676,22 +1648,16 @@ const goalParams = {
   goal_path: p
     .string()
     .optional()
-    .describe("Path of the goal page in readable form, e.g. /book/confirmed. A literal percent sign is not supported. Give this, goal_event or goal_event_pattern."),
+    .describe("Path of the goal page in readable form, e.g. /book/confirmed. A literal percent sign is not supported. Give this, goal_event or goal_event_match."),
   goal_event: p
     .string()
     .optional()
-    .describe("Name of a goal event, e.g. signup_completed. Give this, goal_path or goal_event_pattern."),
-  goal_event_pattern: p
-    .string()
-    .optional()
-    .describe(
-      `RE2 pattern for the whole event name, case sensitive, at most ${GOAL_EVENT_PATTERN_MAX_LENGTH} characters, e.g. signup_.*. Give this, goal_path or goal_event.`,
-    ),
+    .describe("Name of a goal event, e.g. signup_completed. Give this, goal_path or goal_event_match."),
   goal_event_match: p
     .string()
     .optional()
     .describe(
-      `JSON list of 1 to ${GOAL_EVENT_MATCH_MAX_CONDITIONS} event-name conditions [{op, values, not, ignore_case}], op one of equals, starts_with, ends_with, contains, glob; at most ${GOAL_EVENT_MATCH_MAX_LENGTH} characters. One event must satisfy every condition. Give this, goal_path, goal_event or goal_event_pattern.`,
+      `JSON list of 1 to ${GOAL_EVENT_MATCH_MAX_CONDITIONS} event-name conditions [{op, values, not, ignore_case}], op one of equals, starts_with, ends_with, contains, glob; at most ${GOAL_EVENT_MATCH_MAX_LENGTH} characters. One event must satisfy every condition. Give this, goal_path or goal_event.`,
     ),
   goal_denominator: p
     .string()
@@ -1713,7 +1679,7 @@ const goalOutput = {
  */
 export const conversions = defineEndpoint("conversions", {
   description:
-    "For one goal (a page, an event or an event pattern): per acquisition channel, the sessions, the denominator chosen by goal_denominator (session by default, visitor, page_view, or none for no rate), the conversions and the conversion rate. The goal is a query parameter, so each site chooses its own.",
+    "For one goal (a page, an event or event-name conditions): per acquisition channel, the sessions, the denominator chosen by goal_denominator (session by default, visitor, page_view, or none for no rate), the conversions and the conversion rate. The goal is a query parameter, so each site chooses its own.",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     channelDateNode(),
@@ -1726,7 +1692,7 @@ export const conversions = defineEndpoint("conversions", {
         SELECT
             ${channelSql} as channel,${goalMeasureColumns}
         FROM first_touch
-        ${goalPatternStandaloneGuardSql}
+        ${goalStandaloneGuardSql}
         GROUP BY channel
         ORDER BY conversions DESC, sessions DESC
       `,
@@ -1763,7 +1729,7 @@ export const conversionSummary = defineEndpoint("conversion_summary", {
       sql: `
         SELECT${goalMeasureColumns}
         FROM first_touch
-        ${goalPatternStandaloneGuardSql}
+        ${goalStandaloneGuardSql}
       `,
     }),
   ],
