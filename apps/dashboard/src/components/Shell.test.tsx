@@ -6,8 +6,9 @@ import { installFakeApi, removeFakeApi } from "@/test/fake-api";
 
 import { Shell } from "./Shell";
 
+const location = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/",
+  usePathname: () => location.pathname,
   useRouter: () => ({ replace: () => undefined }),
   useSearchParams: () => new URLSearchParams(""),
 }));
@@ -17,6 +18,7 @@ afterEach(() => {
   cleanup();
   removeFakeApi();
   window.localStorage.clear();
+  location.pathname = "/";
 });
 
 const renderShell = () => {
@@ -29,24 +31,25 @@ const renderShell = () => {
 };
 
 describe("Shell", () => {
-  it("keeps the theme choice out of the way until the account menu is opened", async () => {
-    renderShell();
-
-    const menu = await screen.findByRole("button", { name: "Account menu" });
-
-    expect(screen.queryByRole("combobox", { name: "Theme" })).toBeNull();
-    fireEvent.click(menu);
-    const dialog = screen.getByRole("dialog", { name: "Account" });
-    expect(within(dialog).getByRole("combobox", { name: "Theme" })).toBeTruthy();
-    expect(within(dialog).getByText("viewer@example.com")).toBeTruthy();
-  });
-
-  it("keeps the account menu reachable when the sidebar is collapsed", async () => {
+  it("keeps settings and sign out behind the account menu, reachable when the sidebar is collapsed", async () => {
     window.localStorage.setItem("sidebar-collapsed", "true");
     renderShell();
 
     fireEvent.click(await screen.findByRole("button", { name: "Account menu" }));
 
-    expect(screen.getByRole("combobox", { name: "Theme" })).toBeTruthy();
+    const dialog = screen.getByRole("dialog", { name: "Account" });
+    expect(within(dialog).getByRole("link", { name: "Settings" })).toBeTruthy();
+    expect(within(dialog).getByText("viewer@example.com")).toBeTruthy();
+  });
+
+  it("titles the settings page and leaves out the report filters and range controls", async () => {
+    location.pathname = "/settings";
+    renderShell();
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Filters/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Compare to" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Quick ranges" })).toBeNull();
+    expect(screen.queryByText("Showing all traffic.")).toBeNull();
   });
 });

@@ -10,8 +10,6 @@ vi.mock("next-auth/react", () => ({ signOut: (options: unknown) => signOut(optio
 afterEach(() => {
   cleanup();
   signOut.mockClear();
-  window.localStorage.clear();
-  document.documentElement.removeAttribute("data-theme");
 });
 
 const renderMenu = (collapsed = false) => render(<AccountMenu email="viewer@example.com" collapsed={collapsed} />);
@@ -23,11 +21,11 @@ describe("AccountMenu", () => {
     renderMenu();
 
     expect(trigger().getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByRole("combobox", { name: "Theme" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
   });
 
-  it("opens to the signed-in email, a theme choice and sign out", () => {
+  it("opens to the signed-in email, a link to settings and sign out, with no theme control", () => {
     renderMenu();
 
     fireEvent.click(trigger());
@@ -35,34 +33,18 @@ describe("AccountMenu", () => {
     const menu = screen.getByRole("dialog", { name: "Account" });
     expect(trigger().getAttribute("aria-expanded")).toBe("true");
     expect(within(menu).getByText("viewer@example.com")).toBeTruthy();
+    expect(within(menu).getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings");
     expect(within(menu).getByRole("button", { name: "Sign out" })).toBeTruthy();
-    const theme = within(menu).getByRole<HTMLSelectElement>("combobox", { name: "Theme" });
-    expect(Array.from(theme.options).map((option) => option.textContent)).toEqual([
-      "System",
-      "Light",
-      "Dark",
-      "High contrast",
-    ]);
-    expect(theme.value).toBe("system");
+    expect(screen.queryByRole("combobox", { name: "Theme" })).toBeNull();
   });
 
-  it("applies and remembers the chosen theme", () => {
+  it("closes once settings is chosen", () => {
     renderMenu();
     fireEvent.click(trigger());
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Theme" }), { target: { value: "dark" } });
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
 
-    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
-    expect(window.localStorage.getItem("theme")).toBe("dark");
-  });
-
-  it("shows the saved theme as the current choice", () => {
-    window.localStorage.setItem("theme", "contrast");
-    renderMenu();
-
-    fireEvent.click(trigger());
-
-    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Theme" }).value).toBe("contrast");
+    expect(screen.queryByRole("dialog", { name: "Account" })).toBeNull();
   });
 
   it("signs out to the login page", () => {

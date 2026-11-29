@@ -52,6 +52,7 @@ const ShellFrame = ({
   const pathname = usePathname();
   const onSpeed = pathname === "/speed";
   const onOverview = pathname === "/";
+  const onSettings = pathname === "/settings";
   const comparable = onOverview || onSpeed || pathname.startsWith("/reports/");
   const domains = useEndpoint<Row>("domains", { tenant_id: tenant }, settled);
   const online = useEndpoint<Row>("current_visitors", { tenant_id: tenant, domain: state.domain }, settled);
@@ -103,9 +104,15 @@ const ShellFrame = ({
       />
       <div className="app">
         <PageHeader
-          title={onSpeed ? "Speed Insights" : "Overview"}
-          subtitle={`${rangeLabel(state.range)} · ${zone} · ${fmt(online.data?.[0]?.sessions ?? 0)} online now`}
+          title={onSettings ? "Settings" : onSpeed ? "Speed Insights" : "Overview"}
+          subtitle={
+            onSettings
+              ? "Preferences for this browser"
+              : `${rangeLabel(state.range)} · ${zone} · ${fmt(online.data?.[0]?.sessions ?? 0)} online now`
+          }
         >
+          {!onSettings && (
+          <>
           <FilterMenu
             filters={state.filters}
             params={params}
@@ -120,8 +127,10 @@ const ShellFrame = ({
             onChange={(range) => update({ ...state, range })}
             onZoneChange={(tz) => update({ ...state, tz })}
           />
+          </>
+          )}
         </PageHeader>
-        {(filters.length > 0 || custom || onOverview) && (
+        {!onSettings && (filters.length > 0 || custom || onOverview) && (
           <div className="chips">
             {custom && (
               <button onClick={() => update({ ...state, range: { days: DEFAULT_DAYS } })}>
