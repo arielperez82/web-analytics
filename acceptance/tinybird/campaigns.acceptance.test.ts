@@ -12,6 +12,12 @@ import {
 } from '../../testing/tinybird/helpers/pipe-rows';
 import { ingestEvents } from '../../testing/tinybird/helpers/tinybird-client';
 
+const DAY_MS = 86_400_000;
+const daysFromNow = (days: number): Date =>
+  new Date(Date.now() + days * DAY_MS);
+const dayString = (days: number): string =>
+  new Date(daysFromNow(days).getTime() - 60_000).toISOString().slice(0, 10);
+
 type CampaignRow = {
   utm: string;
   sessions: number | string;
@@ -164,5 +170,148 @@ describe.concurrent('campaigns pipe', () => {
     });
 
     expect(sessionsByLabel(rows)).toEqual({ 'mine / email': 1 });
+  });
+
+  it('compares with the days it is given and marks new and gone campaigns', async () => {
+    const scope = createScope();
+    const spring = { utm_source: 'google', utm_medium: 'cpc' };
+    const winter = { utm_source: 'bing', utm_medium: 'cpc' };
+    await ingestEvents(env, [
+      arrive(scope, spring),
+      arrive(scope, spring),
+      arrive(scope, { utm_source: 'nl', utm_medium: 'email' }),
+      arrive(scope, spring, { now: daysFromNow(-3) }),
+      arrive(scope, winter, { now: daysFromNow(-3) }),
+      arrive(scope, winter, { now: daysFromNow(-3) }),
+    ]);
+
+    const rows = await waitForPipeRows<
+      CampaignRow & {
+        previous_sessions: number | string;
+        sessions_change: number | string;
+        status: string;
+        bar_percent: number | string;
+        previous_bar_percent: number | string;
+      }
+    >(
+      env,
+      'campaigns',
+      {
+        tenant_id: scope.tenantId,
+        domain: scope.domain,
+        date_from: dayString(0),
+        date_to: dayString(0),
+        include_previous_period: 'true',
+        compare_from: dayString(-3),
+        compare_to: dayString(-3),
+      },
+      3
+    );
+
+    expect(
+      rows.map(row => ({
+        utm: row.utm,
+        sessions: Number(row.sessions),
+        previous: Number(row.previous_sessions),
+        change: Number(row.sessions_change),
+        status: row.status,
+        bar: Number(row.bar_percent),
+        previousBar: Number(row.previous_bar_percent),
+      }))
+    ).toEqual([
+      {
+        utm: 'google / cpc',
+        sessions: 2,
+        previous: 1,
+        change: 1,
+        status: '',
+        bar: 100,
+        previousBar: 50,
+      },
+      {
+        utm: 'nl / email',
+        sessions: 1,
+        previous: 0,
+        change: 1,
+        status: 'new',
+        bar: 50,
+        previousBar: 0,
+      },
+      {
+        utm: 'bing / cpc',
+        sessions: 0,
+        previous: 2,
+        change: -2,
+        status: 'gone',
+        bar: 0,
+        previousBar: 100,
+      },
+    ]);
+  });
+
+  it('keeps only the rows whose label contains the search, ignoring case', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      arrive(scope, {
+        utm_source: 'google',
+        utm_medium: 'cpc',
+        utm_campaign: 'Spring-Sale',
+      }),
+      arrive(scope, {
+        utm_source: 'google',
+        utm_medium: 'cpc',
+        utm_campaign: 'winter',
+      }),
+      arrive(scope, {
+        utm_source: 'bing',
+        utm_medium: 'cpc',
+        utm_campaign: 'spring-sale',
+      }),
+    ]);
+    await campaigns(scope, 3, { dimensions: 'source,campaign' });
+
+    const rows = await campaigns(scope, 2, {
+      dimensions: 'source,campaign',
+      search: 'SPRING',
+    });
+
+    expect(sessionsByLabel(rows)).toEqual({
+      'google / spring-sale': 1,
+      'bing / spring-sale': 1,
+    });
+  });
+
+  it('treats the search as plain text, not as a pattern', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      arrive(scope, { utm_source: 'a.b', utm_medium: 'm' }),
+      arrive(scope, { utm_source: 'axb', utm_medium: 'm' }),
+    ]);
+    await campaigns(scope, 2);
+
+    const rows = await campaigns(scope, 1, { search: 'a.b' });
+
+    expect(sessionsByLabel(rows)).toEqual({ 'a.b / m': 1 });
+  });
+
+  it('keeps only sessions from the given location', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      arrive(
+        scope,
+        { utm_source: 'es-ad', utm_medium: 'cpc' },
+        { location: 'ES' }
+      ),
+      arrive(
+        scope,
+        { utm_source: 'fr-ad', utm_medium: 'cpc' },
+        { location: 'FR' }
+      ),
+    ]);
+    await campaigns(scope, 2);
+
+    const rows = await campaigns(scope, 1, { location: 'ES' });
+
+    expect(sessionsByLabel(rows)).toEqual({ 'es-ad / cpc': 1 });
   });
 });

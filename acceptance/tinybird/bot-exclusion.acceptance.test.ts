@@ -30,6 +30,7 @@ const endpoints: readonly Endpoint[] = [
   { pipe: 'entry_pages', filtersByDevice: true },
   { pipe: 'exit_pages', filtersByDevice: true },
   { pipe: 'channels', filtersByDevice: false },
+  { pipe: 'campaigns', filtersByDevice: true },
   {
     pipe: 'conversions',
     extra: { goal_path: GOAL },
