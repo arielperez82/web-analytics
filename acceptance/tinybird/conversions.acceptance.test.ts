@@ -466,9 +466,58 @@ describe.concurrent('conversions pipe', () => {
         sessions: 1,
         conversions: 1,
       });
+      expect(await filteredSummary(scope, { browser: 'firefox' })).toEqual({
+        sessions: 1,
+        conversions: 1,
+      });
+      expect(await filteredSummary(scope, { browser: 'safari' })).toEqual({
+        sessions: 1,
+        conversions: 1,
+      });
       expect(await filteredSummary(scope, { browser: 'chrome' })).toEqual({
         sessions: 0,
         conversions: 0,
+      });
+    });
+
+    it('applies every chosen filter to a session that sent only events', async () => {
+      const scope = createScope();
+      const [both, wrongDevice] = [session('both'), session('device')] as const;
+      await ingestEvents(env, [
+        reached(scope, both, { location: 'ES', user_agent: IPHONE }),
+        reached(scope, wrongDevice, { location: 'ES', user_agent: FIREFOX }),
+      ]);
+      await settled(scope, 2);
+
+      expect(
+        await filteredSummary(scope, { location: 'ES', device: 'mobile-ios' })
+      ).toEqual({ sessions: 1, conversions: 1 });
+    });
+
+    it('counts a crawler session that sent only events when asked for the bot device', async () => {
+      const scope = createScope();
+      const CRAWLER = 'Mozilla/5.0 (Linux; Android 10) Googlebot/2.1';
+      await ingestEvents(env, [
+        reached(scope, session('bot'), { user_agent: CRAWLER }),
+        reached(scope, session('human'), { user_agent: FIREFOX }),
+      ]);
+      await waitForRow(
+        () =>
+          pipeRows<SummaryRow>(
+            env,
+            'conversion_summary',
+            params(scope, { include_bots: '1' })
+          ),
+        rows => Number(rows[0]?.sessions) === 2
+      );
+
+      expect(await filteredSummary(scope, {})).toEqual({
+        sessions: 1,
+        conversions: 1,
+      });
+      expect(await filteredSummary(scope, { device: 'bot' })).toEqual({
+        sessions: 1,
+        conversions: 1,
       });
     });
 
@@ -481,11 +530,14 @@ describe.concurrent('conversions pipe', () => {
         hit(scope, '/', fr, { ...paid, location: 'FR' }),
         hit(scope, GOAL, fr, { location: 'FR', offsetSeconds: 10 }),
       ]);
-      await waitForPipeRows<ConversionRow>(
-        env,
-        'conversions',
-        { tenant_id: scope.tenantId, domain: scope.domain, goal_path: GOAL },
-        1
+      await waitForRow(
+        () =>
+          pipeRows<SummaryRow>(env, 'conversion_summary', {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            goal_path: GOAL,
+          }),
+        rows => Number(rows[0]?.sessions) === 2
       );
 
       const [row] = await pipeRows<SummaryRow>(env, 'conversion_summary', {
