@@ -185,12 +185,15 @@ test('a screen reader hears each change with its sign and unit in words, while t
   await expect(
     page.getByRole('button', { name: 'Bounce rate' })
   ).toHaveAccessibleDescription(
-    /^37\.5% Down minus 3\.85 percent, minus 1\.5 percentage points vs previous period/
+    /^37\.5% Down minus 3\.85 percent, minus 1\.5 percentage points vs previous period$/
   );
+  await expect(
+    page.getByRole('button', { name: 'Bounce rate' })
+  ).toHaveAttribute('aria-pressed', 'false');
   await expect(
     page.getByRole('button', { name: 'Avg session' })
   ).toHaveAccessibleDescription(
-    /^95s No change 0 percent, 0 seconds vs previous period/
+    /^95s No change 0 percent, 0 seconds vs previous period$/
   );
   await expect(
     page.getByRole('button', { name: 'Known visitors' })

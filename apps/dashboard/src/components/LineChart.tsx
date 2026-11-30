@@ -92,6 +92,7 @@ export const LineChart = ({
   };
   const activePoint = points[active];
   const activeHeight = heights.current[active];
+  const anchorHeight = activeHeight ?? heights.previous[active] ?? 0;
   const area = areaOf(heights.current);
   const left = `${xOf(active, points.length)}%`;
   return (
@@ -124,14 +125,16 @@ export const LineChart = ({
           onKeyDown={onKey}
         />
       ))}
-      {activePoint === undefined || activeHeight === undefined ? null : (
+      {activePoint === undefined ? null : (
         <>
-          <span data-marker aria-hidden="true" className="marker" style={{ left, bottom: `${activeHeight}%` }} />
+          {activeHeight == null ? null : (
+            <span data-marker aria-hidden="true" className="marker" style={{ left, bottom: `${activeHeight}%` }} />
+          )}
           <div
             role="tooltip"
             className="tip"
             data-edge={edgeOf(active, points.length)}
-            style={{ left, bottom: `min(calc(${activeHeight}% + 14px), calc(100% - 70px))` }}
+            style={{ left, bottom: `min(calc(${anchorHeight}% + 14px), calc(100% - 70px))` }}
           >
             <small>{activePoint.label}</small>
             <strong>{activePoint.current === null ? "No data" : format(activePoint.current)}</strong>

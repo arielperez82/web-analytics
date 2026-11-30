@@ -536,13 +536,15 @@ describe("Kpis", () => {
     const rateDays: readonly ApiRow[] = [
       { label: "2026-11-10", current: 40, previousLabel: "2026-11-03", previous: 20 },
       { label: "2026-11-11", current: null, previousLabel: "2026-11-04", previous: null },
+      { label: "2026-11-12", current: 30, previousLabel: "2026-11-05", previous: 30 },
+      { label: "2026-11-13", current: null, previousLabel: "2026-11-06", previous: 25 },
     ];
     const rateHours: readonly ApiRow[] = [
       { label: "2026-11-10 09:00:00", current: 95, previousLabel: "2026-11-09 09:00:00", previous: 60 },
       { label: "2026-11-10 10:00:00", current: 30, previousLabel: "2026-11-09 10:00:00", previous: null },
     ];
 
-    const renderRates = (overrides: { state?: DashboardState; params?: Record<string, string> } = {}) =>
+    const renderRates = (overrides: { state?: DashboardState; params?: Record<string, string> } = {}) => {
       installFakeApi({
         visitor_counts: [counts],
         engagement: [engagement],
@@ -550,7 +552,16 @@ describe("Kpis", () => {
           const rows = query.get("grain") === "hour" ? rateHours : rateDays;
           return { sessions: days, bounce_rate: rows, avg_session: rows };
         },
-      }) && render(<Kpis state={overrides.state ?? state} params={overrides.params ?? params} comparison={comparison} onChange={() => undefined} />);
+      });
+      render(<Kpis state={overrides.state ?? state} params={overrides.params ?? params} comparison={comparison} onChange={() => undefined} />);
+    };
+
+    const openBounceChart = async () => {
+      renderRates();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: /^Bounce rate/ }));
+      return { user, chart: await screen.findByRole("group", { name: "Bounce rate chart" }) };
+    };
 
     it("charts the bounce rate per day, read as percentages", async () => {
       renderRates();
@@ -584,6 +595,63 @@ describe("Kpis", () => {
 
       const chart = await screen.findByRole("group", { name: "Bounce rate chart" });
       expect(within(chart).getByLabelText("2026-11-11: no data")).toBeTruthy();
+    });
+
+    it("reads both figures in the tooltip with the chart's own unit", async () => {
+      const { user, chart } = await openBounceChart();
+
+      await user.hover(within(chart).getByLabelText("2026-11-10: 40% · 2026-11-03: 20%"));
+
+      const tip = await screen.findByRole("tooltip");
+      expect(within(tip).getByText("40%")).toBeTruthy();
+      expect(within(tip).getByText("2026-11-03: 20%")).toBeTruthy();
+    });
+
+    it("says no data in the tooltip, kept inside the chart, when a day has no figure but the earlier period does", async () => {
+      const { user, chart } = await openBounceChart();
+
+      await user.hover(within(chart).getByLabelText("2026-11-13: no data · 2026-11-06: 25%"));
+
+      const tip = await screen.findByRole("tooltip");
+      expect(within(tip).getByText("No data")).toBeTruthy();
+      expect(within(tip).getByText("2026-11-06: 25%")).toBeTruthy();
+      expect(tip.getAttribute("style")).not.toContain("null");
+      expect(chart.querySelector("[data-marker]")).toBeNull();
+    });
+
+    it("breaks the line where a day has no figure instead of drawing zero", async () => {
+      const { chart } = await openBounceChart();
+
+      const current = chart.querySelector('path[data-line="current"]');
+      expect(current?.getAttribute("d")?.match(/M/g)).toHaveLength(2);
+    });
+
+    it("draws no area under a line that has a gap, and still draws it under one without", async () => {
+      const { chart } = await openBounceChart();
+      expect(chart.querySelector("path[data-area]")).toBeNull();
+
+      await userEvent.click(await screen.findByRole("button", { name: /^Sessions/ }));
+
+      expect(screen.getByRole("group", { name: "Sessions chart" }).querySelector("path[data-area]")).not.toBeNull();
+    });
+
+    it("reads an hour with no earlier figure as the current figure alone", async () => {
+      renderRates({ state: { ...state, grain: "hour" }, params: { ...params, date_to: "2026-11-10", date_from: "2026-11-10" } });
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole("button", { name: /^Bounce rate/ }));
+
+      expect(await within(await screen.findByRole("group", { name: "Bounce rate chart" })).findByLabelText("2026-11-10 10:00:00: 30%")).toBeTruthy();
+    });
+
+    it.each(["Bounce rate", "Avg session"])("says %s is not available when the server sends no series for it", async (name) => {
+      installFakeApi({ visitor_counts: [counts], engagement: [engagement], series: { sessions: days } });
+      render(<Kpis state={state} params={params} comparison={comparison} onChange={() => undefined} />);
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole("button", { name: new RegExp(`^${name}`) }));
+
+      expect((await screen.findByRole("alert")).textContent).toContain(`${name} is not available from the server yet`);
     });
 
     it("charts the bounce rate per hour too", async () => {

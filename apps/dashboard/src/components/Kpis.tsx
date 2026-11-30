@@ -132,6 +132,8 @@ const SelectableCard = ({
   <KpiCard {...cardProps(content)} selected={selected} onSelect={onSelect} />
 );
 
+const DEFAULT_CHART = { label: "Sessions", format: formatNumber } as const;
+
 export const Kpis = ({
   state,
   params,
@@ -175,9 +177,7 @@ export const Kpis = ({
     rows.flatMap((row) => [row.current, row.previous].filter((value): value is number => value !== null)),
   );
   const selected = "from" in state.range ? state.range.from : undefined;
-  const charted = CHARTED.find((option) => option.key === metric) ?? CHARTED[0];
-  const label = charted?.label ?? "Sessions";
-  const format = charted?.format ?? formatNumber;
+  const { label, format } = CHARTED.find((option) => option.key === metric) ?? DEFAULT_CHART;
   const chartError = error ?? (unavailable ? `${label} is not available from the server yet` : undefined);
   const grainOptions = GRAINS.map((option) => ({
     value: option.key,
