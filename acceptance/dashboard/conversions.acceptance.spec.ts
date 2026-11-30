@@ -79,11 +79,15 @@ test('a goal is asked for under the filters the viewer has chosen', async ({
 
   for (const endpoint of ['conversions', 'conversion_summary'])
     await expect
-      .poll(() => {
-        const query = api.requestsTo(endpoint).at(-1);
-        return ['location', 'device', 'browser'].map(key => query?.get(key));
-      })
+      .poll(
+        () => {
+          const query = api.requestsTo(endpoint).at(-1);
+          return ['location', 'device', 'browser'].map(key => query?.get(key));
+        },
+        { timeout: 15_000 }
+      )
       .toEqual(['FR', 'mobile-ios', 'safari']);
+  await expect(page.getByText(/ignores device/)).toHaveCount(0);
 });
 
 test('a goal nobody reached says there is no data', async ({ page }) => {

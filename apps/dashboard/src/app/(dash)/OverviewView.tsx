@@ -20,7 +20,7 @@ export const OverviewView = ({ goals, goalErrors }: { goals: readonly Goal[]; go
       <Kpis state={state} params={params} comparison={comparison} onChange={update} />
       {(goals.length > 0 || goalErrors.length > 0) && (
         <>
-          <h2 className="section">Conversions <small>ignores device, location and browser filters</small></h2>
+          <h2 className="section">Conversions</h2>
           {goalErrors.map((message) => (
             <p key={message} className="error">{message}</p>
           ))}
