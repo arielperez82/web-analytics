@@ -1512,7 +1512,10 @@ const campaignPeriodDataSql = (source: string, period: "current" | "previous"): 
             count() as ${period}_sessions,
             sum(hits) as ${period}_hits
         FROM ${source}
-        GROUP BY utm`;
+        GROUP BY utm
+        {% if defined(search) %}
+        HAVING positionCaseInsensitive(utm, {{ String(search, description="Keep only rows whose label contains this text, ignoring case") }}) > 0
+        {% end %}`;
 
 /**
  * Campaigns - sessions grouped by the UTM parameters of each session's first page view
@@ -1522,11 +1525,21 @@ export const campaigns = defineEndpoint("campaigns", {
     "Sessions and hits grouped by any combination of utm_source, utm_medium, utm_campaign, utm_term and utm_content (lower-cased, empty shown as (none)), taken from the first page view of each visit",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
-    channelDateNode(),
+    channelDateNode(comparedWindowSql),
     channelVisitsNode(campaignSessionUtmColumns, "current", "sessions", crossFilters),
+    channelVisitsNode(campaignSessionUtmColumns, "previous", "prior_sessions", crossFilters),
     node({
       name: "current_period_data",
       sql: campaignPeriodDataSql("sessions", "current"),
+    }),
+    node({
+      name: "previous_period_data",
+      sql: `
+        {% if defined(include_previous_period) and include_previous_period == 'true' %}${campaignPeriodDataSql("prior_sessions", "previous")}
+        {% else %}
+        SELECT '' as utm, 0 as previous_sessions, 0 as previous_hits WHERE 1=0
+        {% end %}
+      `,
     }),
     node({
       name: "ranked",
@@ -1537,6 +1550,9 @@ export const campaigns = defineEndpoint("campaigns", {
   params: {
     ...channelParams,
     ...crossFilterParams,
+    include_previous_period: p.string().optional().describe("Include previous period"),
+    ...compareWindowParams,
+    search: p.string().optional().describe("Keep only rows whose label contains this text, ignoring case"),
     dimensions: p
       .string()
       .optional()
