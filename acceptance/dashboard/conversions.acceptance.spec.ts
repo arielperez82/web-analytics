@@ -90,6 +90,59 @@ test('a goal is asked for under the filters the viewer has chosen', async ({
   await expect(page.getByText(/ignores device/)).toHaveCount(0);
 });
 
+test('a goal is compared with the previous period the viewer compares with', async ({
+  page,
+}) => {
+  const api = await stubApi(page, {
+    ...emptyOverview,
+    conversion_summary: [
+      {
+        conversions: 70,
+        sessions: 900,
+        denominator: 900,
+        conversion_rate_percent: 7.5,
+        conversions_change: 10,
+        conversions_growth_percent: 16.67,
+        conversion_rate_change: 0.5,
+      },
+    ],
+    conversions: [
+      {
+        channel: 'Paid',
+        sessions: 100,
+        denominator: 100,
+        conversions: 9,
+        conversion_rate_percent: 8.5,
+        conversions_change: 2,
+        conversions_growth_percent: 28.57,
+        previous_sessions: 90,
+        status: '',
+      },
+      {
+        channel: 'Social',
+        sessions: 0,
+        denominator: 0,
+        conversions: 0,
+        conversion_rate_percent: 0,
+        previous_sessions: 12,
+        status: 'gone',
+      },
+    ],
+  });
+  await signIn(page);
+
+  const panel = page.locator('section.panel', { hasText: 'Signed up' });
+  await expect(panel.getByText('+16.67% (+10)').first()).toBeVisible();
+  await expect(panel.getByText('+0.5 pp').first()).toBeVisible();
+  await expect(panel.locator('tbody tr').nth(0)).toContainText('+28.57% (+2)');
+  await expect(panel.locator('tbody tr').nth(1)).toContainText('Gone (was 12)');
+  for (const endpoint of ['conversions', 'conversion_summary']) {
+    const query = api.requestsTo(endpoint)[0];
+    expect(query?.get('include_previous_period')).toBe('true');
+    expect(query?.get('compare')).toBe('previous_period');
+  }
+});
+
 test('a goal nobody reached says there is no data', async ({ page }) => {
   await stubApi(page, {
     ...emptyOverview,

@@ -1,10 +1,14 @@
 "use client";
 
-import { formatPercent } from "@/lib/format";
+import { Badge } from "@/ds/Badge";
+import type { CompareChoice } from "@/lib/compare-window";
+import { comparisonWords } from "@/lib/comparison-words";
+import { formatPercent, spokenSignedNumber, spokenSignedPoints } from "@/lib/format";
 import { type Denominator, denominatorOf, describeGoal, type Goal } from "@/lib/goals";
-import type { QueryParams } from "@/lib/use-dashboard-state";
+import type { ComparisonParams, QueryParams } from "@/lib/use-dashboard-state";
 import { useEndpoint } from "@/lib/use-endpoint";
 
+import { ChangeBadge } from "./ChangeBadge";
 import { fmt, Panel, type Row,Status } from "./ui";
 
 type Wording = {
@@ -24,9 +28,62 @@ const WORDING: Readonly<Record<Denominator, Wording>> = {
   none: { column: undefined, note: "Count only, no rate", headline: () => " sessions converted" },
 };
 
-export const ConversionsPanel = ({ goal, params }: { goal: Goal; params: QueryParams }) => {
+const hasFigure = (value: unknown): value is number => typeof value === "number";
+
+const rowChange = (row: Row, against: CompareChoice) => {
+  if (row.status === "new") return <Badge tone="good" arrow="up" word="Up">New</Badge>;
+  if (row.status === "gone") return <Badge tone="bad" arrow="down" word="Down">Gone (was {fmt(row.previous_sessions)})</Badge>;
+  if (!hasFigure(row.conversions_change)) return undefined;
+  return (
+    <ChangeBadge
+      change={row.conversions_change}
+      percent={hasFigure(row.conversions_growth_percent) ? row.conversions_growth_percent : undefined}
+      higherIsBetter
+      amount={spokenSignedNumber}
+      against={against}
+    />
+  );
+};
+
+const SummaryChanges = ({ summary, against }: { summary: Row; against: CompareChoice }) => (
+  <>
+    {hasFigure(summary.conversions_change) && (
+      <>
+        {" "}
+        <ChangeBadge
+          change={summary.conversions_change}
+          percent={hasFigure(summary.conversions_growth_percent) ? summary.conversions_growth_percent : undefined}
+          higherIsBetter
+          amount={spokenSignedNumber}
+          against={against}
+        />
+      </>
+    )}
+    {hasFigure(summary.conversion_rate_change) && (
+      <>
+        {" "}
+        <ChangeBadge change={summary.conversion_rate_change} higherIsBetter amount={spokenSignedPoints} against={against} />
+      </>
+    )}
+  </>
+);
+
+export const ConversionsPanel = ({
+  goal,
+  params,
+  comparison,
+}: {
+  goal: Goal;
+  params: QueryParams;
+  comparison?: ComparisonParams;
+}) => {
   const { query, label } = describeGoal(goal);
-  const goalParams = { ...params, ...query };
+  const goalParams = {
+    ...params,
+    ...query,
+    ...comparison,
+    include_previous_period: comparison === undefined ? undefined : "true",
+  };
   const feed = useEndpoint<Row>("conversions", goalParams);
   const summaryFeed = useEndpoint<Row>("conversion_summary", goalParams);
   const { data } = feed;
@@ -50,6 +107,7 @@ export const ConversionsPanel = ({ goal, params }: { goal: Goal; params: QueryPa
           <p>
             <strong>{fmt(Number(summary?.conversions ?? 0))}</strong>
             {wording.headline(fmt(Number(summary?.denominator ?? 0)), formatPercent(Number(summary?.conversion_rate_percent ?? 0)))}
+            {comparison !== undefined && summary !== undefined && <SummaryChanges summary={summary} against={comparison.compare} />}
           </p>
           <p className="hint">{note}</p>
           <table>
@@ -59,6 +117,7 @@ export const ConversionsPanel = ({ goal, params }: { goal: Goal; params: QueryPa
                 {wording.column && <th className="num">{wording.column}</th>}
                 <th className="num">Conversions</th>
                 {wording.column && <th className="num">Rate</th>}
+                {comparison !== undefined && <th className="num">vs {comparisonWords(comparison.compare)}</th>}
               </tr>
             </thead>
             <tbody>
@@ -68,6 +127,7 @@ export const ConversionsPanel = ({ goal, params }: { goal: Goal; params: QueryPa
                   {wording.column && <td className="num">{fmt(Number(row.denominator))}</td>}
                   <td className="num">{fmt(Number(row.conversions))}</td>
                   {wording.column && <td className="num muted">{formatPercent(Number(row.conversion_rate_percent ?? 0))}</td>}
+                  {comparison !== undefined && <td className="num change">{rowChange(row, comparison.compare)}</td>}
                 </tr>
               ))}
             </tbody>

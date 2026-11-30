@@ -2,6 +2,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { CompareChoice } from "@/lib/compare-window";
 import type { Goal } from "@/lib/goals";
 import { type ApiRow, installFakeApi, removeFakeApi } from "@/test/fake-api";
 
@@ -202,3 +203,94 @@ describe("ConversionsPanel", () => {
     });
   });
 });
+
+describe("ConversionsPanel against a previous period", () => {
+  const comparedSummary: ApiRow = {
+    ...summary,
+    previous_sessions: 800,
+    previous_conversions: 60,
+    sessions_change: 100,
+    sessions_growth_percent: 12.5,
+    conversions_change: 10,
+    conversions_growth_percent: 16.67,
+    conversion_rate_change: 0.5,
+  };
+  const comparedRows: readonly ApiRow[] = [
+    { ...channelRows[0], previous_sessions: 90, conversions_change: 2, conversions_growth_percent: 28.57, status: "" },
+    { ...channelRows[1], previous_sessions: 0, conversions_change: 40, conversions_growth_percent: 100, status: "new" },
+    { ...channelRows[2], previous_sessions: 7, conversions_change: -3, conversions_growth_percent: -75, status: "" },
+    { channel: "Social", sessions: 0, denominator: 0, conversions: 0, conversion_rate_percent: 0, previous_sessions: 12, conversions_change: 0, conversions_growth_percent: 0, status: "gone" },
+  ];
+
+  const renderCompared = (routes: Parameters<typeof installFakeApi>[0] = {}, compare: CompareChoice = "previous_period") => {
+    const api = installFakeApi({ conversions: comparedRows, conversion_summary: [comparedSummary], ...routes });
+    render(<ConversionsPanel goal={goal} params={params} comparison={{ compare }} />);
+    return api;
+  };
+
+  it("asks both endpoints for the comparison the viewer chose", async () => {
+    const api = renderCompared({}, "previous_week");
+
+    await screen.findByText("Organic");
+    for (const endpoint of ["conversions", "conversion_summary"]) {
+      const query = api.requestsTo(endpoint)[0];
+      expect(query?.get("compare")).toBe("previous_week");
+      expect(query?.get("include_previous_period")).toBe("true");
+    }
+  });
+
+  it("asks for no comparison when none is chosen", async () => {
+    const api = renderPanel();
+
+    await screen.findByText("Organic");
+    for (const endpoint of ["conversions", "conversion_summary"]) {
+      const query = api.requestsTo(endpoint)[0];
+      expect(query?.has("compare")).toBe(false);
+      expect(query?.has("include_previous_period")).toBe(false);
+    }
+  });
+
+  it("shows how the conversions and the rate changed beside the headline, as the API computed them", async () => {
+    renderCompared();
+
+    await screen.findByText("Organic");
+    const headline = screen.getByText(/sessions\s+converted/).closest("p");
+    expect(headline?.textContent).toContain("+16.67% (+10)");
+    expect(headline?.textContent).toContain("+0.5 pp");
+  });
+
+  it("leaves the rate change out when the API has none", async () => {
+    renderCompared({ conversion_summary: [{ ...comparedSummary, conversion_rate_change: null }] });
+
+    await screen.findByText("Organic");
+    expect(screen.getByText(/sessions\s+converted/).closest("p")?.textContent).not.toContain("pp");
+  });
+
+  it("gives each channel a change column headed by the comparison, with new and gone channels marked", async () => {
+    renderCompared();
+
+    await screen.findByText("Organic");
+    expect(screen.getByRole("columnheader", { name: "vs previous period" })).toBeTruthy();
+    const changes = Array.from(document.querySelectorAll("tbody tr")).map((row) => row.querySelector("td.change")?.textContent);
+    expect(changes[0]).toContain("+28.57% (+2)");
+    expect(changes[1]).toContain("New");
+    expect(changes[2]).toContain("-75% (-3)");
+    expect(changes[3]).toContain("Gone (was 12)");
+  });
+
+  it("shows no change for a channel the API gave no change for, rather than an invented zero", async () => {
+    renderCompared({ conversions: [{ ...channelRows[0], status: "" }] });
+
+    await screen.findByText("Paid");
+    expect(document.querySelector("td.change")?.textContent).toBe("");
+  });
+
+  it("shows no change column without a comparison", async () => {
+    renderPanel();
+
+    await screen.findByText("Organic");
+    expect(document.querySelector("td.change")).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: /^vs / })).toBeNull();
+  });
+});
+

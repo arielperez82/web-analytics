@@ -26,7 +26,7 @@ export const OverviewView = ({ goals, goalErrors }: { goals: readonly Goal[]; go
           ))}
           <div className="grid">
             {goals.map((goal) => (
-              <ConversionsPanel key={describeGoal(goal).key} goal={goal} params={params} />
+              <ConversionsPanel key={describeGoal(goal).key} goal={goal} params={params} comparison={comparison} />
             ))}
           </div>
         </>
