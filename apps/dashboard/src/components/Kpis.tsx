@@ -7,13 +7,13 @@ import { KpiCard } from "@/ds/KpiCard";
 import { SegmentedControl } from "@/ds/SegmentedControl";
 import { Sparkline } from "@/ds/Sparkline";
 import { xLabels, yTicks } from "@/lib/chart-axis";
+import type { CompareChoice } from "@/lib/compare-window";
+import { comparisonTitle, comparisonWords } from "@/lib/comparison-words";
 import {
   type DashboardState,
   drillDay,
   type Grain,
 } from "@/lib/dashboard-state";
-import type { CompareChoice } from "@/lib/compare-window";
-import { comparisonTitle, comparisonWords } from "@/lib/comparison-words";
 import { type Delta, deltaOf } from "@/lib/delta";
 import {
   APPROXIMATE_COUNT_NOTE,
@@ -30,16 +30,22 @@ import {
 import { effectiveGrain, hourAvailable, hourBucket, isExactWindow } from "@/lib/grain";
 import type { ComparisonParams, QueryParams } from "@/lib/use-dashboard-state";
 import { useEndpoint } from "@/lib/use-endpoint";
-import { type Metric, type Trend, type TrendPoint, useSeries } from "@/lib/use-series";
+import { type Trend, type TrendPoint, useSeries } from "@/lib/use-series";
 
 import { LineChart } from "./LineChart";
 import { Panel, type Row, Status } from "./ui";
 
-const METRICS: readonly { readonly key: Metric; readonly label: string }[] = [
-  { key: "sessions", label: "Sessions" },
-  { key: "known", label: "Known visitors" },
-  { key: "anonymous", label: "Anonymous visitors" },
-  { key: "pageviews", label: "Pageviews" },
+const CHARTED: readonly {
+  readonly key: Trend;
+  readonly label: string;
+  readonly format: (value: number) => string;
+}[] = [
+  { key: "sessions", label: "Sessions", format: formatNumber },
+  { key: "known", label: "Known visitors", format: formatNumber },
+  { key: "anonymous", label: "Anonymous visitors", format: formatNumber },
+  { key: "pageviews", label: "Pageviews", format: formatNumber },
+  { key: "bounce_rate", label: "Bounce rate", format: formatPercent },
+  { key: "avg_session", label: "Avg session", format: formatSeconds },
 ];
 
 const GRAINS: readonly { readonly key: Grain; readonly label: string }[] = [
@@ -118,8 +124,6 @@ const cardProps = ({ label, value, growth, approximate = false, caption, note, t
   trend: trend === undefined ? undefined : <Sparkline points={trend} />,
 });
 
-const StaticCard = (content: CardContent) => <KpiCard {...cardProps(content)} />;
-
 const SelectableCard = ({
   selected,
   onSelect,
@@ -139,7 +143,7 @@ export const Kpis = ({
   comparison?: ComparisonParams;
   onChange: (next: DashboardState) => void;
 }) => {
-  const [metric, setMetric] = useState<Metric>("sessions");
+  const [metric, setMetric] = useState<Trend>("sessions");
   const chartPanel = useRef<HTMLElement>(null);
   const compared = { ...params, ...comparison };
   const countsFeed = useEndpoint<Row>("visitor_counts", compared);
@@ -168,13 +172,12 @@ export const Kpis = ({
   const rows = points ?? [];
   const unavailable = series !== undefined && points === undefined;
   const ticks = yTicks(
-    rows.flatMap((row) =>
-      row.previous === null ? [row.current] : [row.current, row.previous],
-    ),
+    rows.flatMap((row) => [row.current, row.previous].filter((value): value is number => value !== null)),
   );
   const selected = "from" in state.range ? state.range.from : undefined;
-  const label =
-    METRICS.find((option) => option.key === metric)?.label ?? "Sessions";
+  const charted = CHARTED.find((option) => option.key === metric) ?? CHARTED[0];
+  const label = charted?.label ?? "Sessions";
+  const format = charted?.format ?? formatNumber;
   const chartError = error ?? (unavailable ? `${label} is not available from the server yet` : undefined);
   const grainOptions = GRAINS.map((option) => ({
     value: option.key,
@@ -186,7 +189,7 @@ export const Kpis = ({
       onChange({ ...state, grain: key });
   };
   const trendOf = (key: Trend) => ({ trend: series === undefined ? [] : series[key] });
-  const pick = (key: Metric) => ({
+  const pick = (key: Trend) => ({
     ...trendOf(key),
     selected: metric === key,
     onSelect: () => setMetric(key),
@@ -225,15 +228,15 @@ export const Kpis = ({
           value={formatNumber(field(engagement, "pageviews"))}
           growth={growthFor({ row: engagement, key: "pageviews", format: spokenSignedNumber })}
         />
-        <StaticCard
+        <SelectableCard
           label="Bounce rate"
-          {...trendOf("bounce_rate")}
+          {...pick("bounce_rate")}
           value={formatPercent(field(engagement, "bounce_rate_percent"))}
           growth={growthFor({ row: engagement, key: "bounce_rate", format: spokenSignedPoints, higherIsBetter: false })}
         />
-        <StaticCard
+        <SelectableCard
           label="Avg session"
-          {...trendOf("avg_session")}
+          {...pick("avg_session")}
           value={formatSeconds(field(engagement, "avg_session_sec"))}
           growth={growthFor({ row: engagement, key: "avg_session_sec", format: spokenSignedSeconds })}
         />
@@ -264,7 +267,7 @@ export const Kpis = ({
           <div className="y-axis" role="group" aria-label="Chart y axis">
             {ticks.map((tick) => (
               <span key={tick.percent} style={{ bottom: `${tick.percent}%` }}>
-                {formatNumber(tick.value)}
+                {format(tick.value)}
               </span>
             ))}
           </div>
@@ -280,6 +283,7 @@ export const Kpis = ({
               <LineChart
                 points={rows}
                 gridlines={ticks.map((tick) => tick.percent)}
+                format={format}
                 selected={selected}
                 drillable={!hourly}
                 onDrill={(day) => onChange(drillDay(state, day))}

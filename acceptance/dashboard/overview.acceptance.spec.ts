@@ -182,22 +182,16 @@ test('a screen reader hears each change with its sign and unit in words, while t
   await stubApi(page, routes);
   await signIn(page);
 
-  await expect(page.getByRole('group', { name: 'Bounce rate' }))
-    .toMatchAriaSnapshot(`
-    - group "Bounce rate":
-      - /children: equal
-      - text: Bounce rate
-      - strong: 37.5%
-      - text: Down minus 3.85 percent, minus 1.5 percentage points vs previous period
-  `);
-  await expect(page.getByRole('group', { name: 'Avg session' }))
-    .toMatchAriaSnapshot(`
-    - group "Avg session":
-      - /children: equal
-      - text: Avg session
-      - strong: 95s
-      - text: No change 0 percent, 0 seconds vs previous period
-  `);
+  await expect(
+    page.getByRole('button', { name: 'Bounce rate' })
+  ).toHaveAccessibleDescription(
+    /^37\.5% Down minus 3\.85 percent, minus 1\.5 percentage points vs previous period/
+  );
+  await expect(
+    page.getByRole('button', { name: 'Avg session' })
+  ).toHaveAccessibleDescription(
+    /^95s No change 0 percent, 0 seconds vs previous period/
+  );
   await expect(
     page.getByRole('button', { name: 'Known visitors' })
   ).toHaveAccessibleDescription(

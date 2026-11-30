@@ -5,15 +5,20 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { lineHeights } from "@/lib/chart-axis";
 import { FULL, pathOf, xOf } from "@/lib/chart-path";
 import { formatNumber } from "@/lib/format";
-import type { SeriesPoint } from "@/lib/use-series";
+import type { TrendPoint } from "@/lib/use-series";
 
-const describe = ({ label, current, previousLabel, previous }: SeriesPoint): string =>
+const NO_DATA = "no data";
+
+const reading = (value: number | null, format: (value: number) => string): string =>
+  value === null ? NO_DATA : format(value);
+
+const describe = ({ label, current, previousLabel, previous }: TrendPoint, format: (value: number) => string): string =>
   previous === null
-    ? `${label}: ${formatNumber(current)}`
-    : `${label}: ${formatNumber(current)} · ${String(previousLabel)}: ${formatNumber(previous)}`;
+    ? `${label}: ${reading(current, format)}`
+    : `${label}: ${reading(current, format)} · ${String(previousLabel)}: ${format(previous)}`;
 
-const areaOf = (heights: readonly number[]): string | undefined =>
-  heights.length < 2
+const areaOf = (heights: readonly (number | null)[]): string | undefined =>
+  heights.length < 2 || heights.some((height) => height === null)
     ? undefined
     : `${pathOf(heights)} L${xOf(heights.length - 1, heights.length)},${FULL} L${xOf(0, heights.length)},${FULL} Z`;
 
@@ -50,9 +55,11 @@ export const LineChart = ({
   selected,
   drillable,
   gridlines,
+  format = formatNumber,
   onDrill,
 }: {
-  points: readonly SeriesPoint[];
+  points: readonly TrendPoint[];
+  format?: (value: number) => string;
   selected: string | undefined;
   drillable: boolean;
   gridlines: readonly number[];
@@ -103,7 +110,7 @@ export const LineChart = ({
           className="col"
           aria-disabled={!drillable}
           aria-pressed={selected === point.label}
-          aria-label={describe(point)}
+          aria-label={describe(point, format)}
           onClick={() => drillable && onDrill(point.label)}
           onMouseEnter={() => enter(point.label, setHovered)}
           onMouseLeave={() => setHovered(null)}
@@ -127,9 +134,9 @@ export const LineChart = ({
             style={{ left, bottom: `min(calc(${activeHeight}% + 14px), calc(100% - 70px))` }}
           >
             <small>{activePoint.label}</small>
-            <strong>{formatNumber(activePoint.current)}</strong>
+            <strong>{activePoint.current === null ? "No data" : format(activePoint.current)}</strong>
             {activePoint.previous === null ? null : (
-              <small>{`${String(activePoint.previousLabel)}: ${formatNumber(activePoint.previous)}`}</small>
+              <small>{`${String(activePoint.previousLabel)}: ${format(activePoint.previous)}`}</small>
             )}
           </div>
         </>

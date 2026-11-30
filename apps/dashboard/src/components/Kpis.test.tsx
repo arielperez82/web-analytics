@@ -106,6 +106,7 @@ const heard = (element: Element | null | undefined): string =>
 const seriesRequests = (api: FakeApi) => api.requestsTo("series");
 
 const comparison = { compare: "previous_period" } as const;
+const CARDS = ["Known visitors", "Anonymous visitors", "Sessions", "Pageviews", "Bounce rate", "Avg session"] as const;
 const line = async (which: "current" | "previous") => {
   const chart = await screen.findByRole("group", { name: "Sessions chart" });
   await waitFor(() => expect(chart.querySelector(`path[data-line="${which}"]`)).not.toBeNull());
@@ -509,33 +510,92 @@ describe("Kpis", () => {
     expect(await screen.findByText(/per 4 hours/)).toBeTruthy();
   });
 
-  it("lets the four countable cards pick the chart metric instead of separate tabs", async () => {
+  it("lets every key figure card pick the chart metric instead of separate tabs", async () => {
     renderKpis();
 
     await screen.findByRole("group", { name: "Chart granularity" });
     expect(screen.queryByRole("group", { name: "Chart series" })).toBeNull();
     const picks = screen
-      .getAllByRole("button", { name: /^(Known visitors|Anonymous visitors|Sessions|Pageviews)/ })
+      .getAllByRole("button", { name: /^(Known visitors|Anonymous visitors|Sessions|Pageviews|Bounce rate|Avg session)/ })
       .map((button) => button.querySelector("span")?.textContent);
-    expect(picks).toEqual(["Known visitors", "Anonymous visitors", "Sessions", "Pageviews"]);
-    expect(screen.queryByRole("button", { name: /^Bounce rate/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Avg session/ })).toBeNull();
+    expect(picks).toEqual(["Known visitors", "Anonymous visitors", "Sessions", "Pageviews", "Bounce rate", "Avg session"]);
   });
 
-  it.each(["Known visitors", "Anonymous visitors", "Sessions", "Pageviews"])(
-    "marks only the %s card when the chart shows it",
-    async (name) => {
-      renderKpis();
+  it.each(CARDS)("marks only the %s card when the chart shows it", async (name) => {
+    renderKpis();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: new RegExp(`^${name}`) }));
+
+    expect(
+      CARDS.map((card) => screen.getByRole("button", { name: new RegExp(`^${card}`) }).getAttribute("aria-pressed")),
+    ).toEqual(CARDS.map((card) => String(card === name)));
+  });
+
+  describe("charting the rate figures", () => {
+    const rateDays: readonly ApiRow[] = [
+      { label: "2026-11-10", current: 40, previousLabel: "2026-11-03", previous: 20 },
+      { label: "2026-11-11", current: null, previousLabel: "2026-11-04", previous: null },
+    ];
+    const rateHours: readonly ApiRow[] = [
+      { label: "2026-11-10 09:00:00", current: 95, previousLabel: "2026-11-09 09:00:00", previous: 60 },
+      { label: "2026-11-10 10:00:00", current: 30, previousLabel: "2026-11-09 10:00:00", previous: null },
+    ];
+
+    const renderRates = (overrides: { state?: DashboardState; params?: Record<string, string> } = {}) =>
+      installFakeApi({
+        visitor_counts: [counts],
+        engagement: [engagement],
+        series: (query) => {
+          const rows = query.get("grain") === "hour" ? rateHours : rateDays;
+          return { sessions: days, bounce_rate: rows, avg_session: rows };
+        },
+      }) && render(<Kpis state={overrides.state ?? state} params={overrides.params ?? params} comparison={comparison} onChange={() => undefined} />);
+
+    it("charts the bounce rate per day, read as percentages", async () => {
+      renderRates();
       const user = userEvent.setup();
-      const cards = ["Known visitors", "Anonymous visitors", "Sessions", "Pageviews"];
 
-      await user.click(await screen.findByRole("button", { name: new RegExp(`^${name}`) }));
+      await user.click(await screen.findByRole("button", { name: /^Bounce rate/ }));
 
-      expect(
-        cards.map((card) => screen.getByRole("button", { name: new RegExp(`^${card}`) }).getAttribute("aria-pressed")),
-      ).toEqual(cards.map((card) => String(card === name)));
-    },
-  );
+      expect(await screen.findByRole("heading", { name: "Bounce rate per day" })).toBeTruthy();
+      const chart = screen.getByRole("group", { name: "Bounce rate chart" });
+      expect(within(chart).getByLabelText("2026-11-10: 40% · 2026-11-03: 20%")).toBeTruthy();
+      expect(within(screen.getByRole("group", { name: "Chart y axis" })).getByText("40%")).toBeTruthy();
+    });
+
+    it("charts the average session per day, read as seconds", async () => {
+      renderRates();
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole("button", { name: /^Avg session/ }));
+
+      expect(await screen.findByRole("heading", { name: "Avg session per day" })).toBeTruthy();
+      const chart = screen.getByRole("group", { name: "Avg session chart" });
+      expect(within(chart).getByLabelText("2026-11-10: 40s · 2026-11-03: 20s")).toBeTruthy();
+      expect(within(screen.getByRole("group", { name: "Chart y axis" })).getByText("40s")).toBeTruthy();
+    });
+
+    it("says a day with no figure has no data instead of drawing zero", async () => {
+      renderRates();
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole("button", { name: /^Bounce rate/ }));
+
+      const chart = await screen.findByRole("group", { name: "Bounce rate chart" });
+      expect(within(chart).getByLabelText("2026-11-11: no data")).toBeTruthy();
+    });
+
+    it("charts the bounce rate per hour too", async () => {
+      renderRates({ state: { ...state, grain: "hour" }, params: { ...params, date_to: "2026-11-10", date_from: "2026-11-10" } });
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole("button", { name: /^Bounce rate/ }));
+
+      expect(await screen.findByRole("heading", { name: /^Bounce rate per hour/ })).toBeTruthy();
+      expect(within(screen.getByRole("group", { name: "Bounce rate chart" })).getByLabelText("2026-11-10 09:00:00: 95% · 2026-11-09 09:00:00: 60%")).toBeTruthy();
+    });
+  });
 
   it("asks to switch the grain when Hour or Day is clicked", async () => {
     const picked: DashboardState[] = [];
