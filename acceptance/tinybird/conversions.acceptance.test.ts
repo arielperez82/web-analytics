@@ -687,6 +687,84 @@ describe.concurrent('conversions pipe', () => {
       ]);
     });
 
+    it('finds an event goal and applies the filters in the previous period too', async () => {
+      const scope = createScope();
+      const [now, before] = [daysFromNow(0), daysFromNow(-3)];
+      const [cur, prevEs, prevFr] = [
+        session('cur'),
+        session('prev-es'),
+        session('prev-fr'),
+      ] as const;
+      await ingestEvents(env, [
+        hit(scope, '/', cur, { ...paid, location: 'ES', now }),
+        createCustomEvent({
+          ...scope,
+          action: GOAL_EVENT_NAME,
+          sessionId: cur,
+          payload: { location: 'ES' },
+          now,
+        }),
+        hit(scope, '/', prevEs, { ...paid, location: 'ES', now: before }),
+        createCustomEvent({
+          ...scope,
+          action: GOAL_EVENT_NAME,
+          sessionId: prevEs,
+          payload: { location: 'ES' },
+          now: before,
+        }),
+        hit(scope, '/', prevFr, { ...paid, location: 'FR', now: before }),
+        createCustomEvent({
+          ...scope,
+          action: GOAL_EVENT_NAME,
+          sessionId: prevFr,
+          payload: { location: 'FR' },
+          now: before,
+        }),
+      ]);
+      const eventGoal = {
+        tenant_id: scope.tenantId,
+        domain: scope.domain,
+        goal_event: GOAL_EVENT_NAME,
+        date_from: dayString(0),
+        date_to: dayString(0),
+        include_previous_period: 'true',
+        compare_from: dayString(-3),
+        compare_to: dayString(-3),
+      };
+      await waitForRow(
+        () =>
+          pipeRows<SummaryRow>(env, 'conversion_summary', {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            goal_event: GOAL_EVENT_NAME,
+            date_from: dayString(-3),
+            date_to: dayString(-3),
+          }),
+        rows => Number(rows[0]?.sessions) === 2
+      );
+
+      const [all] = await pipeRows<SummaryRow>(
+        env,
+        'conversion_summary',
+        eventGoal
+      );
+      const [spain] = await pipeRows<SummaryRow>(env, 'conversion_summary', {
+        ...eventGoal,
+        location: 'ES',
+      });
+
+      expect(all).toMatchObject({
+        previous_sessions: 2,
+        previous_conversions: 2,
+        conversions_change: -1,
+      });
+      expect(spain).toMatchObject({
+        previous_sessions: 1,
+        previous_conversions: 1,
+        conversions_change: 0,
+      });
+    });
+
     it('leaves the comparison out unless one is asked for', async () => {
       const scope = await seed();
 
