@@ -21,6 +21,15 @@ describe("the design system foundation", () => {
     expect(ruleFor("td.change .ds-badge")).toContain("white-space:nowrap");
   });
 
+  it("keeps a key figure's change chip small and on one line, so it does not wrap", () => {
+    expect(ruleFor(".kpi .ds-badge")).toContain("font-size:11px");
+    expect(ruleFor(".kpi .ds-badge")).toContain("white-space:nowrap");
+  });
+
+  it("sets breakdown rows a little smaller than the rest of the panel", () => {
+    expect(ruleFor(".breakdowns td")).toContain("font-size:12.5px");
+  });
+
   it("sets text in Inter, the design system face", () => {
     expect(layout).toContain("Inter");
     expect(ruleFor("body")).toContain("var(--font-sans)");

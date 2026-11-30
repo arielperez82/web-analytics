@@ -52,3 +52,6 @@ td.label{position:relative;width:70%;max-width:0}.bar{position:absolute;inset:2p
 @media (max-width:640px),(pointer:coarse){
 .theme-option{width:48px;height:44px}
 }
+
+.kpi .ds-badge{font-size:11px;white-space:nowrap}
+.breakdowns td{font-size:12.5px}

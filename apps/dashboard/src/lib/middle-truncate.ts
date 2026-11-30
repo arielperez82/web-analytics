@@ -1,4 +1,4 @@
-const DEFAULT_TAIL_LENGTH = 16;
+const DEFAULT_TAIL_LENGTH = 10;
 
 export type MiddleSplit = { readonly head: string; readonly tail: string };
 

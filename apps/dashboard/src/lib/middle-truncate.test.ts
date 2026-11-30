@@ -12,19 +12,19 @@ describe("splitForMiddleTruncation", () => {
 
     const { head, tail } = splitForMiddleTruncation(path);
 
-    expect(tail).toBe("/troubleshooting");
+    expect(tail).toBe("leshooting");
     expect(`${head}${tail}`).toBe(path);
     expect(head.length).toBeGreaterThan(0);
   });
 
   it("splits a value exactly as long as the tail window into nothing to truncate", () => {
-    const value = "x".repeat(16);
+    const value = "x".repeat(10);
 
     expect(splitForMiddleTruncation(value)).toEqual({ head: value, tail: "" });
   });
 
   it("splits only once the value is one character longer than the tail window", () => {
-    expect(splitForMiddleTruncation("x".repeat(17))).toEqual({ head: "x", tail: "x".repeat(16) });
+    expect(splitForMiddleTruncation("x".repeat(11))).toEqual({ head: "x", tail: "x".repeat(10) });
   });
 
   it.each([0, -3])("returns the value whole, with no tail, for a tail length of %i", (tailLength) => {
