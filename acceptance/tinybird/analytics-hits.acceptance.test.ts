@@ -9,6 +9,12 @@ import { ingestEvents } from '../../testing/tinybird/helpers/tinybird-client';
 import { waitForRow } from '../../testing/tinybird/helpers/wait-for-row';
 
 type HitRow = { readonly pathname: string };
+type UtmRow = Readonly<
+  Record<
+    'utm_campaign' | 'utm_content' | 'utm_medium' | 'utm_source' | 'utm_term',
+    string
+  >
+>;
 
 describe.concurrent('page_hits like_filter', () => {
   const env = inject('tinybird');
@@ -55,5 +61,41 @@ describe.concurrent('page_hits like_filter', () => {
     );
 
     expect(rows.map(row => row.pathname)).toEqual(['/Pricing']);
+  });
+
+  it('carries every UTM parameter of the hit', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      createPageHitEvent({
+        ...scope,
+        pathname: '/landing',
+        utm: {
+          utm_source: 'google',
+          utm_medium: 'cpc',
+          utm_campaign: 'spring-sale',
+          utm_term: 'running shoes',
+          utm_content: 'hero-banner',
+        },
+      }),
+    ]);
+
+    const rows = await waitForRow(
+      () =>
+        pipeRows<UtmRow>(env, 'page_hits', {
+          tenant_id: scope.tenantId,
+          domain: scope.domain,
+        }),
+      r => r.length >= 1
+    );
+
+    expect(rows).toMatchObject([
+      {
+        utm_source: 'google',
+        utm_medium: 'cpc',
+        utm_campaign: 'spring-sale',
+        utm_term: 'running shoes',
+        utm_content: 'hero-banner',
+      },
+    ]);
   });
 });
