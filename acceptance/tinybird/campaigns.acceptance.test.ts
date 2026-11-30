@@ -11,6 +11,7 @@ import {
   waitForPipeRows,
 } from '../../testing/tinybird/helpers/pipe-rows';
 import { ingestEvents } from '../../testing/tinybird/helpers/tinybird-client';
+import { waitForRow } from '../../testing/tinybird/helpers/wait-for-row';
 
 const DAY_MS = 86_400_000;
 const daysFromNow = (days: number): Date =>
@@ -29,13 +30,20 @@ describe.concurrent('campaigns pipe', () => {
   const campaigns = (
     scope: Scope,
     minRows: number,
-    params: Record<string, string> = {}
+    params: Record<string, string> = {},
+    minSessions = minRows
   ) =>
-    waitForPipeRows<CampaignRow>(
-      env,
-      'campaigns',
-      { tenant_id: scope.tenantId, domain: scope.domain, ...params },
-      minRows
+    waitForRow(
+      () =>
+        pipeRows<CampaignRow>(env, 'campaigns', {
+          tenant_id: scope.tenantId,
+          domain: scope.domain,
+          ...params,
+        }),
+      rows =>
+        rows.length >= minRows &&
+        rows.reduce((total, row) => total + Number(row.sessions), 0) >=
+          minSessions
     );
   const sessionsByLabel = (rows: readonly CampaignRow[]) =>
     Object.fromEntries(
@@ -85,7 +93,7 @@ describe.concurrent('campaigns pipe', () => {
       arrive(scope, { utm_source: 'google', utm_medium: 'cpc' }),
     ]);
 
-    const rows = await campaigns(scope, 1);
+    const rows = await campaigns(scope, 1, {}, 2);
 
     expect(sessionsByLabel(rows)).toEqual({ 'google / cpc': 2 });
   });
@@ -140,6 +148,71 @@ describe.concurrent('campaigns pipe', () => {
     ).toEqual([['google / cpc', 1, 2]]);
   });
 
+  it('shows (none) for every dimension that has no value', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [arrive(scope, { utm_source: 'google' })]);
+
+    const rows = await Promise.all(
+      ['source', 'medium', 'campaign', 'term', 'content', 'campaign,term'].map(
+        dimensions => campaigns(scope, 1, { dimensions })
+      )
+    );
+
+    expect(rows.map(each => each.map(row => row.utm))).toEqual([
+      ['google'],
+      ['(none)'],
+      ['(none)'],
+      ['(none)'],
+      ['(none)'],
+      ['(none) / (none)'],
+    ]);
+  });
+
+  it('lowercases every dimension', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      arrive(scope, {
+        utm_source: 'Google',
+        utm_medium: 'CPC',
+        utm_campaign: 'Spring',
+        utm_term: 'Shoes',
+        utm_content: 'Hero',
+      }),
+    ]);
+
+    const rows = await campaigns(scope, 1, {
+      dimensions: 'source,medium,campaign,term,content',
+    });
+
+    expect(rows.map(row => row.utm)).toEqual([
+      'google / cpc / spring / shoes / hero',
+    ]);
+  });
+
+  it('credits a session to the first page view on every dimension', async () => {
+    const scope = createScope();
+    const sessionId = crypto.randomUUID();
+    const touch = (name: string) => ({
+      utm_source: `${name}-s`,
+      utm_medium: `${name}-m`,
+      utm_campaign: `${name}-c`,
+      utm_term: `${name}-t`,
+      utm_content: `${name}-x`,
+    });
+    await ingestEvents(env, [
+      arrive(scope, touch('first'), { sessionId }),
+      arrive(scope, touch('second'), { sessionId, offsetSeconds: 30 }),
+    ]);
+
+    const rows = await campaigns(scope, 1, {
+      dimensions: 'source,medium,campaign,term,content',
+    });
+
+    expect(rows.map(row => [row.utm, Number(row.hits)])).toEqual([
+      ['first-s / first-m / first-c / first-t / first-x', 2],
+    ]);
+  });
+
   it('lists the busiest first and stops at the limit, with a page skipped on request', async () => {
     const scope = createScope();
     await ingestEvents(env, [
@@ -163,13 +236,12 @@ describe.concurrent('campaigns pipe', () => {
       arrive(rival, { utm_source: 'theirs', utm_medium: 'email' }),
     ]);
     await campaigns(scope, 1);
+    const theirs = await campaigns(rival, 1);
 
-    const rows = await pipeRows<CampaignRow>(env, 'campaigns', {
-      tenant_id: scope.tenantId,
-      domain: scope.domain,
-    });
+    const mine = await campaigns(scope, 1);
 
-    expect(sessionsByLabel(rows)).toEqual({ 'mine / email': 1 });
+    expect(sessionsByLabel(mine)).toEqual({ 'mine / email': 1 });
+    expect(sessionsByLabel(theirs)).toEqual({ 'theirs / email': 1 });
   });
 
   it('compares with the days it is given and marks new and gone campaigns', async () => {
