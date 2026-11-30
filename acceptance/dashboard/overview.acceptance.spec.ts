@@ -122,7 +122,7 @@ test('the overview shows the figures the API computed', async ({ page }) => {
   await expect(page.getByText('37.5%', { exact: true })).toBeVisible();
 });
 
-test('the Speed panel sits level with Pages and Sources and shows the API vitals', async ({
+test('the Speed panel comes last, after the breakdowns, and shows the API vitals on one line each', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -138,14 +138,42 @@ test('the Speed panel sits level with Pages and Sources and shows the API vitals
   await expect(speed.getByText('2,100.5')).toBeVisible();
   await expect(speed.getByText('Needs Improvement')).toBeVisible();
   await expect(speed.getByText('-8.67% (-199.5)')).toBeVisible();
+  await expect(speed.getByText(/^was /)).toHaveCount(0);
 
-  const boxes = await Promise.all(
-    ['Pages', 'Sources', 'Speed'].map(name =>
-      page.getByRole('heading', { level: 2, name, exact: true }).boundingBox()
+  const lcp = speed.locator('li.vital', { hasText: 'LCP p75' });
+  const [figure, change, rating] = await Promise.all([
+    lcp.locator('strong').boundingBox(),
+    lcp.getByText('-8.67% (-199.5)').boundingBox(),
+    lcp.locator('.ds-badge').last().boundingBox(),
+  ]);
+  expect(Math.abs((change?.y ?? -99) - (figure?.y ?? 0))).toBeLessThanOrEqual(
+    8
+  );
+  expect(Math.abs((rating?.y ?? -99) - (figure?.y ?? 0))).toBeLessThanOrEqual(
+    8
+  );
+  expect(change?.x ?? 0).toBeGreaterThan(figure?.x ?? 0);
+  expect(rating?.x ?? 0).toBeGreaterThan(change?.x ?? 0);
+
+  const tops = await Promise.all(
+    [
+      'Pages',
+      'Sources',
+      'Channels',
+      'Locations',
+      'Devices',
+      'Browsers',
+      'Speed',
+    ].map(
+      async name =>
+        (
+          await page
+            .getByRole('heading', { level: 2, name, exact: true })
+            .boundingBox()
+        )?.y ?? -1
     )
   );
-  const tops = boxes.map(box => box?.y ?? -1);
-  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
+  expect(tops.at(-1)).toBeGreaterThan(Math.max(...tops.slice(0, -1)));
 });
 
 test('a screen reader hears each change with its sign and unit in words, while the screen keeps the short text', async ({
