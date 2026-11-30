@@ -39,6 +39,7 @@ import {
 
 // Endpoints
 import {
+  campaigns,
   channels,
   conversions,
   conversionSummary,
@@ -104,6 +105,7 @@ export const pipes = {
   visitorStateHourly,
   // Endpoints
   pageHits,
+  campaigns,
   channels,
   conversions,
   conversionSummary,
@@ -165,6 +167,8 @@ export type AnalyticsClient = ReturnType<typeof createAnalyticsClient>;
 
 // Re-export types for convenience
 export type {
+  CampaignsParams,
+  CampaignsOutput,
   ChannelsParams,
   ChannelsOutput,
   ConversionsParams,
