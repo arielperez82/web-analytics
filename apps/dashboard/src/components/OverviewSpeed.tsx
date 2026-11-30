@@ -36,9 +36,14 @@ export const OverviewSpeed = ({
       />
       <ul className="vitals">
         {shown.map((row) => (
-          <li key={`${row.domain}-${row.metric_name}`} className="vital">
-            <VitalReading row={row} showDomain={multiDomain} labelClass="vital-name" figureClass="vital-figure" />
-            {comparison !== undefined && <VitalChange row={row} against={comparison.compare} />}
+          <li key={`${row.domain}-${row.metric_name}`} className="vital inline">
+            <VitalReading
+              row={row}
+              showDomain={multiDomain}
+              labelClass="vital-name"
+              figureClass="vital-figure"
+              change={comparison === undefined ? undefined : <VitalChange row={row} against={comparison.compare} showPrevious={false} />}
+            />
           </li>
         ))}
       </ul>

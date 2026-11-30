@@ -4,12 +4,13 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const css = readFileSync(fileURLToPath(new URL("./globals.css", import.meta.url)), "utf8");
+const dsCss = readFileSync(fileURLToPath(new URL("../ds/components.css", import.meta.url)), "utf8");
 const layout = readFileSync(fileURLToPath(new URL("./layout.tsx", import.meta.url)), "utf8");
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const ruleFor = (selector: string): string => {
-  const match = new RegExp(`(?:^|[}\\n])(${escapeRegExp(selector)}\\{[^}]*)`).exec(css);
+const ruleFor = (selector: string, source: string = css): string => {
+  const match = new RegExp(`(?:^|[}\\n])(${escapeRegExp(selector)}\\{[^}]*)`).exec(source);
   if (!match?.[1]) throw new Error(`globals.css has no rule for ${selector}`);
   return match[1];
 };
@@ -79,6 +80,11 @@ describe("the design system foundation", () => {
     expect(ruleFor(".text-head")).toContain("white-space:pre");
     expect(ruleFor(".text-tail")).toContain("white-space:pre");
     expect(ruleFor("td.label")).toContain("max-width:0");
+  });
+
+  it("lays the overview Speed reading out on one row: figure, change, then rating", () => {
+    expect(ruleFor(".vital.inline", dsCss)).toContain("grid-template-columns:auto minmax(0,1fr) auto");
+    expect(ruleFor(".vital.inline>.delta", dsCss)).toContain("grid-column:auto");
   });
 
   it("shows the page title at 24px", () => {

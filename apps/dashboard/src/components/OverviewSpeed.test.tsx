@@ -139,6 +139,22 @@ describe("OverviewSpeed", () => {
     expect(spoken.className).toContain("ds-sr");
   });
 
+  it("does not show the earlier figure beside the change", async () => {
+    renderPanel([vital("LCP", 2100, { previous_p75: 2300, p75_change: -200, p75_change_percent: -8.69 })], { compare: "previous_period" });
+
+    await screen.findByText("-8.69% (-200)");
+    expect(screen.queryByText(/^was /)).toBeNull();
+  });
+
+  it("puts the change right after the figure and the rating last, all on one line", async () => {
+    renderPanel([vital("LCP", 2100, { previous_p75: 2300, p75_change: -200, p75_change_percent: -8.69 })], { compare: "previous_period" });
+
+    await screen.findByText("-8.69% (-200)");
+    const line = document.querySelector(".vital");
+    const order = Array.from(line?.children ?? []).map((child) => child.tagName === "STRONG" ? "figure" : child.className.includes("delta") ? "change" : child.className.includes("ds-badge") ? "rating" : "name");
+    expect(order).toEqual(["name", "figure", "change", "rating"]);
+  });
+
   it("shows a slower vital as a bad change", async () => {
     renderPanel([vital("INP", 300, { previous_p75: 200, p75_change: 100, p75_change_percent: 50 })], { compare: "previous_period" });
 
