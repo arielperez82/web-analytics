@@ -33,13 +33,14 @@ describe("OverviewView", () => {
     expect(conversions).toBeLessThan(breakdowns);
   });
 
-  it("puts Speed in the bottom row beside Pages and Sources, ahead of the other breakdowns", () => {
+  it("puts Speed last, after every breakdown", () => {
     installFakeApi({});
     render(<OverviewView goals={[]} goalErrors={[]} />);
 
     const panels = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent ?? "");
 
-    expect(panels.slice(panels.indexOf("Pages"), panels.indexOf("Pages") + 4)).toEqual(["Pages", "Sources", "Speed", "Channels"]);
+    expect(panels.at(-1)).toBe("Speed");
+    expect(panels.slice(panels.indexOf("Pages"), -1)).toEqual(["Pages", "Sources", "Channels", "Locations", "Devices", "Browsers"].filter((name) => panels.includes(name)));
   });
 
   it("renders one panel per goal when the same path has different denominators, with no duplicate keys", () => {
