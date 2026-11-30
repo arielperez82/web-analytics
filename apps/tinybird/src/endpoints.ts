@@ -1487,6 +1487,74 @@ export const channels = defineEndpoint("channels", {
 export type ChannelsParams = InferParams<typeof channels>;
 export type ChannelsOutput = InferOutputRow<typeof channels>;
 
+const CAMPAIGN_DIMENSIONS = [
+  ["source", "utm_source"],
+  ["medium", "utm_medium"],
+  ["campaign", "utm_campaign"],
+  ["term", "utm_term"],
+  ["content", "utm_content"],
+] as const;
+
+const campaignSessionUtmColumns = `,
+            argMin(lower(utm_source), timestamp) as utm_source,
+            argMin(lower(utm_campaign), timestamp) as utm_campaign,
+            argMin(lower(utm_term), timestamp) as utm_term,
+            argMin(lower(utm_content), timestamp) as utm_content`;
+
+const campaignLabelSql = `arrayStringConcat(arrayFilter(part -> part != '', [${CAMPAIGN_DIMENSIONS.map(
+  ([name, column]) =>
+    `{% if '${name}' in split_to_array(String(dimensions, 'source,medium')) %}if(${column} = '', '(none)', ${column}){% else %}''{% end %}`,
+).join(", ")}]), ' / ')`;
+
+const campaignPeriodDataSql = (source: string, period: "current" | "previous"): string => `
+        SELECT
+            ${campaignLabelSql} as utm,
+            count() as ${period}_sessions,
+            sum(hits) as ${period}_hits
+        FROM ${source}
+        GROUP BY utm`;
+
+/**
+ * Campaigns - sessions grouped by the UTM parameters of each session's first page view
+ */
+export const campaigns = defineEndpoint("campaigns", {
+  description:
+    "Sessions and hits grouped by any combination of utm_source, utm_medium, utm_campaign, utm_term and utm_content (lower-cased, empty shown as (none)), taken from the first page view of each visit",
+  tokens: [{ token: dashboardToken, scope: "READ" }],
+  nodes: [
+    channelDateNode(),
+    channelVisitsNode(campaignSessionUtmColumns, "current", "sessions", crossFilters),
+    node({
+      name: "current_period_data",
+      sql: campaignPeriodDataSql("sessions", "current"),
+    }),
+    node({
+      name: "ranked",
+      sql: rankedSql("utm", "LIMIT {{ Int32(skip, 0) }}, {{ Int32(limit, 50) }}"),
+    }),
+    rankedBarPercentNode("utm"),
+  ],
+  params: {
+    ...channelParams,
+    ...crossFilterParams,
+    dimensions: p
+      .string()
+      .optional()
+      .describe("Comma-separated UTM dimensions to break down by: source, medium, campaign, term, content (default source,medium)"),
+    skip: p.int32().optional(0).describe("Skip for pagination"),
+    limit: p.int32().optional(50).describe("Limit for pagination"),
+  },
+  output: {
+    utm: t.string(),
+    sessions: t.uint64(),
+    hits: t.uint64(),
+    bar_percent: t.float64(),
+  },
+});
+
+export type CampaignsParams = InferParams<typeof campaigns>;
+export type CampaignsOutput = InferOutputRow<typeof campaigns>;
+
 export const GOAL_EVENT_MATCH_MAX_LENGTH = 1000;
 export const GOAL_EVENT_MATCH_MAX_CONDITIONS = 5;
 export const GOAL_EVENT_MATCH_MAX_VALUES = 10;
