@@ -1557,27 +1557,30 @@ const goalValidationSql = `
             {{ custom_error({'error': 'goal_denominator must be one of session, visitor, page_view or none'}) }}
             {% end %}`;
 
-const goalSessionReachedEventSql = (sessionKey: string) => `(tenant_id, ${sessionKey}) IN (
+const periodNode = (name: string, period: "current" | "previous"): string =>
+  period === "current" ? name : `prior_${name}`;
+
+const goalSessionReachedEventSql = (sessionKey: string, period: "current" | "previous" = "current") => `(tenant_id, ${sessionKey}) IN (
                 SELECT tenant_id, session_id
                 FROM analytics_events
                 WHERE ${goalEventMatchSql}
-                    AND timestamp >= (SELECT current_start_at FROM date_calculations)
-                    AND timestamp < (SELECT current_end_at FROM date_calculations)${tenantScopeSql}
+                    AND timestamp >= (SELECT ${period}_start_at FROM date_calculations)
+                    AND timestamp < (SELECT ${period}_end_at FROM date_calculations)${tenantScopeSql}
                     {% if defined(domain) %}
                     AND domain = {{ String(domain, description="Filter by domain") }}
                     {% end %}
             )`;
 
-const goalConvertedColumn = `,${goalValidationSql}
+const goalConvertedColumn = (period: "current" | "previous" = "current") => `,${period === "current" ? goalValidationSql : ""}
             {% if defined(goal_event) or defined(goal_event_match) %}
-            max(${goalSessionReachedEventSql("session_id")}) as converted
+            max(${goalSessionReachedEventSql("session_id", period)}) as converted
             {% else %}
             max(${pathKey("pathname")} = ${pathKey('{{ String(goal_path, description="Path of the goal page, e.g. /book/confirmed") }}')}) as converted
             {% end %}`;
 
-const goalEventOnlySessionsNode = () =>
+const goalEventOnlySessionsNode = (period: "current" | "previous" = "current") =>
   node({
-    name: "event_only_sessions",
+    name: periodNode("event_only_sessions", period),
     description:
       "Sessions that sent events but no page view in range. They count in the session and visitor denominators and convert on an event goal; they never reach a goal page. Events without a session id belong to no session.",
     sql: `
@@ -1593,7 +1596,7 @@ const goalEventOnlySessionsNode = () =>
             argMin(domainWithoutWWW(domain), timestamp) as site_domain,
             toUInt64(0) as hits,
             {% if defined(goal_event) or defined(goal_event_match) %}
-            toUInt8(max(${goalSessionReachedEventSql("session_id")})) as converted
+            toUInt8(max(${goalSessionReachedEventSql("session_id", period)})) as converted
             {% else %}
             toUInt8(0) as converted
             {% end %}
@@ -1605,8 +1608,8 @@ const goalEventOnlySessionsNode = () =>
             WHERE action NOT IN ('page_hit', 'web_vital')
                 AND session_id IS NOT NULL
                 AND session_id != ''
-                AND timestamp >= (SELECT current_start_at FROM date_calculations)
-                AND timestamp < (SELECT current_end_at FROM date_calculations)${tenantScopeSql}
+                AND timestamp >= (SELECT ${period}_start_at FROM date_calculations)
+                AND timestamp < (SELECT ${period}_end_at FROM date_calculations)${tenantScopeSql}
                 {% if defined(domain) %}
                 AND domain = {{ String(domain, description="Filter by domain") }}
                 {% end %}
@@ -1614,22 +1617,22 @@ const goalEventOnlySessionsNode = () =>
                 AND is_bot = 0
                 {% end %}${crossFilters}
         )
-        WHERE (tenant_id, session_id) NOT IN (SELECT tenant_id, session_id FROM every_page_view_session)
+        WHERE (tenant_id, session_id) NOT IN (SELECT tenant_id, session_id FROM ${periodNode("every_page_view_session", period)})
         GROUP BY tenant_id, domain, session_id
       `,
   });
 
-const goalSessionsNodes = () => [
-  channelVisitsNode(goalConvertedColumn, "current", "page_view_sessions", crossFilters),
-  channelVisitsNode("", "current", "every_page_view_session", "", true),
-  goalEventOnlySessionsNode(),
+const goalSessionsNodes = (period: "current" | "previous" = "current") => [
+  channelVisitsNode(goalConvertedColumn(period), period, periodNode("page_view_sessions", period), crossFilters),
+  channelVisitsNode("", period, periodNode("every_page_view_session", period), "", true),
+  goalEventOnlySessionsNode(period),
   node({
-    name: "sessions",
+    name: periodNode("sessions", period),
     description: "Every session in range: those with a page view, then those with events only",
     sql: `
-        SELECT * FROM page_view_sessions
+        SELECT * FROM ${periodNode("page_view_sessions", period)}
         UNION ALL
-        SELECT * FROM event_only_sessions
+        SELECT * FROM ${periodNode("event_only_sessions", period)}
       `,
   }),
 ];
@@ -1645,24 +1648,118 @@ const byDenominator = (cases: { readonly session: string; readonly visitor: stri
 
 const visitorKeySql = "tenant_id, domain, if(visitor_id != '', visitor_id, concat('legacy:', session_id))";
 
-const goalMeasureColumns = `
-            count() as sessions,
+const goalRateSql = (conversions: string, denominator: string): string =>
+  `if(isNull(${denominator}), CAST(NULL AS Nullable(Float64)), toNullable(if(${denominator} = 0, 0, round(${conversions} * 100.0 / ${denominator}, 2))))`;
+
+const goalMeasures = (prefix: "" | "previous_") => `
+            count() as ${prefix}sessions,
             ${byDenominator({
               session: "toNullable(count())",
               visitor: `toNullable(uniqExact(${visitorKeySql}))`,
               page_view: "toNullable(sum(hits))",
               none: "CAST(NULL AS Nullable(UInt64))",
-            })} as denominator,
+            })} as ${prefix}denominator,
             ${byDenominator({
               session: "sum(converted)",
               visitor: `uniqExactIf(${visitorKeySql}, converted = 1)`,
               page_view: "sumIf(converted, hits > 0)",
               none: "sum(converted)",
-            })} as conversions,
-            if(isNull(denominator), CAST(NULL AS Nullable(Float64)), toNullable(if(denominator = 0, 0, round(conversions * 100.0 / denominator, 2)))) as conversion_rate_percent`;
+            })} as ${prefix}conversions,
+            ${goalRateSql(`${prefix}conversions`, `${prefix}denominator`)} as ${prefix}conversion_rate_percent`;
+
+const comparingPeriodSql = "defined(include_previous_period) and include_previous_period == 'true'";
+
+const goalEmptyDenominatorSql = byDenominator({
+  session: "toNullable(toUInt64(0))",
+  visitor: "toNullable(toUInt64(0))",
+  page_view: "toNullable(toUInt64(0))",
+  none: "CAST(NULL AS Nullable(UInt64))",
+});
+
+const goalPeriodDataNodes = (grouped: boolean) => [
+  node({
+    name: "current_period_data",
+    sql: `
+        SELECT${grouped ? `
+            ${channelSql} as channel,` : ""}${goalMeasures("")}
+        FROM first_touch
+        ${goalStandaloneGuardSql}${grouped ? `
+        GROUP BY channel` : ""}
+      `,
+  }),
+  node({
+    name: "previous_period_data",
+    sql: `
+        {% if ${comparingPeriodSql} %}
+        SELECT${grouped ? `
+            ${channelSql} as channel,` : ""}${goalMeasures("previous_")}
+        FROM prior_first_touch
+        ${goalStandaloneGuardSql}${grouped ? `
+        GROUP BY channel` : ""}
+        {% else %}
+        SELECT${grouped ? `
+            '' as channel,` : ""}
+            0 as previous_sessions,
+            CAST(NULL AS Nullable(UInt64)) as previous_denominator,
+            0 as previous_conversions
+        WHERE 1 = 0
+        {% end %}
+      `,
+  }),
+];
+
+const goalComparedColumns = `
+            sessions,
+            denominator,
+            conversions,
+            ${goalRateSql("conversions", "denominator")} as conversion_rate_percent,
+            previous_sessions,
+            previous_denominator,
+            previous_conversions,
+            ${goalRateSql("previous_conversions", "previous_denominator")} as previous_conversion_rate_percent,
+            ${countChangeSql("sessions", "previous_sessions")} as sessions_change,
+            ${growthPercentSql("sessions", "previous_sessions")} as sessions_growth_percent,
+            ${countChangeSql("conversions", "previous_conversions")} as conversions_change,
+            ${growthPercentSql("conversions", "previous_conversions")} as conversions_growth_percent,
+            if(previous_sessions = 0 OR isNull(conversion_rate_percent) OR isNull(previous_conversion_rate_percent), CAST(NULL AS Nullable(Float64)), ${rateChangeSql("conversion_rate_percent", "previous_conversion_rate_percent")}) as conversion_rate_change`;
+
+const goalComparedSql = (grouped: boolean) =>
+  grouped
+    ? `
+        SELECT
+            channel,${goalComparedColumns},
+            multiIf(previous_sessions = 0 AND sessions > 0, 'new', sessions = 0 AND previous_sessions > 0, 'gone', '') as status
+        FROM (
+            SELECT
+                channel,
+                sum(sessions) as sessions,
+                sum(denominator) as denominator,
+                sum(conversions) as conversions,
+                sum(previous_sessions) as previous_sessions,
+                sum(previous_denominator) as previous_denominator,
+                sum(previous_conversions) as previous_conversions
+            FROM (
+                SELECT channel, sessions, denominator, conversions, 0 as previous_sessions, ${goalEmptyDenominatorSql} as previous_denominator, 0 as previous_conversions
+                FROM current_period_data
+                UNION ALL
+                SELECT channel, 0 as sessions, ${goalEmptyDenominatorSql} as denominator, 0 as conversions, previous_sessions, previous_denominator, previous_conversions
+                FROM previous_period_data
+            )
+            GROUP BY channel
+        )
+        ORDER BY conversions DESC, sessions DESC, previous_conversions DESC, channel ASC`
+    : `
+        SELECT${goalComparedColumns}
+        FROM (
+            SELECT sessions, denominator, conversions, previous_sessions, previous_denominator, previous_conversions
+            FROM current_period_data
+            CROSS JOIN previous_period_data
+        )`;
 
 const goalParams = {
   ...crossFilterParams,
+  include_previous_period: p.string().optional().describe("Include previous period"),
+  ...compareWindowParams,
   goal_path: p
     .string()
     .optional()
@@ -1700,19 +1797,23 @@ export const conversions = defineEndpoint("conversions", {
     "For one goal (a page, an event or event-name conditions): per acquisition channel, the sessions, the denominator chosen by goal_denominator (session by default, visitor, page_view, or none for no rate), the conversions and the conversion rate. The goal is a query parameter, so each site chooses its own.",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
-    channelDateNode(),
+    channelDateNode(comparedWindowSql),
     ...goalSessionsNodes(),
     channelVisitorCampaignsNode(),
     channelFirstTouchNode(goalFirstTouchColumns),
+    ...goalSessionsNodes("previous"),
+    channelVisitorCampaignsNode("previous"),
+    channelFirstTouchNode(goalFirstTouchColumns, "previous"),
+    ...goalPeriodDataNodes(true),
     node({
       name: "endpoint",
       sql: `
-        SELECT
-            ${channelSql} as channel,${goalMeasureColumns}
-        FROM first_touch
-        ${goalStandaloneGuardSql}
-        GROUP BY channel
+        {% if ${comparingPeriodSql} %}${goalComparedSql(true)}
+        {% else %}
+        SELECT channel, sessions, denominator, conversions, conversion_rate_percent
+        FROM current_period_data
         ORDER BY conversions DESC, sessions DESC
+        {% end %}
       `,
     }),
   ],
@@ -1738,16 +1839,22 @@ export const conversionSummary = defineEndpoint("conversion_summary", {
     "For one goal: sessions, the denominator chosen by goal_denominator, conversions and the overall conversion rate (percent) across every channel",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
-    channelDateNode(),
+    channelDateNode(comparedWindowSql),
     ...goalSessionsNodes(),
     channelVisitorCampaignsNode(),
     channelFirstTouchNode(goalFirstTouchColumns),
+    ...goalSessionsNodes("previous"),
+    channelVisitorCampaignsNode("previous"),
+    channelFirstTouchNode(goalFirstTouchColumns, "previous"),
+    ...goalPeriodDataNodes(false),
     node({
       name: "endpoint",
       sql: `
-        SELECT${goalMeasureColumns}
-        FROM first_touch
-        ${goalStandaloneGuardSql}
+        {% if ${comparingPeriodSql} %}${goalComparedSql(false)}
+        {% else %}
+        SELECT sessions, denominator, conversions, conversion_rate_percent
+        FROM current_period_data
+        {% end %}
       `,
     }),
   ],

@@ -551,6 +551,161 @@ describe.concurrent('conversions pipe', () => {
     });
   });
 
+  describe('against a previous period', () => {
+    const DAY_MS = 86_400_000;
+    const daysFromNow = (days: number): Date =>
+      new Date(Date.now() + days * DAY_MS);
+    const dayString = (days: number): string =>
+      new Date(daysFromNow(days).getTime() - 60_000).toISOString().slice(0, 10);
+    const compared = (scope: Scope) => ({
+      tenant_id: scope.tenantId,
+      domain: scope.domain,
+      goal_path: GOAL,
+      date_from: dayString(0),
+      date_to: dayString(0),
+      include_previous_period: 'true',
+      compare_from: dayString(-3),
+      compare_to: dayString(-3),
+    });
+    const visit = (
+      scope: Scope,
+      sessionId: string,
+      days: number,
+      campaign: Record<string, unknown>,
+      converts: boolean
+    ) => {
+      const now = daysFromNow(days);
+      return [
+        hit(scope, '/', sessionId, { ...campaign, now }),
+        ...(converts
+          ? [hit(scope, GOAL, sessionId, { now, offsetSeconds: 10 })]
+          : []),
+      ];
+    };
+    const seed = async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        ...visit(scope, session('c1'), 0, paid, true),
+        ...visit(scope, session('c2'), 0, paid, false),
+        ...visit(scope, session('c3'), 0, email, true),
+        ...visit(scope, session('p1'), -3, paid, true),
+        ...visit(scope, session('p2'), -3, paid, false),
+        ...visit(scope, session('p3'), -3, paid, false),
+        ...visit(scope, session('p4'), -3, paid, false),
+        ...visit(scope, session('p5'), -3, {}, false),
+      ]);
+      const sessionsOn = (days: number) =>
+        pipeRows<SummaryRow>(env, 'conversion_summary', {
+          tenant_id: scope.tenantId,
+          domain: scope.domain,
+          goal_path: GOAL,
+          date_from: dayString(days),
+          date_to: dayString(days),
+        });
+      await waitForRow(
+        () => sessionsOn(0),
+        rows => Number(rows[0]?.sessions) === 3
+      );
+      await waitForRow(
+        () => sessionsOn(-3),
+        rows => Number(rows[0]?.sessions) === 5
+      );
+      return scope;
+    };
+    type SummaryRow = Record<string, number | string | null>;
+
+    it('sets the summary against the previous period', async () => {
+      const scope = await seed();
+
+      const [row] = await pipeRows<SummaryRow>(
+        env,
+        'conversion_summary',
+        compared(scope)
+      );
+
+      expect(row).toMatchObject({
+        sessions: 3,
+        conversions: 2,
+        previous_sessions: 5,
+        previous_conversions: 1,
+        previous_conversion_rate_percent: 20,
+        sessions_change: -2,
+        sessions_growth_percent: -40,
+        conversions_change: 1,
+        conversions_growth_percent: 100,
+        conversion_rate_change: 46.67,
+      });
+    });
+
+    it('sets each channel against its previous period and marks new and gone ones', async () => {
+      const scope = await seed();
+
+      const rows = await pipeRows<Record<string, number | string | null>>(
+        env,
+        'conversions',
+        compared(scope)
+      );
+
+      expect(
+        rows.map(row => ({
+          channel: row.channel,
+          sessions: Number(row.sessions),
+          conversions: Number(row.conversions),
+          previous_sessions: Number(row.previous_sessions),
+          previous_conversions: Number(row.previous_conversions),
+          conversions_change: Number(row.conversions_change),
+          status: row.status,
+        }))
+      ).toEqual([
+        {
+          channel: 'Paid',
+          sessions: 2,
+          conversions: 1,
+          previous_sessions: 4,
+          previous_conversions: 1,
+          conversions_change: 0,
+          status: '',
+        },
+        {
+          channel: 'Email',
+          sessions: 1,
+          conversions: 1,
+          previous_sessions: 0,
+          previous_conversions: 0,
+          conversions_change: 1,
+          status: 'new',
+        },
+        {
+          channel: 'Direct',
+          sessions: 0,
+          conversions: 0,
+          previous_sessions: 1,
+          previous_conversions: 0,
+          conversions_change: 0,
+          status: 'gone',
+        },
+      ]);
+    });
+
+    it('leaves the comparison out unless one is asked for', async () => {
+      const scope = await seed();
+
+      const [row] = await pipeRows<Record<string, unknown>>(
+        env,
+        'conversion_summary',
+        {
+          tenant_id: scope.tenantId,
+          domain: scope.domain,
+          goal_path: GOAL,
+          date_from: dayString(0),
+          date_to: dayString(0),
+        }
+      );
+
+      expect(row).not.toHaveProperty('previous_sessions');
+    });
+  });
+
   describe('summary', () => {
     type SummaryRow = {
       sessions: number | string;
