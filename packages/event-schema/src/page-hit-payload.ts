@@ -5,6 +5,9 @@ export type PageHitPayload = {
   readonly user_agent: string;
   readonly utm_source: string;
   readonly utm_medium: string;
+  readonly utm_campaign: string;
+  readonly utm_term: string;
+  readonly utm_content: string;
 };
 
 export type PageHitParseResult =
@@ -33,6 +36,9 @@ export const parsePageHitPayload = (input: unknown): PageHitParseResult =>
           user_agent: userAgent(input),
           utm_source: text(input.utm_source),
           utm_medium: text(input.utm_medium),
+          utm_campaign: text(input.utm_campaign),
+          utm_term: text(input.utm_term),
+          utm_content: text(input.utm_content),
         },
       }
     : { ok: false, reason: "payload is not an object" };

@@ -9,6 +9,9 @@ const complete = {
   user_agent: "Mozilla/5.0 Chrome/120.0",
   utm_source: "news",
   utm_medium: "email",
+  utm_campaign: "spring-sale",
+  utm_term: "running shoes",
+  utm_content: "hero-banner",
 };
 
 describe("parsePageHitPayload", () => {
@@ -19,7 +22,7 @@ describe("parsePageHitPayload", () => {
     });
   });
 
-  it.each(["pathname", "referrer", "location", "user_agent", "utm_medium"])(
+  it.each(["pathname", "referrer", "location", "user_agent", "utm_medium", "utm_campaign", "utm_term", "utm_content"])(
     "files a payload with no %s under a blank value instead of rejecting it",
     (key) => {
       const { [key]: _omitted, ...rest } = complete as Record<string, string>;
