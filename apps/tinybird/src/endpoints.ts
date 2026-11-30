@@ -1322,7 +1322,18 @@ const pathKey = (expression: string): string => {
   return `if(trimRight(${decoded}, '/') = '', '/', trimRight(${decoded}, '/'))`;
 };
 
-const channelVisitsNode = (extraColumns = "", period: "current" | "previous" = "current", name?: string, filters = "") =>
+const botGuardSql = (honoursDeviceFilter: boolean) =>
+  honoursDeviceFilter
+    ? "Int32(include_bots, 0) != 1 and String(device, '') != 'bot'"
+    : "Int32(include_bots, 0) != 1";
+
+const channelVisitsNode = (
+  extraColumns = "",
+  period: "current" | "previous" = "current",
+  name?: string,
+  filters = "",
+  honoursDeviceFilter = filters !== "",
+) =>
   node({
     name: name ?? (period === "current" ? "sessions" : "prior_sessions"),
     description: "First page view of each session, with its UTMs and referrer",
@@ -1344,7 +1355,7 @@ const channelVisitsNode = (extraColumns = "", period: "current" | "previous" = "
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Filter by domain") }}
             {% end %}
-            {% if Int32(include_bots, 0) != 1 and String(device, '') != 'bot' %}
+            {% if ${botGuardSql(honoursDeviceFilter)} %}
             AND is_bot = 0
             {% end %}${filters}
         GROUP BY tenant_id, domain, session_id
@@ -1599,17 +1610,18 @@ const goalEventOnlySessionsNode = () =>
                 {% if defined(domain) %}
                 AND domain = {{ String(domain, description="Filter by domain") }}
                 {% end %}
-                {% if Int32(include_bots, 0) != 1 and String(device, '') != 'bot' %}
+                {% if ${botGuardSql(true)} %}
                 AND is_bot = 0
                 {% end %}${crossFilters}
         )
-        WHERE (tenant_id, session_id) NOT IN (SELECT tenant_id, session_id FROM page_view_sessions)
+        WHERE (tenant_id, session_id) NOT IN (SELECT tenant_id, session_id FROM every_page_view_session)
         GROUP BY tenant_id, domain, session_id
       `,
   });
 
 const goalSessionsNodes = () => [
   channelVisitsNode(goalConvertedColumn, "current", "page_view_sessions", crossFilters),
+  channelVisitsNode("", "current", "every_page_view_session", "", true),
   goalEventOnlySessionsNode(),
   node({
     name: "sessions",

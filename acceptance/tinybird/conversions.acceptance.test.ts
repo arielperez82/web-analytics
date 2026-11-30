@@ -430,6 +430,25 @@ describe.concurrent('conversions pipe', () => {
       });
     });
 
+    it('does not bring back a session whose events look like another device', async () => {
+      const scope = createScope();
+      const phone = session('phone');
+      await ingestEvents(env, [
+        hit(scope, '/', phone, { ...paid, location: 'ES', userAgent: IPHONE }),
+        reached(scope, phone),
+      ]);
+      await settled(scope, 1);
+
+      expect(await filteredSummary(scope, { device: 'desktop' })).toEqual({
+        sessions: 0,
+        conversions: 0,
+      });
+      expect(await filteredSummary(scope, { browser: 'Unknown' })).toEqual({
+        sessions: 0,
+        conversions: 0,
+      });
+    });
+
     it('filters a session that sent only events by what those events carry', async () => {
       const scope = createScope();
       const [fr, es] = [session('fr'), session('es')] as const;

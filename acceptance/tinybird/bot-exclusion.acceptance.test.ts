@@ -33,12 +33,12 @@ const endpoints: readonly Endpoint[] = [
   {
     pipe: 'conversions',
     extra: { goal_path: GOAL },
-    filtersByDevice: false,
+    filtersByDevice: true,
   },
   {
     pipe: 'conversion_summary',
     extra: { goal_path: GOAL },
-    filtersByDevice: false,
+    filtersByDevice: true,
   },
 ];
 
@@ -96,6 +96,27 @@ describe.concurrent.each(endpoints)('bot traffic in $pipe', endpoint => {
       expect(visitsIn(await read(scope, { device: 'bot' }))).toBe(1);
     }
   );
+});
+
+describe('channels, which has no device filter', () => {
+  const env = inject('tinybird');
+
+  it('still leaves a crawler out when asked for the bot device', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [hit(scope, CRAWLER), hit(scope, BROWSER)]);
+    const read = (params: Record<string, string>) =>
+      pipeRows<Row>(env, 'channels', {
+        tenant_id: scope.tenantId,
+        domain: scope.domain,
+        ...params,
+      });
+    await waitForRow(
+      () => read({ include_bots: '1' }),
+      rows => visitsIn(rows) === 2
+    );
+
+    expect(visitsIn(await read({ device: 'bot' }))).toBe(1);
+  });
 });
 
 describe('the device list', () => {
