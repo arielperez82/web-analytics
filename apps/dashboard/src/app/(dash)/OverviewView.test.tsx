@@ -40,7 +40,16 @@ describe("OverviewView", () => {
     const panels = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent ?? "");
 
     expect(panels.at(-1)).toBe("Speed");
-    expect(panels.slice(panels.indexOf("Pages"), -1)).toEqual(["Pages", "Sources", "Channels", "Campaigns", "Locations", "Devices", "Browsers"].filter((name) => panels.includes(name)));
+    expect(panels.slice(panels.indexOf("Pages"), -1)).toEqual(["Pages", "Entry pages", "Exit pages", "Sources", "Channels", "Campaigns", "Locations", "Devices", "Browsers"].filter((name) => panels.includes(name)));
+  });
+
+  it("places Entry pages and Exit pages directly after Pages", () => {
+    installFakeApi({});
+    render(<OverviewView goals={[]} goalErrors={[]} />);
+
+    const panels = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent ?? "");
+
+    expect(panels.slice(panels.indexOf("Pages"), panels.indexOf("Pages") + 3)).toEqual(["Pages", "Entry pages", "Exit pages"]);
   });
 
   it("places Campaigns directly after Channels", () => {

@@ -3,6 +3,7 @@
 import { Fragment } from "react";
 
 import { CampaignsTable } from "@/components/CampaignsTable";
+import { EdgePagesTable } from "@/components/EdgePagesTable";
 import { ConversionsPanel } from "@/components/ConversionsPanel";
 import { Kpis } from "@/components/Kpis";
 import { OverviewSpeed } from "@/components/OverviewSpeed";
@@ -19,6 +20,9 @@ export const OverviewView = ({ goals, goalErrors }: { goals: readonly Goal[]; go
   const campaigns = (
     <CampaignsTable key="campaigns" state={state} params={params} comparison={comparison} onChange={update} />
   );
+  const edgePages = (["entry", "exit"] as const).map((edge) => (
+    <EdgePagesTable key={edge} edge={edge} state={state} params={params} comparison={comparison} />
+  ));
   return (
     <>
       <Kpis state={state} params={params} comparison={comparison} onChange={update} />
@@ -37,16 +41,23 @@ export const OverviewView = ({ goals, goalErrors }: { goals: readonly Goal[]; go
       )}
       <h2 className="section">Breakdowns</h2>
       <div className="grid breakdowns">
-        {REPORTS.map((report) =>
-          report.slug === "channels" ? (
-            <Fragment key={report.slug}>
-              {breakdown(report)}
-              {campaigns}
-            </Fragment>
-          ) : (
-            breakdown(report)
-          ),
-        )}
+        {REPORTS.map((report) => {
+          if (report.slug === "pages")
+            return (
+              <Fragment key={report.slug}>
+                {breakdown(report)}
+                {edgePages}
+              </Fragment>
+            );
+          if (report.slug === "channels")
+            return (
+              <Fragment key={report.slug}>
+                {breakdown(report)}
+                {campaigns}
+              </Fragment>
+            );
+          return breakdown(report);
+        })}
         <OverviewSpeed state={state} params={params} comparison={comparison} />
       </div>
     </>
