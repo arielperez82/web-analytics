@@ -55,3 +55,6 @@ td.label{position:relative;width:70%;max-width:0}.bar{position:absolute;inset:2p
 
 .kpi .ds-badge{font-size:11px;white-space:nowrap}
 .breakdowns td{font-size:12.5px}
+
+table.campaigns td.dim{width:auto;max-width:9rem;overflow:hidden;padding-right:12px}table.campaigns th{padding-right:12px}
+.table-scroll{overflow-x:auto}
