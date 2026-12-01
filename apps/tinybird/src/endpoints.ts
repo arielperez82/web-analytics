@@ -1362,7 +1362,7 @@ const channelVisitsNode = (
       `,
   });
 
-const channelVisitorCampaignsNode = (period: "current" | "previous" = "current") =>
+const channelVisitorCampaignsNode = (period: "current" | "previous" = "current", extraColumns = "") =>
   node({
     name: period === "current" ? "visitor_campaigns" : "prior_visitor_campaigns",
     description: "The first campaign each anonymous visitor arrived with. Daily ids only: stored ids already carry their campaign in the browser.",
@@ -1372,7 +1372,7 @@ const channelVisitorCampaignsNode = (period: "current" | "previous" = "current")
             domain,
             visitor_id,
             argMinIf(lower(utm_medium), timestamp, utm_medium != '') as campaign_medium,
-            minIf(timestamp, utm_medium != '') as campaign_at
+            minIf(timestamp, utm_medium != '') as campaign_at${extraColumns}
         FROM analytics_hits
         WHERE visitor_id != ''
             AND id_mode IN ('daily_direct', 'daily_proxy')
@@ -1389,6 +1389,8 @@ const channelVisitorCampaignsNode = (period: "current" | "previous" = "current")
       `,
   });
 
+const inheritsCampaignSql = `v.utm_medium = '' AND v.id_mode IN ('daily_direct', 'daily_proxy') AND c.campaign_medium != '' AND c.campaign_at <= v.started_at`;
+
 const channelFirstTouchNode = (extraColumns = "", period: "current" | "previous" = "current") =>
   node({
     name: period === "current" ? "first_touch" : "prior_first_touch",
@@ -1396,10 +1398,7 @@ const channelFirstTouchNode = (extraColumns = "", period: "current" | "previous"
     sql: `
         SELECT
             v.session_id as session_id,
-            if(
-                v.utm_medium != '', v.utm_medium,
-                if(v.id_mode IN ('daily_direct', 'daily_proxy') AND c.campaign_medium != '' AND c.campaign_at <= v.started_at, c.campaign_medium, '')
-            ) as utm_medium,
+            if(${inheritsCampaignSql}, c.campaign_medium, v.utm_medium) as utm_medium,
             v.referrer_domain as referrer_domain,
             v.site_domain as site_domain,
             v.hits as hits${extraColumns}
@@ -1501,18 +1500,46 @@ const campaignSessionUtmColumns = `,
             argMin(lower(utm_term), timestamp) as utm_term,
             argMin(lower(utm_content), timestamp) as utm_content`;
 
+const INHERITED_CAMPAIGN_UTMS = CAMPAIGN_DIMENSIONS.filter(([name]) => name !== "medium").map(([, column]) => column);
+
+const campaignVisitorColumns = INHERITED_CAMPAIGN_UTMS.map(
+  (column) => `,
+            argMinIf(lower(${column}), timestamp, utm_medium != '') as campaign_${column}`,
+).join("");
+
+const campaignFirstTouchColumns = INHERITED_CAMPAIGN_UTMS.map(
+  (column) => `,
+            if(${inheritsCampaignSql}, c.campaign_${column}, v.${column}) as ${column}`,
+).join("");
+
+const campaignRequestedSql = "split_to_array(String(dimensions, 'source,medium'))";
+
+const campaignAnyKnownSql = CAMPAIGN_DIMENSIONS.map(
+  ([name]) => `'${name}' in ${campaignRequestedSql} or ' ${name}' in ${campaignRequestedSql}`,
+).join(" or ");
+
+const campaignChosenSql = (name: string): string =>
+  `'${name}' in ${campaignRequestedSql} or ' ${name}' in ${campaignRequestedSql}${
+    name === "source" || name === "medium" ? ` or not (${campaignAnyKnownSql})` : ""
+  }`;
+
+const campaignChosen = (name: string, column: string): string =>
+  `{% if ${campaignChosenSql(name)} %}${column}{% else %}''{% end %}`;
+
 const campaignLabelSql = `arrayStringConcat(arrayFilter(part -> part != '', [${CAMPAIGN_DIMENSIONS.map(
-  ([name, column]) =>
-    `{% if '${name}' in split_to_array(String(dimensions, 'source,medium')) %}if(${column} = '', '(none)', ${column}){% else %}''{% end %}`,
+  ([name, column]) => `{% if ${campaignChosenSql(name)} %}if(${column} = '', '(none)', ${column}){% else %}''{% end %}`,
 ).join(", ")}]), ' / ')`;
+
+const CAMPAIGN_LABEL = `utm, ${CAMPAIGN_DIMENSIONS.map(([name]) => name).join(", ")}`;
 
 const campaignPeriodDataSql = (source: string, period: "current" | "previous"): string => `
         SELECT
             ${campaignLabelSql} as utm,
+            ${CAMPAIGN_DIMENSIONS.map(([name, column]) => `${campaignChosen(name, column)} as ${name}`).join(",\n            ")},
             count() as ${period}_sessions,
             sum(hits) as ${period}_hits
         FROM ${source}
-        GROUP BY utm
+        GROUP BY ${CAMPAIGN_LABEL}
         {% if defined(search) %}
         HAVING positionCaseInsensitive(utm, {{ String(search, description="Keep only rows whose label contains this text, ignoring case") }}) > 0
         {% end %}`;
@@ -1527,25 +1554,29 @@ export const campaigns = defineEndpoint("campaigns", {
   nodes: [
     channelDateNode(comparedWindowSql),
     channelVisitsNode(campaignSessionUtmColumns, "current", "sessions", crossFilters),
+    channelVisitorCampaignsNode("current", campaignVisitorColumns),
+    channelFirstTouchNode(campaignFirstTouchColumns),
     channelVisitsNode(campaignSessionUtmColumns, "previous", "prior_sessions", crossFilters),
+    channelVisitorCampaignsNode("previous", campaignVisitorColumns),
+    channelFirstTouchNode(campaignFirstTouchColumns, "previous"),
     node({
       name: "current_period_data",
-      sql: campaignPeriodDataSql("sessions", "current"),
+      sql: campaignPeriodDataSql("first_touch", "current"),
     }),
     node({
       name: "previous_period_data",
       sql: `
-        {% if defined(include_previous_period) and include_previous_period == 'true' %}${campaignPeriodDataSql("prior_sessions", "previous")}
+        {% if defined(include_previous_period) and include_previous_period == 'true' %}${campaignPeriodDataSql("prior_first_touch", "previous")}
         {% else %}
-        SELECT '' as utm, 0 as previous_sessions, 0 as previous_hits WHERE 1=0
+        SELECT ${CAMPAIGN_DIMENSIONS.map(([name]) => `'' as ${name}`).join(", ")}, '' as utm, 0 as previous_sessions, 0 as previous_hits WHERE 1=0
         {% end %}
       `,
     }),
     node({
       name: "ranked",
-      sql: rankedSql("utm", "LIMIT {{ Int32(skip, 0) }}, {{ Int32(limit, 50) }}"),
+      sql: rankedSql(CAMPAIGN_LABEL, "LIMIT {{ Int32(skip, 0) }}, {{ Int32(limit, 50) }}"),
     }),
-    rankedBarPercentNode("utm"),
+    rankedBarPercentNode(CAMPAIGN_LABEL),
   ],
   params: {
     ...channelParams,
@@ -1562,6 +1593,11 @@ export const campaigns = defineEndpoint("campaigns", {
   },
   output: {
     utm: t.string(),
+    source: t.string(),
+    medium: t.string(),
+    campaign: t.string(),
+    term: t.string(),
+    content: t.string(),
     sessions: t.uint64(),
     hits: t.uint64(),
     bar_percent: t.float64(),
