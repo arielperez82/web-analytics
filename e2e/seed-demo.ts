@@ -76,7 +76,32 @@ const SOURCES: { referrer: string; utm: Record<string, string> }[] = [
   },
   {
     referrer: GOOGLE,
-    utm: { utm_source: 'google', utm_medium: 'cpc', utm_campaign: 'brand' },
+    utm: {
+      utm_source: 'google',
+      utm_medium: 'cpc',
+      utm_campaign: 'brand',
+      utm_term: 'web analytics',
+      utm_content: 'banner-a',
+    },
+  },
+  {
+    referrer: GOOGLE,
+    utm: {
+      utm_source: 'google',
+      utm_medium: 'cpc',
+      utm_campaign: 'brand',
+      utm_term: 'privacy analytics',
+      utm_content: 'banner-b',
+    },
+  },
+  {
+    referrer: 'https://twitter.com/',
+    utm: {
+      utm_source: 'twitter',
+      utm_medium: 'social',
+      utm_campaign: 'launch',
+      utm_content: 'thread',
+    },
   },
 ];
 const VITALS = ['LCP', 'INP', 'CLS', 'FCP', 'TTFB'] as const;
