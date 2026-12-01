@@ -179,4 +179,40 @@ describe("CampaignsTable", () => {
     await waitFor(() => expect(api.requestsTo("campaigns").length).toBeGreaterThan(0));
     expect(api.requestsTo("campaigns").every((query) => !query.has("search"))).toBe(true);
   });
+
+  it("waits 250 ms after the last keystroke before searching", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const { api } = renderTable({ detail: true });
+      const searches = () => api.requestsTo("campaigns").filter((query) => query.has("search"));
+
+      await user.type(await screen.findByRole("searchbox", { name: "Search campaigns" }), "spring");
+      expect(searches()).toHaveLength(0);
+
+      await vi.advanceTimersByTimeAsync(249);
+      expect(searches()).toHaveLength(0);
+
+      await vi.advanceTimersByTimeAsync(1);
+      await waitFor(() => expect(searches().map((query) => query.get("search"))).toEqual(["spring"]));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("marks only the last chosen dimension as unavailable to switch off", async () => {
+    renderTable({ state: { ...state, campaignBy: ["source"] } });
+    await screen.findByText("google");
+
+    expect(screen.getByRole("button", { name: "Source" }).getAttribute("aria-disabled")).toBe("true");
+    expect(screen.getByRole("button", { name: "Medium" }).getAttribute("aria-disabled")).toBeNull();
+  });
+
+  it("leaves every dimension available while two or more are chosen", async () => {
+    renderTable();
+    await screen.findByText("google");
+
+    const disabled = screen.getAllByRole("button").filter((button) => button.getAttribute("aria-disabled") === "true");
+    expect(disabled).toHaveLength(0);
+  });
 });
