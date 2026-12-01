@@ -8,7 +8,7 @@ import { installFakeApi, removeFakeApi } from "@/test/fake-api";
 import { EdgePagesReportView } from "./EdgePagesReportView";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/reports/entry-pages",
+  usePathname: () => "/reports/exit-pages",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams("range=7d&utm=source"),
 }));
@@ -23,7 +23,7 @@ const page = (count: number, offset = 0) =>
 
 describe("EdgePagesReportView", () => {
   it("shows a hundred exit pages at first, a back link that keeps the settings, and asks for a hundred more", async () => {
-    const api = installFakeApi({ exit_pages: (query) => page(100, Number(query.get("limit")) > 100 ? 0 : 0) });
+    const api = installFakeApi({ exit_pages: (query) => page(Math.min(Number(query.get("limit")), 100)) });
     render(<EdgePagesReportView edge="exit" />);
 
     await screen.findByText("/p0");
