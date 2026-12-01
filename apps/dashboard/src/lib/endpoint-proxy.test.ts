@@ -389,6 +389,15 @@ describe("proxyEndpoint", () => {
     expect(calls[0]?.url).toBe("http://tb.test/v0/pipes/channels.json?tenant_id=acme&domain=a.com");
   });
 
+  it("allows the campaigns endpoint and forwards its dimensions and search", async () => {
+    const { deps, calls } = createFakeDeps();
+    const result = await proxyEndpoint(request("campaigns", "dimensions=source%2Cmedium&search=spring&skip=10&limit=5"), deps);
+    expect(result.status).toBe(200);
+    expect(calls[0]?.url).toBe(
+      "http://tb.test/v0/pipes/campaigns.json?tenant_id=acme&limit=5&skip=10&dimensions=source%2Cmedium&search=spring",
+    );
+  });
+
   it("forwards a valid goal_path to conversions", async () => {
     const { deps, calls } = createFakeDeps();
     const result = await proxyEndpoint(request("conversions", "goal_path=/thanks"), deps);
