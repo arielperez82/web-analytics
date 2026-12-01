@@ -1059,19 +1059,19 @@ const barPercentNode = () =>
 const rankedBarPercentNode = (label: string) =>
   node({
     name: "endpoint",
-    description: "Sizes both periods' bars on one scale, the busiest row of either period being 100",
+    description: "Sizes both periods' bars on one scale, the busiest row of either period being 100, whichever page of the list is asked for",
     sql: `
         {% if defined(include_previous_period) and include_previous_period == 'true' %}
         SELECT
             * EXCEPT (scale),
             round(if(scale = 0, 0, sessions * 100.0 / scale), 2) AS bar_percent,
             round(if(scale = 0, 0, previous_sessions * 100.0 / scale), 2) AS previous_bar_percent
-        FROM (SELECT *, greatest(max(sessions) OVER (), max(previous_sessions) OVER ()) AS scale FROM ranked)
+        FROM ranked
         ORDER BY sessions DESC, previous_sessions DESC, ${label} ASC
         {% else %}
         SELECT
-            *,
-            round(if(max(sessions) OVER () = 0, 0, sessions * 100.0 / max(sessions) OVER ()), 2) AS bar_percent
+            * EXCEPT (scale),
+            round(if(scale = 0, 0, sessions * 100.0 / scale), 2) AS bar_percent
         FROM ranked
         ORDER BY sessions DESC
         {% end %}
@@ -1101,7 +1101,8 @@ const rankedSql = (label: string, limit: string): string => `
                 WHEN previous_hits = 0 AND hits > 0 THEN 100.0
                 WHEN previous_hits = 0 THEN 0.0
                 ELSE round(((hits - previous_hits) * 100.0) / previous_hits, 2)
-            END as hits_growth_percentage
+            END as hits_growth_percentage,
+            greatest(max(sessions) OVER (), max(previous_sessions) OVER ()) AS scale
         FROM (
             SELECT
                 ${label},
@@ -1124,7 +1125,8 @@ const rankedSql = (label: string, limit: string): string => `
         SELECT
             ${label},
             current_sessions as sessions,
-            current_hits as hits
+            current_hits as hits,
+            max(current_sessions) OVER () AS scale
         FROM current_period_data
         ORDER BY current_sessions DESC
         ${limit}
