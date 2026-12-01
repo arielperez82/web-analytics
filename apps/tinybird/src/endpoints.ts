@@ -1997,47 +1997,139 @@ const normalizedPath = `
         ELSE if(endsWith(pathname, '/'), substring(pathname, 1, length(pathname) - 1), pathname)
     END`;
 
-const edgePages = (name: "entry_pages" | "exit_pages", pick: "argMin" | "argMax", description: string) =>
-  defineEndpoint(name, {
-    description,
+type EdgeSpec = {
+  readonly name: "entry_pages" | "exit_pages";
+  readonly description: string;
+  readonly rate: "bounce_rate" | "exit_rate";
+  readonly sessionsSql: (period: "current" | "previous") => string;
+};
+
+const edgeComparingSql = "defined(include_previous_period) and include_previous_period == 'true'";
+
+const edgeRateSql = (numerator: string, denominator: string): string =>
+  `if(${denominator} = 0, NULL, round(${numerator} * 100.0 / ${denominator}, 2))`;
+
+const edgePeriodNode = (spec: EdgeSpec, period: "current" | "previous") => {
+  const empty = `SELECT '' AS pathname, 0 AS ${period}_sessions, 0 AS ${period}_numerator, 0 AS ${period}_denominator WHERE 1 = 0`;
+  return node({
+    name: `${period}_period_data`,
+    sql: period === "current" ? spec.sessionsSql(period) : `{% if ${edgeComparingSql} %}${spec.sessionsSql(period)}{% else %}${empty}{% end %}`,
+  });
+};
+
+const edgeRankedSql = ({ rate }: EdgeSpec): string => `
+        {% if ${edgeComparingSql} %}
+        SELECT
+            pathname,
+            sessions,
+            previous_sessions,
+            toInt64(sessions) - toInt64(previous_sessions) AS sessions_change,
+            multiIf(previous_sessions = 0 AND sessions > 0, 'new', sessions = 0 AND previous_sessions > 0, 'gone', '') AS status,
+            CASE
+                WHEN previous_sessions = 0 AND sessions > 0 THEN 100.0
+                WHEN previous_sessions = 0 THEN 0.0
+                ELSE round(((sessions - previous_sessions) * 100.0) / previous_sessions, 2)
+            END AS sessions_growth_percentage,
+            ${edgeRateSql("numerator", "denominator")} AS ${rate}_percent,
+            ${edgeRateSql("previous_numerator", "previous_denominator")} AS previous_${rate}_percent,
+            if(isNull(${rate}_percent) OR isNull(previous_${rate}_percent), NULL, round(${rate}_percent - previous_${rate}_percent, 2)) AS ${rate}_change,
+            greatest(max(sessions) OVER (), max(previous_sessions) OVER ()) AS scale
+        FROM (
+            SELECT
+                pathname,
+                sum(sessions) AS sessions,
+                sum(numerator) AS numerator,
+                sum(denominator) AS denominator,
+                sum(previous_sessions) AS previous_sessions,
+                sum(previous_numerator) AS previous_numerator,
+                sum(previous_denominator) AS previous_denominator
+            FROM (
+                SELECT pathname, current_sessions AS sessions, current_numerator AS numerator, current_denominator AS denominator, 0 AS previous_sessions, 0 AS previous_numerator, 0 AS previous_denominator
+                FROM current_period_data
+                UNION ALL
+                SELECT pathname, 0 AS sessions, 0 AS numerator, 0 AS denominator, previous_sessions, previous_numerator, previous_denominator
+                FROM previous_period_data
+            )
+            GROUP BY pathname
+        )
+        WHERE sessions > 0 OR previous_sessions > 0
+        ORDER BY sessions DESC, previous_sessions DESC, pathname ASC
+        ${pageLimitSql(50)}
+        {% else %}
+        SELECT
+            pathname,
+            current_sessions AS sessions,
+            ${edgeRateSql("current_numerator", "current_denominator")} AS ${rate}_percent,
+            max(current_sessions) OVER () AS scale
+        FROM current_period_data
+        WHERE current_sessions > 0
+        ORDER BY current_sessions DESC, pathname ASC
+        ${pageLimitSql(50)}
+        {% end %}
+      `;
+
+const edgePages = (spec: EdgeSpec) =>
+  defineEndpoint(spec.name, {
+    description: spec.description,
     tokens: [{ token: dashboardToken, scope: "READ" }],
     nodes: [
       node({
-        name: "edge_of_sessions",
-        description: "One page per session: the first or last one viewed",
+        name: "date_calculations",
+        description: "The range and the period it is compared with: the one asked for, or the equal-length period before it",
         sql: `
-          WITH
-              {% if defined(date_from) and defined(date_to) %}
-                  toDate({{ String(date_from) }}) as current_start,
-                  toDate({{ String(date_to) }}) as current_end,
-              {% else %}
-                  toDate(timestampAdd(today(), interval -7 day)) as current_start,
-                  toDate(today()) as current_end,
-              {% end %}${currentWindowSql}
-          SELECT
-              tenant_id,
-              domain,
-              session_id,
-              ${pick}(${normalizedPath}, timestamp) as pathname
-          FROM analytics_hits
-          WHERE timestamp >= current_start_at
-              AND timestamp < current_end_at${tenantScopeSql}
-              {% if defined(domain) %}
-              AND domain = {{ String(domain, description="Filter by domain") }}
-              {% end %}${crossFilters}
-          GROUP BY tenant_id, domain, session_id
-        `,
+        SELECT
+            {% if defined(date_from) %} toDate({{ String(date_from, description="First UTC day, inclusive") }}) {% else %} today() - 6 {% end %} AS current_start,
+            {% if defined(date_to) %} toDate({{ String(date_to, description="Last UTC day, inclusive") }}) {% else %} today() {% end %} AS current_end,
+            dateDiff('day', current_start, current_end) + 1 AS period_days,
+            current_start - period_days AS previous_start,
+${comparedWindowSql}
+      `,
       }),
       node({
-        name: "endpoint",
+        name: "engaged_sessions",
+        description: "Sessions where the visitor did something besides view pages. Automatic web vitals do not count.",
         sql: `
-          SELECT pathname, count() as sessions
-          FROM edge_of_sessions
-          GROUP BY pathname
-          ORDER BY sessions DESC, pathname ASC
-          ${pageLimitSql(50)}
-        `,
+        SELECT DISTINCT tenant_id, session_id
+        FROM analytics_events
+        WHERE action NOT IN ('page_hit', 'web_vital')
+            AND ${withinEitherPeriodSql("timestamp")}${tenantScopeSql}
+            {% if defined(domain) %}
+            AND domain = {{ String(domain, description="Filter by domain") }}
+            {% end %}
+      `,
       }),
+      node({
+        name: "edge_sessions",
+        description:
+          "One row per session, placed in the period that holds its first page view: the page it started on, the page it ended on, every page it viewed, and whether it bounced",
+        sql: `
+        SELECT
+            session_id,
+            toUInt8(${withinPeriodSql("min(timestamp)", "current")}) AS in_current,
+            toUInt8(${withinPeriodSql("min(timestamp)", "previous")}) AS in_previous,
+            argMin(${normalizedPath}, timestamp) AS entry_path,
+            argMax(${normalizedPath}, timestamp) AS exit_path,
+            groupUniqArray(${normalizedPath}) AS viewed_paths,
+            toUInt8(count() = 1 AND (tenant_id, session_id) NOT IN (SELECT tenant_id, session_id FROM engaged_sessions)) AS is_bounce
+        FROM analytics_hits
+        WHERE {% if ${edgeComparingSql} %}${withinEitherPeriodSql("timestamp")}{% else %}${withinPeriodSql("timestamp", "current")}{% end %}
+            {% if Int32(include_bots, 0) != 1 and String(device, '') != 'bot' %}
+            AND is_bot = 0
+            {% end %}${tenantScopeSql}
+            {% if defined(domain) %}
+            AND domain = {{ String(domain, description="Filter by domain") }}
+            {% end %}${crossFilters}
+        GROUP BY session_id, tenant_id, domain
+      `,
+      }),
+      edgePeriodNode(spec, "current"),
+      edgePeriodNode(spec, "previous"),
+      node({
+        name: "ranked",
+        description: "Union both periods by page, mark new and gone rows, and work out each period's rate",
+        sql: edgeRankedSql(spec),
+      }),
+      rankedBarPercentNode("pathname"),
     ],
     params: {
       date_from: p.string().optional().describe("Start date"),
@@ -2045,34 +2137,64 @@ const edgePages = (name: "entry_pages" | "exit_pages", pick: "argMin" | "argMax"
       tenant_id: tenantParam,
       domain: p.string().optional().describe("Filter by domain"),
       ...crossFilterParams,
+      include_previous_period: p.string().optional().describe("Include previous period"),
       skip: p.int32().optional(0).describe("Skip for pagination"),
       limit: p.int32().optional(50).describe("Limit for pagination"),
       ...tzParam,
       ...windowParams,
+      ...compareWindowParams,
     },
     output: {
       pathname: t.string(),
       sessions: t.uint64(),
+      bar_percent: t.float64(),
     },
   });
+
+const entrySessionsSql = (period: "current" | "previous"): string => `
+        SELECT
+            entry_path AS pathname,
+            count() AS ${period}_sessions,
+            sum(is_bounce) AS ${period}_numerator,
+            count() AS ${period}_denominator
+        FROM edge_sessions
+        WHERE in_${period} = 1
+        GROUP BY pathname`;
+
+const exitSessionsSql = (period: "current" | "previous"): string => `
+        SELECT
+            viewed_path AS pathname,
+            sum(is_exit) AS ${period}_sessions,
+            sum(is_exit) AS ${period}_numerator,
+            count() AS ${period}_denominator
+        FROM (
+            SELECT arrayJoin(viewed_paths) AS viewed_path, toUInt8(exit_path = viewed_path) AS is_exit
+            FROM edge_sessions
+            WHERE in_${period} = 1
+        )
+        GROUP BY pathname`;
 
 /**
  * Entry pages - the page each session started on, most sessions first
  */
-export const entryPages = edgePages(
-  "entry_pages",
-  "argMin",
-  "Pages where sessions start, ordered by most sessions"
-);
+export const entryPages = edgePages({
+  name: "entry_pages",
+  description:
+    "Pages where sessions start, ordered by most sessions, with each page's bounce rate (percent: sessions that viewed one page and did nothing else) and, with include_previous_period, the same for the period before",
+  rate: "bounce_rate",
+  sessionsSql: entrySessionsSql,
+});
 
 /**
  * Exit pages - the page each session ended on, most sessions first
  */
-export const exitPages = edgePages(
-  "exit_pages",
-  "argMax",
-  "Pages where sessions end, ordered by most sessions"
-);
+export const exitPages = edgePages({
+  name: "exit_pages",
+  description:
+    "Pages where sessions end, ordered by most sessions, with each page's exit rate (percent: sessions that ended there of those that viewed it) and, with include_previous_period, the same for the period before",
+  rate: "exit_rate",
+  sessionsSql: exitSessionsSql,
+});
 
 export type EntryPagesParams = InferParams<typeof entryPages>;
 export type EntryPagesOutput = InferOutputRow<typeof entryPages>;

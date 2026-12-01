@@ -29,6 +29,8 @@ type EdgeRow = {
 const DAY_MS = 86_400_000;
 const daysFromNow = (days: number): Date =>
   new Date(Date.now() + days * DAY_MS);
+const dayOf = (days: number): string =>
+  new Date(daysFromNow(days).getTime() - 60_000).toISOString().slice(0, 10);
 
 describe.concurrent('entry and exit page rates', () => {
   const env = inject('tinybird');
@@ -147,7 +149,8 @@ describe.concurrent('entry and exit page rates', () => {
         ...session(scope, ['/a', '/next'], yesterday),
         ...session(scope, ['/old'], yesterday),
       ]);
-      const day = new Date(Date.now() - 60_000).toISOString().slice(0, 10);
+      const day = dayOf(0);
+      const dayBefore = dayOf(-1);
 
       const rows = await waitForRow(
         () =>
@@ -157,6 +160,8 @@ describe.concurrent('entry and exit page rates', () => {
             date_from: day,
             date_to: day,
             include_previous_period: 'true',
+            compare_from: dayBefore,
+            compare_to: dayBefore,
           }),
         found => found.length >= 3
       );
@@ -188,7 +193,8 @@ describe.concurrent('entry and exit page rates', () => {
         ...session(scope, ['/a'], yesterday),
         ...session(scope, ['/a'], yesterday),
       ]);
-      const day = new Date(Date.now() - 60_000).toISOString().slice(0, 10);
+      const day = dayOf(0);
+      const dayBefore = dayOf(-1);
 
       const [row] = await waitForRow(
         () =>
@@ -198,6 +204,8 @@ describe.concurrent('entry and exit page rates', () => {
             date_from: day,
             date_to: day,
             include_previous_period: 'true',
+            compare_from: dayBefore,
+            compare_to: dayBefore,
           }),
         found => found.length >= 1
       );
@@ -252,7 +260,8 @@ describe.concurrent('entry and exit page rates', () => {
         ...session(scope, ['/x'], yesterday),
         ...session(scope, ['/old'], yesterday),
       ]);
-      const day = new Date(Date.now() - 60_000).toISOString().slice(0, 10);
+      const day = dayOf(0);
+      const dayBefore = dayOf(-1);
 
       const rows = await waitForRow(
         () =>
@@ -262,6 +271,8 @@ describe.concurrent('entry and exit page rates', () => {
             date_from: day,
             date_to: day,
             include_previous_period: 'true',
+            compare_from: dayBefore,
+            compare_to: dayBefore,
           }),
         found => found.length >= 4
       );
