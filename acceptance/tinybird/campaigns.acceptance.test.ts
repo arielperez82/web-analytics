@@ -21,6 +21,11 @@ const dayString = (days: number): string =>
 
 type CampaignRow = {
   utm: string;
+  source: string;
+  medium: string;
+  campaign: string;
+  term: string;
+  content: string;
   sessions: number | string;
   hits: number | string;
 };
@@ -211,6 +216,154 @@ describe.concurrent('campaigns pipe', () => {
     expect(rows.map(row => [row.utm, Number(row.hits)])).toEqual([
       ['first-s / first-m / first-c / first-t / first-x', 2],
     ]);
+  });
+
+  it('returns each dimension as its own column, empty when not asked for or without a value', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      arrive(scope, {
+        utm_source: 'google',
+        utm_campaign: 'spring',
+        utm_term: 'shoes',
+      }),
+    ]);
+
+    const rows = await campaigns(scope, 1, {
+      dimensions: 'source,medium,campaign',
+    });
+
+    expect(rows).toMatchObject([
+      {
+        utm: 'google / (none) / spring',
+        source: 'google',
+        medium: '',
+        campaign: 'spring',
+        term: '',
+        content: '',
+      },
+    ]);
+  });
+
+  it('keeps rows apart whose labels read the same', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      arrive(scope, { utm_source: 'a / b', utm_medium: 'x' }),
+      arrive(scope, { utm_source: 'a', utm_medium: 'b / x' }),
+    ]);
+
+    const rows = await campaigns(scope, 2);
+
+    expect(rows.map(row => row.utm)).toEqual(['a / b / x', 'a / b / x']);
+    expect(rows.map(row => `${row.source}|${row.medium}`)).toEqual(
+      expect.arrayContaining(['a / b|x', 'a|b / x'])
+    );
+  });
+
+  it.each(['', 'foo', 'bogus,,', ' '])(
+    'falls back to source and medium when dimensions %j names none it knows',
+    async dimensions => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        arrive(scope, { utm_source: 'google', utm_medium: 'cpc' }),
+      ]);
+
+      const rows = await campaigns(scope, 1, { dimensions });
+
+      expect(rows.map(row => row.utm)).toEqual(['google / cpc']);
+    }
+  );
+
+  it('reads a space after a comma in dimensions as part of the list', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      arrive(scope, { utm_source: 'google', utm_campaign: 'spring' }),
+    ]);
+
+    const rows = await campaigns(scope, 1, { dimensions: 'source, campaign' });
+
+    expect(rows.map(row => row.utm)).toEqual(['google / spring']);
+  });
+
+  describe('an anonymous visitor who comes back the same day', () => {
+    const minutesAgo = (minutes: number): Date =>
+      new Date(Date.now() - minutes * 60_000);
+    const visit = (
+      scope: Scope,
+      utm: Readonly<Record<string, string>>,
+      visitorId: string,
+      minutes: number,
+      idMode = 'daily_direct'
+    ) =>
+      arrive(scope, utm, {
+        visitorId,
+        idMode,
+        now: minutesAgo(minutes),
+        sessionId: crypto.randomUUID(),
+      });
+    const spring = {
+      utm_source: 'Google',
+      utm_medium: 'cpc',
+      utm_campaign: 'spring',
+      utm_term: 'shoes',
+      utm_content: 'hero',
+    };
+    const everything = 'source,medium,campaign,term,content';
+
+    it('is credited to the full campaign that first brought them, on later sessions too', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        visit(scope, spring, 'v-1', 50),
+        visit(scope, {}, 'v-1', 5),
+      ]);
+
+      const rows = await campaigns(scope, 1, { dimensions: everything }, 2);
+
+      expect(sessionsByLabel(rows)).toEqual({
+        'google / cpc / spring / shoes / hero': 2,
+      });
+    });
+
+    it('does not credit a campaign to sessions that came before it', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        visit(scope, {}, 'v-1', 50),
+        visit(scope, spring, 'v-1', 5),
+      ]);
+
+      const rows = await campaigns(scope, 2, { dimensions: everything });
+
+      expect(sessionsByLabel(rows)).toEqual({
+        '(none) / (none) / (none) / (none) / (none)': 1,
+        'google / cpc / spring / shoes / hero': 1,
+      });
+    });
+
+    it('is credited for ids minted by a proxy as well', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        visit(scope, spring, 'v-1', 50, 'daily_proxy'),
+        visit(scope, {}, 'v-1', 5, 'daily_proxy'),
+      ]);
+
+      const rows = await campaigns(scope, 1, {}, 2);
+
+      expect(sessionsByLabel(rows)).toEqual({ 'google / cpc': 2 });
+    });
+
+    it('never passes one visitor’s campaign to another visitor', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        visit(scope, spring, 'v-1', 50),
+        visit(scope, {}, 'v-2', 5),
+      ]);
+
+      const rows = await campaigns(scope, 2);
+
+      expect(sessionsByLabel(rows)).toEqual({
+        'google / cpc': 1,
+        '(none) / (none)': 1,
+      });
+    });
   });
 
   it('lists the busiest first and stops at the limit, with a page skipped on request', async () => {
