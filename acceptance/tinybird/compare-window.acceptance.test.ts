@@ -28,6 +28,8 @@ const PIPES: readonly Pipe[] = [
   { name: 'top_pages', comparesWith: 'include_previous_period' },
   { name: 'channels', comparesWith: 'include_previous_period' },
   { name: 'campaigns', comparesWith: 'include_previous_period' },
+  { name: 'entry_pages', comparesWith: 'include_previous_period' },
+  { name: 'exit_pages', comparesWith: 'include_previous_period' },
   { name: 'web_vitals_current', comparesWith: 'include_previous_period' },
   { name: 'web_vitals_routes', comparesWith: 'include_previous_period' },
 ];
@@ -170,6 +172,8 @@ const FIGURES: readonly Figures[] = [
   countedBy('top_pages', COMPARING, 'sessions', 'previous_sessions'),
   countedBy('channels', COMPARING, 'sessions', 'previous_sessions'),
   countedBy('campaigns', COMPARING, 'sessions', 'previous_sessions'),
+  countedBy('entry_pages', COMPARING, 'sessions', 'previous_sessions'),
+  countedBy('exit_pages', COMPARING, 'sessions', 'previous_sessions'),
   {
     pipe: 'web_vitals_current',
     extra: COMPARING,
