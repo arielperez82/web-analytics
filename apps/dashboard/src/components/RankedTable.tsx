@@ -3,43 +3,13 @@
 import Link from "next/link";
 
 import { type DashboardState,hrefFor } from "@/lib/dashboard-state";
-import { Badge } from "@/ds/Badge";
-import type { CompareChoice } from "@/lib/compare-window";
 import { comparisonTitle, comparisonWords } from "@/lib/comparison-words";
-import { spokenSignedNumber } from "@/lib/format";
-import { splitForMiddleTruncation } from "@/lib/middle-truncate";
 import type { Report } from "@/lib/reports";
 import type { ComparisonParams, QueryParams } from "@/lib/use-dashboard-state";
 import { useEndpoint } from "@/lib/use-endpoint";
 
-import { ChangeBadge } from "./ChangeBadge";
+import { changeOf, RowLabel } from "./ranked-cells";
 import { fmt, Panel, type Row,Status } from "./ui";
-
-const changeOf = (row: Row, against: CompareChoice) => {
-  if (row.status === "new") return <Badge tone="good" arrow="up" word="Up">New</Badge>;
-  if (row.status === "gone") return <Badge tone="bad" arrow="down" word="Down">Gone (was {fmt(row.previous_sessions)})</Badge>;
-  return (
-    <ChangeBadge
-      change={Number(row.sessions_change ?? 0)}
-      percent={Number(row.sessions_growth_percentage ?? 0)}
-      higherIsBetter
-      amount={spokenSignedNumber}
-      against={against}
-    />
-  );
-};
-
-const RowLabel = ({ value }: { value: string }) => {
-  const { head, tail } = splitForMiddleTruncation(value);
-  if (tail === "") return <span className="text">{value}</span>;
-  return (
-    <span className="text" title={value}>
-      <span className="ds-sr">{value}</span>
-      <span className="text-head" aria-hidden="true">{head}</span>
-      <span className="text-tail" aria-hidden="true">{tail}</span>
-    </span>
-  );
-};
 
 export const RankedTable = ({
   report,
