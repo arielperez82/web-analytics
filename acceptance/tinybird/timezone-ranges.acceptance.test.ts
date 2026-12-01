@@ -179,6 +179,7 @@ describe.concurrent('ranges in a time zone', () => {
       ['channels', 'sessions', {}],
       ['campaigns', 'sessions', {}],
       ['entry_pages', 'sessions', {}],
+      ['exit_pages', 'sessions', {}],
       ['conversions', 'sessions', { goal_path: '/a' }],
       ['conversion_summary', 'sessions', { goal_path: '/a' }],
     ] as const)(
