@@ -4,6 +4,7 @@ import {
   createCustomEvent,
   createPageHitEvent,
   createScope,
+  createWebVitalEvent,
   type Scope,
 } from '../../testing/tinybird/helpers/factories';
 import { pipeRows } from '../../testing/tinybird/helpers/pipe-rows';
@@ -290,6 +291,146 @@ describe.concurrent('entry and exit page rates', () => {
       expect(gone?.status).toBe('gone');
       expect(gone?.exit_rate_percent).toBeNull();
       expect(gone?.exit_rate_change).toBeNull();
+    });
+  });
+
+  const compared = (pipe: string, scope: Scope, minRows: number) =>
+    waitForRow(
+      () =>
+        pipeRows<EdgeRow>(env, pipe, {
+          tenant_id: scope.tenantId,
+          domain: scope.domain,
+          date_from: dayOf(0),
+          date_to: dayOf(0),
+          include_previous_period: 'true',
+          compare_from: dayOf(-1),
+          compare_to: dayOf(-1),
+        }),
+      rows => rows.length >= minRows
+    );
+
+  describe('review gaps', () => {
+    it('reports a page with no bounces as 0, not as missing', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [...session(scope, ['/a', '/next'])]);
+
+      const rows = await rowsOf('entry_pages', scope, 1);
+
+      expect(rowFor(rows, '/a')?.bounce_rate_percent).not.toBeNull();
+      expect(Number(rowFor(rows, '/a')?.bounce_rate_percent)).toBe(0);
+    });
+
+    it('does not let an automatic web vital turn a one-page session into an engaged one', async () => {
+      const scope = createScope();
+      const sessionId = crypto.randomUUID();
+      await ingestEvents(env, [
+        createPageHitEvent({ ...scope, pathname: '/a', sessionId }),
+        createWebVitalEvent({
+          ...scope,
+          name: 'LCP',
+          value: 1200,
+          pathname: '/a',
+          sessionId,
+        }),
+      ]);
+
+      const rows = await rowsOf('entry_pages', scope, 1);
+
+      expect(Number(rowFor(rows, '/a')?.bounce_rate_percent)).toBe(100);
+    });
+
+    it('does not count two views of the same page as a bounce', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [...session(scope, ['/a', '/a'])]);
+
+      const rows = await rowsOf('entry_pages', scope, 1);
+
+      expect(Number(rowFor(rows, '/a')?.bounce_rate_percent)).toBe(0);
+    });
+
+    it('sizes bars on the busiest row of either period, whichever row holds it', async () => {
+      const scope = createScope();
+      const yesterday = daysFromNow(-1);
+      await ingestEvents(env, [
+        ...Array.from({ length: 4 }, () => session(scope, ['/now'])).flat(),
+        ...session(scope, ['/then']),
+        ...Array.from({ length: 8 }, () =>
+          session(scope, ['/then'], yesterday)
+        ).flat(),
+      ]);
+
+      const rows = await compared('entry_pages', scope, 2);
+
+      const bars = (path: string) => [
+        Number(rowFor(rows, path)?.bar_percent),
+        Number(rowFor(rows, path)?.previous_bar_percent),
+      ];
+      expect(bars('/now')).toEqual([50, 0]);
+      expect(bars('/then')).toEqual([12.5, 100]);
+    });
+
+    it('gives a new or gone entry page the figures of the one period it has', async () => {
+      const scope = createScope();
+      const yesterday = daysFromNow(-1);
+      await ingestEvents(env, [
+        ...session(scope, ['/new']),
+        ...session(scope, ['/old'], yesterday),
+      ]);
+
+      const rows = await compared('entry_pages', scope, 2);
+
+      expect(Number(rowFor(rows, '/new')?.bounce_rate_percent)).toBe(100);
+      expect(Number(rowFor(rows, '/new')?.previous_sessions)).toBe(0);
+      expect(Number(rowFor(rows, '/old')?.previous_bounce_rate_percent)).toBe(
+        100
+      );
+      expect(Number(rowFor(rows, '/old')?.sessions_change)).toBe(-1);
+    });
+
+    it('places a session in the period of its first page view, for entry and for exit', async () => {
+      const scope = createScope();
+      const sessionId = crypto.randomUUID();
+      await ingestEvents(env, [
+        createPageHitEvent({
+          ...scope,
+          pathname: '/started-yesterday',
+          sessionId,
+          now: daysFromNow(-1),
+        }),
+        createPageHitEvent({
+          ...scope,
+          pathname: '/ended-today',
+          sessionId,
+        }),
+      ]);
+
+      const entries = await compared('entry_pages', scope, 1);
+      const exits = await compared('exit_pages', scope, 1);
+
+      expect(Number(rowFor(entries, '/started-yesterday')?.sessions)).toBe(0);
+      expect(
+        Number(rowFor(entries, '/started-yesterday')?.previous_sessions)
+      ).toBe(1);
+      expect(Number(rowFor(exits, '/ended-today')?.sessions)).toBe(0);
+      expect(Number(rowFor(exits, '/ended-today')?.previous_sessions)).toBe(1);
+    });
+
+    it('gives a page that was viewed but never exited from a rate of 0, with its earlier exits as the gone row', async () => {
+      const scope = createScope();
+      const yesterday = daysFromNow(-1);
+      await ingestEvents(env, [
+        ...session(scope, ['/v', '/z']),
+        ...session(scope, ['/v'], yesterday),
+      ]);
+
+      const rows = await compared('exit_pages', scope, 2);
+
+      const viewed = rowFor(rows, '/v');
+      expect(viewed?.status).toBe('gone');
+      expect(Number(viewed?.sessions)).toBe(0);
+      expect(Number(viewed?.exit_rate_percent)).toBe(0);
+      expect(Number(viewed?.previous_exit_rate_percent)).toBe(100);
+      expect(Number(viewed?.exit_rate_change)).toBe(-100);
     });
   });
 });
