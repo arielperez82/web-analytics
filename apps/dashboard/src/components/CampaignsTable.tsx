@@ -11,10 +11,13 @@ import {
 import { comparisonTitle, comparisonWords } from "@/lib/comparison-words";
 import { type DashboardState, hrefFor } from "@/lib/dashboard-state";
 import type { ComparisonParams, QueryParams } from "@/lib/use-dashboard-state";
+import { useDebounced } from "@/lib/use-debounced";
 import { useEndpoint } from "@/lib/use-endpoint";
 
 import { changeOf, RowLabel } from "./ranked-cells";
 import { fmt, Panel, type Row, Status } from "./ui";
+
+const SEARCH_DELAY_MS = 250;
 
 const titleOf = (name: CampaignDimension): string =>
   `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
@@ -45,6 +48,7 @@ export const CampaignsTable = ({
   onMore?: () => void;
 }) => {
   const [search, setSearch] = useState("");
+  const wanted = useDebounced(search.trim(), SEARCH_DELAY_MS);
   const chosen = state.campaignBy ?? DEFAULT_CAMPAIGN_DIMENSIONS;
   const comparing = comparison !== undefined;
   const { data, loading, error, refreshing, retry } = useEndpoint<Row>(
@@ -53,7 +57,7 @@ export const CampaignsTable = ({
       ...params,
       ...comparison,
       dimensions: chosen.join(","),
-      search: search.trim() === "" ? undefined : search.trim(),
+      search: wanted === "" ? undefined : wanted,
       limit: String(limit),
       include_previous_period: comparing ? "true" : undefined,
     },
@@ -71,6 +75,9 @@ export const CampaignsTable = ({
             key={name}
             type="button"
             aria-pressed={chosen.includes(name)}
+            aria-disabled={
+              chosen.length === 1 && chosen.includes(name) ? true : undefined
+            }
             onClick={() => choose(name)}
           >
             {titleOf(name)}
