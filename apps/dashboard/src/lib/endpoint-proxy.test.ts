@@ -398,6 +398,35 @@ describe("proxyEndpoint", () => {
     );
   });
 
+  it.each(["0", "1001", "-1", "abc", "1.5", "99999999999"])("rejects limit=%s with 400 and never calls Tinybird", async (limit) => {
+    const { deps, calls } = createFakeDeps();
+    const result = await proxyEndpoint(request("campaigns", `limit=${limit}`), deps);
+    expect(result).toEqual({ status: 400, body: { error: "Invalid limit" } });
+    expect(calls).toHaveLength(0);
+  });
+
+  it.each(["1", "50", "1000"])("accepts limit=%s", async (limit) => {
+    const { deps } = createFakeDeps();
+    expect((await proxyEndpoint(request("campaigns", `limit=${limit}`), deps)).status).toBe(200);
+  });
+
+  it.each(["-1", "abc", "1.5", "99999999"])("rejects skip=%s with 400", async (skip) => {
+    const { deps, calls } = createFakeDeps();
+    const result = await proxyEndpoint(request("campaigns", `skip=${skip}`), deps);
+    expect(result).toEqual({ status: 400, body: { error: "Invalid skip" } });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("rejects a search over 200 characters and accepts one of exactly 200", async () => {
+    const { deps, calls } = createFakeDeps();
+    expect(await proxyEndpoint(request("campaigns", `search=${"a".repeat(201)}`), deps)).toEqual({
+      status: 400,
+      body: { error: "Invalid search" },
+    });
+    expect(calls).toHaveLength(0);
+    expect((await proxyEndpoint(request("campaigns", `search=${"a".repeat(200)}`), deps)).status).toBe(200);
+  });
+
   it("forwards a valid goal_path to conversions", async () => {
     const { deps, calls } = createFakeDeps();
     const result = await proxyEndpoint(request("conversions", "goal_path=/thanks"), deps);

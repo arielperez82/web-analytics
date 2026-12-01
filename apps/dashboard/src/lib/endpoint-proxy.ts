@@ -135,6 +135,21 @@ const comparedQuery = (query: URLSearchParams, now: Date): Compared => {
   return isCompareChoice(choice) ? resolved(query, choice, now) : refused("Invalid compare");
 };
 
+export const MAX_LIMIT = 1000;
+export const MAX_SEARCH_LENGTH = 200;
+const MAX_SKIP_DIGITS = 7;
+
+const isWholeNumber = (value: string, digits: number): boolean => new RegExp(`^\\d{1,${String(digits)}}$`).test(value);
+
+const pagingError = (query: URLSearchParams): string | undefined => {
+  const limit = query.get("limit");
+  if (limit !== null && !(isWholeNumber(limit, 4) && Number(limit) >= 1 && Number(limit) <= MAX_LIMIT)) return "Invalid limit";
+  const skip = query.get("skip");
+  if (skip !== null && !isWholeNumber(skip, MAX_SKIP_DIGITS)) return "Invalid skip";
+  const search = query.get("search");
+  return search !== null && search.length > MAX_SEARCH_LENGTH ? "Invalid search" : undefined;
+};
+
 const BEFORE_ANY_DATA = "2010-01-01";
 
 const DAILY_SERIES: readonly string[] = ["daily_series", "daily_engagement_series"];
@@ -188,6 +203,9 @@ export const proxyEndpoint = async (
     return { status: 404, body: { error: "Not found" } };
   if (!UNPINNED_ONLY.includes(name) && !tenantId && !query.get("tenant_id")?.trim())
     return { status: 400, body: { error: "tenant_id is required" } };
+
+  const paging = pagingError(query);
+  if (paging !== undefined) return { status: 400, body: { error: paging } };
 
   const goalPath = query.get("goal_path");
   if (goalPath !== null && !isValidGoalPath(goalPath))
