@@ -98,4 +98,67 @@ describe("EdgePagesTable", () => {
     const row = screen.getByText("/pricing").closest("tr") as HTMLElement;
     expect(Array.from(row.querySelectorAll<HTMLElement>("span.bar")).map((bar) => bar.style.width)).toEqual(["100%", "75%"]);
   });
+
+  it("shows a rate of zero as 0%, not as missing", async () => {
+    installFakeApi({ entry_pages: entryRows });
+    render(<EdgePagesTable edge="entry" state={state} params={params} />);
+
+    const row = (await screen.findByText("/blog")).closest("tr") as HTMLElement;
+    expect(within(row).getAllByRole("cell")[2]?.textContent).toBe("0%");
+  });
+
+  it("marks a lower bounce rate good and a higher one bad", async () => {
+    installFakeApi({
+      entry_pages: [
+        { ...comparedEntryRows[0], pathname: "/better", bounce_rate_change: -7.5 },
+        { ...comparedEntryRows[0], pathname: "/worse", bounce_rate_change: 7.5 },
+      ],
+    });
+    render(<EdgePagesTable edge="entry" state={state} params={params} comparison={comparison} />);
+
+    const tone = async (path: string) => {
+      const row = (await screen.findByText(path)).closest("tr") as HTMLElement;
+      return within(row).getByText(/pp$/).closest(".ds-badge")?.getAttribute("data-tone");
+    };
+    expect(await tone("/better")).toBe("good");
+    expect(await tone("/worse")).toBe("bad");
+  });
+
+  it("compares exit pages: exits, exit rate and its change, where a lower exit rate is good", async () => {
+    installFakeApi({
+      exit_pages: [
+        {
+          pathname: "/checkout", sessions: 12, previous_sessions: 8, sessions_change: 4, sessions_growth_percentage: 50, bar_percent: 100,
+          previous_bar_percent: 66.67, status: "", exit_rate_percent: 50, previous_exit_rate_percent: 60, exit_rate_change: -10,
+        },
+      ],
+    });
+    render(<EdgePagesTable edge="exit" state={state} params={params} comparison={comparison} />);
+
+    const row = (await screen.findByText("/checkout")).closest("tr") as HTMLElement;
+    expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Exit page", "Exits", "Exit rate", "vs previous period"]);
+    expect(within(row).getByText("50%")).toBeTruthy();
+    expect(within(row).getByText("-10 pp").closest(".ds-badge")?.getAttribute("data-tone")).toBe("good");
+    expect(within(row).getByText("+50% (+4)")).toBeTruthy();
+  });
+
+  it("asks for no previous period when not comparing, and links See all to the report", async () => {
+    const api = installFakeApi({ entry_pages: entryRows });
+    render(<EdgePagesTable edge="entry" state={state} params={params} />);
+
+    await screen.findByText("/pricing");
+    expect(api.requestsTo("entry_pages")[0]?.has("include_previous_period")).toBe(false);
+    expect(api.requestsTo("entry_pages")[0]?.get("limit")).toBe("10");
+    expect(screen.getByRole("link", { name: "See all" }).getAttribute("href")).toContain("/reports/entry-pages");
+    expect(document.querySelector("span.bar.ghost")).toBeNull();
+  });
+
+  it("leaves out the See all link on the full report", async () => {
+    installFakeApi({ exit_pages: exitRows });
+    render(<EdgePagesTable edge="exit" state={state} params={params} detail />);
+
+    await screen.findByText("/checkout");
+    expect(screen.queryByRole("link", { name: "See all" })).toBeNull();
+  });
 });
+
