@@ -20,6 +20,7 @@ const dayString = (days: number): string =>
   new Date(daysFromNow(days).getTime() - 60_000).toISOString().slice(0, 10);
 
 type CampaignRow = {
+  bar_percent: number | string;
   utm: string;
   source: string;
   medium: string;
@@ -381,6 +382,22 @@ describe.concurrent('campaigns pipe', () => {
     expect(next.map(row => row.utm)).toEqual(['c / m']);
   });
 
+  it('sizes the bars of a later page against the busiest campaign overall', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...['a', 'a', 'a', 'a', 'b', 'b', 'c'].map(source =>
+        arrive(scope, { utm_source: source, utm_medium: 'm' })
+      ),
+    ]);
+    await campaigns(scope, 3, {}, 7);
+
+    const next = await campaigns(scope, 1, { limit: '2', skip: '2' });
+
+    expect(next.map(row => [row.utm, Number(row.bar_percent)])).toEqual([
+      ['c / m', 25],
+    ]);
+  });
+
   it('keeps one tenant out of another tenant’s campaigns', async () => {
     const scope = createScope();
     const rival = createRivalTenant(scope);
@@ -538,5 +555,218 @@ describe.concurrent('campaigns pipe', () => {
     const rows = await campaigns(scope, 1, { location: 'ES' });
 
     expect(sessionsByLabel(rows)).toEqual({ 'es-ad / cpc': 1 });
+  });
+
+  describe('comparing with an earlier period', () => {
+    type ComparedRow = CampaignRow & {
+      previous_sessions: number | string;
+      sessions_change: number | string;
+      status: string;
+      bar_percent: number | string;
+      previous_bar_percent: number | string;
+    };
+    const today = () => ({
+      date_from: dayString(0),
+      date_to: dayString(0),
+      include_previous_period: 'true',
+      compare_from: dayString(-3),
+      compare_to: dayString(-3),
+    });
+    const comparing = (
+      scope: Scope,
+      sessionsInBothPeriods: number,
+      params: Record<string, string> = {}
+    ) =>
+      waitForRow(
+        () =>
+          pipeRows<ComparedRow>(env, 'campaigns', {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            ...today(),
+            ...params,
+          }),
+        rows =>
+          rows.reduce(
+            (total, row) =>
+              total + Number(row.sessions) + Number(row.previous_sessions),
+            0
+          ) >= sessionsInBothPeriods
+      );
+    const figures = (rows: readonly ComparedRow[]) =>
+      rows.map(row => ({
+        utm: row.utm,
+        sessions: Number(row.sessions),
+        previous: Number(row.previous_sessions),
+        status: row.status,
+        bar: Number(row.bar_percent),
+        previousBar: Number(row.previous_bar_percent),
+      }));
+    const minutesBefore = (days: number, minutes: number): Date =>
+      new Date(daysFromNow(days).getTime() - minutes * 60_000);
+    const visit = (
+      scope: Scope,
+      utm: Readonly<Record<string, string>>,
+      when: Date,
+      extra = {}
+    ) => arrive(scope, utm, { now: when, ...extra });
+
+    it('credits a returning anonymous visitor to the campaign they arrived with in each period separately', async () => {
+      const scope = createScope();
+      const returning = { visitorId: 'v-1', idMode: 'daily_direct' };
+      const session = () => ({ ...returning, sessionId: crypto.randomUUID() });
+      await ingestEvents(env, [
+        visit(
+          scope,
+          { utm_source: 'spring-ad', utm_medium: 'cpc' },
+          minutesBefore(0, 50),
+          session()
+        ),
+        visit(scope, {}, minutesBefore(0, 5), session()),
+        visit(
+          scope,
+          { utm_source: 'winter-ad', utm_medium: 'cpc' },
+          minutesBefore(-3, 50),
+          session()
+        ),
+        visit(scope, {}, minutesBefore(-3, 5), session()),
+      ]);
+
+      const rows = await comparing(scope, 4, { dimensions: 'source,medium' });
+
+      expect(figures(rows)).toEqual([
+        {
+          utm: 'spring-ad / cpc',
+          sessions: 2,
+          previous: 0,
+          status: 'new',
+          bar: 100,
+          previousBar: 0,
+        },
+        {
+          utm: 'winter-ad / cpc',
+          sessions: 0,
+          previous: 2,
+          status: 'gone',
+          bar: 0,
+          previousBar: 100,
+        },
+      ]);
+    });
+
+    it('gives every page of a long comparison the same figures it has when listed whole', async () => {
+      const scope = createScope();
+      const sessionsOf = (source: string, count: number, days: number) =>
+        Array.from({ length: count }, () =>
+          visit(scope, { utm_source: source }, daysFromNow(days))
+        );
+      await ingestEvents(env, [
+        ...sessionsOf('a', 4, 0),
+        ...sessionsOf('b', 3, 0),
+        ...sessionsOf('c', 2, 0),
+        ...sessionsOf('d', 1, 0),
+        ...sessionsOf('a', 1, -3),
+        ...sessionsOf('e', 5, -3),
+      ]);
+      const whole = figures(
+        await comparing(scope, 16, { dimensions: 'source' })
+      );
+      const page = async (skip: string) =>
+        figures(
+          await pipeRows<ComparedRow>(env, 'campaigns', {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            ...today(),
+            dimensions: 'source',
+            limit: '2',
+            skip,
+          })
+        );
+      const pages = [await page('0'), await page('2'), await page('4')];
+
+      expect(whole.map(row => row.utm)).toEqual(['a', 'b', 'c', 'd', 'e']);
+      expect(pages.flat()).toEqual(whole);
+    });
+
+    it('shows a campaign that matches the search only in the earlier period as gone, sizing bars from the matches alone', async () => {
+      const scope = createScope();
+      const campaign = (name: string) => ({ utm_campaign: name });
+      await ingestEvents(env, [
+        visit(scope, campaign('spring-sale'), daysFromNow(0)),
+        visit(scope, campaign('spring-sale'), daysFromNow(0)),
+        visit(scope, campaign('winter'), daysFromNow(0)),
+        visit(scope, campaign('spring-sale'), daysFromNow(-3)),
+        ...Array.from({ length: 3 }, () =>
+          visit(scope, campaign('old-spring'), daysFromNow(-3))
+        ),
+        ...Array.from({ length: 5 }, () =>
+          visit(scope, campaign('unrelated'), daysFromNow(-3))
+        ),
+      ]);
+      await comparing(scope, 12, { dimensions: 'campaign' });
+
+      const rows = await comparing(scope, 6, {
+        dimensions: 'campaign',
+        search: 'SPRING',
+      });
+
+      expect(
+        figures(rows).map(row => ({
+          ...row,
+          bar: Math.round(row.bar),
+          previousBar: Math.round(row.previousBar),
+        }))
+      ).toEqual([
+        {
+          utm: 'spring-sale',
+          sessions: 2,
+          previous: 1,
+          status: '',
+          bar: 67,
+          previousBar: 33,
+        },
+        {
+          utm: 'old-spring',
+          sessions: 0,
+          previous: 3,
+          status: 'gone',
+          bar: 0,
+          previousBar: 100,
+        },
+      ]);
+    });
+
+    it('applies the location and device filters to both periods, leaving out what they exclude', async () => {
+      const scope = createScope();
+      const iphone = 'Mozilla/5.0 (iPhone) Safari';
+      const desktop = 'Mozilla/5.0 (Windows NT 10.0) Chrome/120.0';
+      const paid = { utm_source: 'google' };
+      const hit = (days: number, location: string, userAgent: string) =>
+        visit(scope, paid, daysFromNow(days), { location, userAgent });
+      await ingestEvents(env, [
+        hit(0, 'ES', iphone),
+        hit(0, 'ES', iphone),
+        hit(0, 'FR', iphone),
+        hit(0, 'ES', desktop),
+        hit(-3, 'ES', iphone),
+        hit(-3, 'FR', iphone),
+        hit(-3, 'FR', iphone),
+        hit(-3, 'ES', desktop),
+      ]);
+      await comparing(scope, 8, { dimensions: 'source' });
+
+      const rows = await comparing(scope, 3, {
+        dimensions: 'source',
+        location: 'ES',
+        device: 'mobile-ios',
+      });
+
+      expect(
+        figures(rows).map(({ utm, sessions, previous }) => ({
+          utm,
+          sessions,
+          previous,
+        }))
+      ).toEqual([{ utm: 'google', sessions: 2, previous: 1 }]);
+    });
   });
 });
