@@ -12,6 +12,7 @@ import {
 } from "@tinybirdco/sdk";
 import { visitorClassSql } from "./payload-columns";
 import { crossFilterParams, crossFilters } from "./cross-filters";
+import { pageLimitSql, searchTextSql } from "./paging";
 import { browserSql, deviceSql } from "./user-agent";
 import { tenantParam, tenantScopeSql } from "./tenant";
 import { dashboardToken } from "./tokens";
@@ -1209,7 +1210,7 @@ ${comparedWindowSql}
       node({
         name: "ranked",
         description: "Union both periods by label, mark new and gone rows",
-        sql: rankedSql(spec.label, "LIMIT {{ Int32(skip, 0) }}, {{ Int32(limit, 50) }}"),
+        sql: rankedSql(spec.label, pageLimitSql(50)),
       }),
       rankedBarPercentNode(spec.label),
     ],
@@ -1543,7 +1544,7 @@ const campaignPeriodDataSql = (source: string, period: "current" | "previous"): 
         FROM ${source}
         GROUP BY ${CAMPAIGN_LABEL}
         {% if defined(search) %}
-        HAVING positionCaseInsensitive(utm, {{ String(search, description="Keep only rows whose label contains this text, ignoring case") }}) > 0
+        HAVING positionCaseInsensitive(utm, ${searchTextSql("Keep only rows whose label contains this text, ignoring case")}) > 0
         {% end %}`;
 
 /**
@@ -1576,7 +1577,7 @@ export const campaigns = defineEndpoint("campaigns", {
     }),
     node({
       name: "ranked",
-      sql: rankedSql(CAMPAIGN_LABEL, "LIMIT {{ Int32(skip, 0) }}, {{ Int32(limit, 50) }}"),
+      sql: rankedSql(CAMPAIGN_LABEL, pageLimitSql(50)),
     }),
     rankedBarPercentNode(CAMPAIGN_LABEL),
   ],
@@ -2034,7 +2035,7 @@ const edgePages = (name: "entry_pages" | "exit_pages", pick: "argMin" | "argMax"
           FROM edge_of_sessions
           GROUP BY pathname
           ORDER BY sessions DESC, pathname ASC
-          LIMIT {{ Int32(skip, 0) }}, {{ Int32(limit, 50) }}
+          ${pageLimitSql(50)}
         `,
       }),
     ],

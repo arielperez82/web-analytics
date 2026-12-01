@@ -11,6 +11,7 @@ import {
   type InferOutputRow,
 } from "@tinybirdco/sdk";
 import { crossFilterParams, crossFilters } from "./cross-filters";
+import { pageLimitSql } from "./paging";
 import { tenantParam, tenantScopeSql } from "./tenant";
 import { dashboardToken } from "./tokens";
 import { browserSql, deviceSql } from "./user-agent";
@@ -892,7 +893,7 @@ ${routeScopeSql}
                 ttfb_score ASC,
                 {% if defined(analysis_type) and analysis_type == 'pathnames' %}pathname{% else %}route{% end %} ASC
             {% end %}
-        LIMIT {{ Int32(skip, 0) }}, {{ Int32(limit, 10) }}
+        ${pageLimitSql(10)}
       `,
     }),
   ],
