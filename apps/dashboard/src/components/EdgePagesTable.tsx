@@ -78,13 +78,11 @@ export const EdgePagesTable = ({
                     {comparison !== undefined && <span className="ds-sr">{comparisonTitle(comparison.compare)}: {fmt(row.previous_sessions)} {spec.count.toLowerCase()}</span>}
                   </td>
                   <td className="num">{fmt(row.sessions)}</td>
-                  <td className="num">{rate === null || rate === undefined ? NO_RATE : formatPercent(Number(rate))}</td>
-                  {comparison !== undefined && (
-                    <td className="num change">
-                      {changeOf(row, comparison.compare)}
-                      {rateChange(row)}
-                    </td>
-                  )}
+                  <td className="num rate">
+                    {rate === null || rate === undefined ? NO_RATE : formatPercent(Number(rate))}
+                    {rateChange(row)}
+                  </td>
+                  {comparison !== undefined && <td className="num change">{changeOf(row, comparison.compare)}</td>}
                 </tr>
               );
             })}
