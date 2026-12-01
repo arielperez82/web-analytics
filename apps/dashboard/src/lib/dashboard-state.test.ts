@@ -237,3 +237,29 @@ describe("what the chart is compared with, in the link", () => {
     expect(drillDay({ range: { days: 7 }, filters: {}, compare: "off" }, "2026-11-10").compare).toBe("off");
   });
 });
+
+describe("campaign dimensions", () => {
+  it("leaves the choice unset until one is made, and omits it from the URL", () => {
+    expect(parse("").campaignBy).toBeUndefined();
+    expect(toSearch({ range: { days: 7 }, filters: {} })).toBe("");
+  });
+
+  it("reads the chosen dimensions in a fixed order, dropping unknown and repeated names", () => {
+    expect(parse("utm=campaign,source,bogus,source").campaignBy).toEqual(["source", "campaign"]);
+  });
+
+  it("ignores an empty or wholly unknown choice", () => {
+    expect(parse("utm=").campaignBy).toBeUndefined();
+    expect(parse("utm=bogus").campaignBy).toBeUndefined();
+  });
+
+  it("writes and round-trips a chosen set", () => {
+    const state = { range: { days: 7 as const }, filters: {}, campaignBy: ["source", "medium", "term"] as const };
+    expect(toSearch(state)).toBe("utm=source%2Cmedium%2Cterm");
+    expect(parseState(new URLSearchParams(toSearch(state)))).toEqual(state);
+  });
+
+  it("omits a choice equal to the default source and medium", () => {
+    expect(toSearch({ range: { days: 7 }, filters: {}, campaignBy: ["source", "medium"] })).toBe("");
+  });
+});

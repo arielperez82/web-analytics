@@ -1,3 +1,4 @@
+import { type CampaignDimension, DEFAULT_CAMPAIGN_DIMENSIONS, parseCampaignDimensions, sameDimensions } from "./campaign-dimensions";
 import { type CompareChoice, isCompareChoice } from "./compare-window";
 import type { Filters } from "./filters";
 import { isValidTimeZone } from "./time-zone";
@@ -41,6 +42,7 @@ export type DashboardState = {
   readonly filters: Filters;
   readonly includeBots?: boolean;
   readonly tz?: string;
+  readonly campaignBy?: readonly CampaignDimension[];
 };
 
 const FILTER_KEYS = ["location", "device", "browser"] as const;
@@ -70,12 +72,14 @@ export const parseState = (search: URLSearchParams): DashboardState => {
   const domain = search.get("domain");
   const tenant = search.get("tenant");
   const tz = search.get("tz");
+  const campaignBy = parseCampaignDimensions(search.get("utm"));
   return {
     range: parseRange(search),
     ...(tenant !== null ? { tenant } : {}),
     ...(domain ? { domain } : {}),
     ...(tz !== null && isValidTimeZone(tz) ? { tz } : {}),
     ...(search.get("bots") === "1" ? { includeBots: true } : {}),
+    ...(campaignBy !== undefined ? { campaignBy } : {}),
     ...(isCompare(search.get("compare")) ? { compare: search.get("compare") as Compare } : {}),
     ...(isGrain(search.get("grain")) ? { grain: search.get("grain") as Grain } : {}),
     filters: Object.fromEntries(
@@ -87,7 +91,7 @@ export const parseState = (search: URLSearchParams): DashboardState => {
   };
 };
 
-export const toSearch = ({ range, grain, compare, tenant, domain, filters, includeBots, tz }: DashboardState): string =>
+export const toSearch = ({ range, grain, compare, tenant, domain, filters, includeBots, tz, campaignBy }: DashboardState): string =>
   new URLSearchParams([
     ...("from" in range
       ? [["from", range.from], ["to", range.to]]
@@ -102,6 +106,7 @@ export const toSearch = ({ range, grain, compare, tenant, domain, filters, inclu
     ...(tz ? [["tz", tz]] : []),
     ...(grain ? [["grain", grain]] : []),
     ...(compare ? [["compare", compare]] : []),
+    ...(campaignBy !== undefined && !sameDimensions(campaignBy, DEFAULT_CAMPAIGN_DIMENSIONS) ? [["utm", campaignBy.join(",")]] : []),
     ...FILTER_KEYS.flatMap((key) => {
       const value = filters[key];
       return value ? [[key, value]] : [];
