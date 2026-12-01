@@ -22,6 +22,10 @@ const isRecord = (input: unknown): input is Fields =>
 const text = (input: unknown): string =>
   typeof input === "string" || typeof input === "number" ? String(input) : "";
 
+export const UTM_MAX_LENGTH = 512;
+
+const utm = (input: unknown): string => text(input).slice(0, UTM_MAX_LENGTH);
+
 const userAgent = (fields: Fields): string =>
   text(fields.user_agent) || text(fields["user-agent"]);
 
@@ -34,11 +38,11 @@ export const parsePageHitPayload = (input: unknown): PageHitParseResult =>
           referrer: text(input.referrer),
           location: text(input.location),
           user_agent: userAgent(input),
-          utm_source: text(input.utm_source),
-          utm_medium: text(input.utm_medium),
-          utm_campaign: text(input.utm_campaign),
-          utm_term: text(input.utm_term),
-          utm_content: text(input.utm_content),
+          utm_source: utm(input.utm_source),
+          utm_medium: utm(input.utm_medium),
+          utm_campaign: utm(input.utm_campaign),
+          utm_term: utm(input.utm_term),
+          utm_content: utm(input.utm_content),
         },
       }
     : { ok: false, reason: "payload is not an object" };
