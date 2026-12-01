@@ -53,7 +53,7 @@ export const CampaignsTable = ({
       ...params,
       ...comparison,
       dimensions: chosen.join(","),
-      search: search === "" ? undefined : search,
+      search: search.trim() === "" ? undefined : search.trim(),
       limit: String(limit),
       include_previous_period: comparing ? "true" : undefined,
     },

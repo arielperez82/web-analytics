@@ -121,4 +121,62 @@ describe("CampaignsTable", () => {
     await screen.findByText("google");
     expect(screen.queryByRole("searchbox")).toBeNull();
   });
+
+  it("shows how each row changed, with the earlier bar ghosted at the API's width", async () => {
+    renderTable({ comparison }, [
+      { ...rows[0], previous_sessions: 8, previous_bar_percent: 80, sessions_change: 2, sessions_growth_percentage: 25, status: "" },
+      { ...rows[1], previous_sessions: 0, previous_bar_percent: 0, sessions_change: 4, sessions_growth_percentage: 100, status: "new" },
+    ]);
+
+    await screen.findByText("google");
+    const cells = Array.from(document.querySelectorAll("td.change")).map((cell) => cell.textContent);
+    expect(cells[0]).toContain("25");
+    expect(cells[1]).toContain("New");
+    const ghosts = Array.from(document.querySelectorAll<HTMLElement>("span.bar.ghost")).map((bar) => bar.style.width);
+    expect(ghosts).toEqual(["80%", "0%"]);
+  });
+
+  it("puts the ghost bar and earlier sessions in the first chosen column only", async () => {
+    renderTable({ comparison, state: { ...state, campaignBy: ["campaign", "term"] } }, [
+      { ...rows[0], campaign: "spring", term: "shoes", previous_sessions: 8, previous_bar_percent: 80, sessions_change: 2, sessions_growth_percentage: 25, status: "" },
+    ]);
+
+    const first = (await screen.findByText("spring")).closest("td");
+    const second = screen.getByText("shoes").closest("td");
+    expect(first?.querySelector("span.bar.ghost")).not.toBeNull();
+    expect(first?.textContent).toContain("8 sessions");
+    expect(second?.querySelector("span.bar")).toBeNull();
+    expect(second?.textContent).not.toContain("sessions");
+  });
+
+  it("keeps the dashboard's other settings on the See all link", async () => {
+    renderTable({ state: { ...state, domain: "a.example", campaignBy: ["campaign"] } });
+
+    const link = await screen.findByRole("link", { name: "See all" });
+    const search = new URLSearchParams((link as HTMLAnchorElement).search);
+    expect(search.get("domain")).toBe("a.example");
+    expect(search.get("utm")).toBe("campaign");
+  });
+
+  it("sends no search until some is typed, and none again once it is cleared", async () => {
+    const user = userEvent.setup();
+    const { api } = renderTable({ detail: true });
+    const box = await screen.findByRole("searchbox", { name: "Search campaigns" });
+
+    expect(api.requestsTo("campaigns")[0]?.has("search")).toBe(false);
+    await user.type(box, "sp");
+    await waitFor(() => expect(api.requestsTo("campaigns").at(-1)?.get("search")).toBe("sp"));
+    await user.clear(box);
+    await waitFor(() => expect(api.requestsTo("campaigns").at(-1)?.has("search")).toBe(false));
+  });
+
+  it("treats a search of only spaces as no search", async () => {
+    const user = userEvent.setup();
+    const { api } = renderTable({ detail: true });
+
+    await user.type(await screen.findByRole("searchbox", { name: "Search campaigns" }), "   ");
+
+    await waitFor(() => expect(api.requestsTo("campaigns").length).toBeGreaterThan(0));
+    expect(api.requestsTo("campaigns").every((query) => !query.has("search"))).toBe(true);
+  });
 });

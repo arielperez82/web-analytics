@@ -245,6 +245,25 @@ describe.concurrent('campaigns pipe', () => {
     ]);
   });
 
+  it('reads (none) in every chosen dimension column that has no value', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [arrive(scope, { utm_source: 'google' })]);
+
+    const rows = await campaigns(scope, 1, {
+      dimensions: 'source,medium,campaign,term,content',
+    });
+
+    expect(rows).toMatchObject([
+      {
+        source: 'google',
+        medium: '(none)',
+        campaign: '(none)',
+        term: '(none)',
+        content: '(none)',
+      },
+    ]);
+  });
+
   it('keeps rows apart whose labels read the same', async () => {
     const scope = createScope();
     await ingestEvents(env, [
