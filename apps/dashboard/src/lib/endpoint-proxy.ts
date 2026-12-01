@@ -18,6 +18,8 @@ export const ALLOWED_ENDPOINTS: readonly string[] = [
   "top_sources",
   "channels",
   "campaigns",
+  "entry_pages",
+  "exit_pages",
   "conversions",
   "conversion_summary",
   "top_locations",

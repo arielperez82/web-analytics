@@ -389,6 +389,15 @@ describe("proxyEndpoint", () => {
     expect(calls[0]?.url).toBe("http://tb.test/v0/pipes/channels.json?tenant_id=acme&domain=a.com");
   });
 
+  it.each(["entry_pages", "exit_pages"])("allows %s and forwards the comparison", async (endpoint) => {
+    const { deps, calls } = createFakeDeps();
+    const result = await proxyEndpoint(request(endpoint, "date_from=2026-11-10&date_to=2026-11-16&include_previous_period=true&compare=previous_period&limit=5"), deps);
+    expect(result.status).toBe(200);
+    expect(calls[0]?.url).toBe(
+      `http://tb.test/v0/pipes/${endpoint}.json?date_from=2026-11-10&date_to=2026-11-16&tenant_id=acme&limit=5&include_previous_period=true&compare_from=2026-11-03&compare_to=2026-11-09`,
+    );
+  });
+
   it("allows the campaigns endpoint and forwards its dimensions and search", async () => {
     const { deps, calls } = createFakeDeps();
     const result = await proxyEndpoint(request("campaigns", "dimensions=source%2Cmedium&search=spring&skip=10&limit=5"), deps);
