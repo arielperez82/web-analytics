@@ -1526,7 +1526,7 @@ const campaignChosenSql = (name: string): string =>
   }`;
 
 const campaignChosen = (name: string, column: string): string =>
-  `{% if ${campaignChosenSql(name)} %}${column}{% else %}''{% end %}`;
+  `{% if ${campaignChosenSql(name)} %}if(${column} = '', '(none)', ${column}){% else %}''{% end %}`;
 
 const campaignLabelSql = `arrayStringConcat(arrayFilter(part -> part != '', [${CAMPAIGN_DIMENSIONS.map(
   ([name, column]) => `{% if ${campaignChosenSql(name)} %}if(${column} = '', '(none)', ${column}){% else %}''{% end %}`,

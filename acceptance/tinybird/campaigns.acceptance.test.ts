@@ -219,7 +219,7 @@ describe.concurrent('campaigns pipe', () => {
     ]);
   });
 
-  it('returns each dimension as its own column, empty when not asked for or without a value', async () => {
+  it('returns each dimension as its own column, (none) when it has no value, empty when not asked for', async () => {
     const scope = createScope();
     await ingestEvents(env, [
       arrive(scope, {
@@ -237,7 +237,7 @@ describe.concurrent('campaigns pipe', () => {
       {
         utm: 'google / (none) / spring',
         source: 'google',
-        medium: '',
+        medium: '(none)',
         campaign: 'spring',
         term: '',
         content: '',
