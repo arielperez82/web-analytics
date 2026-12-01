@@ -40,7 +40,16 @@ describe("OverviewView", () => {
     const panels = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent ?? "");
 
     expect(panels.at(-1)).toBe("Speed");
-    expect(panels.slice(panels.indexOf("Pages"), -1)).toEqual(["Pages", "Sources", "Channels", "Locations", "Devices", "Browsers"].filter((name) => panels.includes(name)));
+    expect(panels.slice(panels.indexOf("Pages"), -1)).toEqual(["Pages", "Sources", "Channels", "Campaigns", "Locations", "Devices", "Browsers"].filter((name) => panels.includes(name)));
+  });
+
+  it("places Campaigns directly after Channels", () => {
+    installFakeApi({});
+    render(<OverviewView goals={[]} goalErrors={[]} />);
+
+    const panels = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent ?? "");
+
+    expect(panels[panels.indexOf("Channels") + 1]).toBe("Campaigns");
   });
 
   it("renders one panel per goal when the same path has different denominators, with no duplicate keys", () => {

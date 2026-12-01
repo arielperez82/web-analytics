@@ -1,5 +1,8 @@
 "use client";
 
+import { Fragment } from "react";
+
+import { CampaignsTable } from "@/components/CampaignsTable";
 import { ConversionsPanel } from "@/components/ConversionsPanel";
 import { Kpis } from "@/components/Kpis";
 import { OverviewSpeed } from "@/components/OverviewSpeed";
@@ -12,6 +15,9 @@ export const OverviewView = ({ goals, goalErrors }: { goals: readonly Goal[]; go
   const { state, update, params, comparison } = useDashboardState();
   const breakdown = (report: Report) => (
     <RankedTable key={report.slug} report={report} state={state} params={params} comparison={comparison} />
+  );
+  const campaigns = (
+    <CampaignsTable key="campaigns" state={state} params={params} comparison={comparison} onChange={update} />
   );
   return (
     <>
@@ -31,7 +37,16 @@ export const OverviewView = ({ goals, goalErrors }: { goals: readonly Goal[]; go
       )}
       <h2 className="section">Breakdowns</h2>
       <div className="grid breakdowns">
-        {REPORTS.map(breakdown)}
+        {REPORTS.map((report) =>
+          report.slug === "channels" ? (
+            <Fragment key={report.slug}>
+              {breakdown(report)}
+              {campaigns}
+            </Fragment>
+          ) : (
+            breakdown(report)
+          ),
+        )}
         <OverviewSpeed state={state} params={params} comparison={comparison} />
       </div>
     </>
