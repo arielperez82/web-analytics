@@ -415,7 +415,7 @@ describe.concurrent('entry and exit page rates', () => {
       expect(Number(rowFor(exits, '/ended-today')?.previous_sessions)).toBe(1);
     });
 
-    it('gives a page that was viewed but never exited from a rate of 0, with its earlier exits as the gone row', async () => {
+    it('gives a page that was viewed but no longer exited from a rate of 0, still listed, not as gone', async () => {
       const scope = createScope();
       const yesterday = daysFromNow(-1);
       await ingestEvents(env, [
@@ -426,11 +426,73 @@ describe.concurrent('entry and exit page rates', () => {
       const rows = await compared('exit_pages', scope, 2);
 
       const viewed = rowFor(rows, '/v');
-      expect(viewed?.status).toBe('gone');
+      expect(viewed?.status).toBe('');
       expect(Number(viewed?.sessions)).toBe(0);
       expect(Number(viewed?.exit_rate_percent)).toBe(0);
       expect(Number(viewed?.previous_exit_rate_percent)).toBe(100);
       expect(Number(viewed?.exit_rate_change)).toBe(-100);
+    });
+
+    it('counts a session that began before the range as part of the earlier period, with or without a comparison', async () => {
+      const scope = createScope();
+      const sessionId = crypto.randomUUID();
+      await ingestEvents(env, [
+        createPageHitEvent({
+          ...scope,
+          pathname: '/early',
+          sessionId,
+          now: daysFromNow(-1),
+        }),
+        createPageHitEvent({ ...scope, pathname: '/a', sessionId }),
+        ...session(scope, ['/other', '/next']),
+      ]);
+
+      const rows = await waitForRow(
+        () =>
+          pipeRows<EdgeRow>(env, 'entry_pages', {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            date_from: dayOf(0),
+            date_to: dayOf(0),
+          }),
+        found => found.length >= 1
+      );
+
+      expect(rows.map(row => row.pathname)).toEqual(['/other']);
+    });
+
+    it('does not call an exit page new or gone because it was only viewed, not exited from, in one period', async () => {
+      const scope = createScope();
+      const yesterday = daysFromNow(-1);
+      await ingestEvents(env, [
+        ...Array.from({ length: 5 }, () =>
+          session(scope, ['/pricing', '/z'], yesterday)
+        ).flat(),
+        ...Array.from({ length: 3 }, () => session(scope, ['/pricing'])).flat(),
+      ]);
+
+      const rows = await compared('exit_pages', scope, 1);
+
+      const pricing = rowFor(rows, '/pricing');
+      expect(pricing?.status).toBe('');
+      expect(Number(pricing?.sessions)).toBe(3);
+      expect(Number(pricing?.previous_sessions)).toBe(0);
+      expect(Number(pricing?.previous_exit_rate_percent)).toBe(0);
+    });
+
+    it('reports a fall in sessions as a negative percentage', async () => {
+      const scope = createScope();
+      const yesterday = daysFromNow(-1);
+      await ingestEvents(env, [
+        ...session(scope, ['/a']),
+        ...session(scope, ['/a'], yesterday),
+        ...session(scope, ['/a'], yesterday),
+      ]);
+
+      const rows = await compared('entry_pages', scope, 1);
+
+      expect(Number(rowFor(rows, '/a')?.sessions_change)).toBe(-1);
+      expect(Number(rowFor(rows, '/a')?.sessions_growth_percentage)).toBe(-50);
     });
   });
 });

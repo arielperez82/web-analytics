@@ -2024,7 +2024,7 @@ const edgeRankedSql = ({ rate }: EdgeSpec): string => `
             sessions,
             previous_sessions,
             toInt64(sessions) - toInt64(previous_sessions) AS sessions_change,
-            multiIf(previous_sessions = 0 AND sessions > 0, 'new', sessions = 0 AND previous_sessions > 0, 'gone', '') AS status,
+            multiIf(previous_denominator = 0 AND denominator > 0, 'new', denominator = 0 AND previous_denominator > 0, 'gone', '') AS status,
             CASE
                 WHEN previous_sessions = 0 AND sessions > 0 THEN 100.0
                 WHEN previous_sessions = 0 THEN 0.0
@@ -2112,7 +2112,7 @@ ${comparedWindowSql}
             groupUniqArray(${normalizedPath}) AS viewed_paths,
             toUInt8(count() = 1 AND (tenant_id, session_id) NOT IN (SELECT tenant_id, session_id FROM engaged_sessions)) AS is_bounce
         FROM analytics_hits
-        WHERE {% if ${edgeComparingSql} %}${withinEitherPeriodSql("timestamp")}{% else %}${withinPeriodSql("timestamp", "current")}{% end %}
+        WHERE ${withinEitherPeriodSql("timestamp")}
             {% if Int32(include_bots, 0) != 1 and String(device, '') != 'bot' %}
             AND is_bot = 0
             {% end %}${tenantScopeSql}
