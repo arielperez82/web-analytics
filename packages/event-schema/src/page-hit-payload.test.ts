@@ -33,6 +33,21 @@ describe("parsePageHitPayload", () => {
     },
   );
 
+  it.each(["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"])(
+    "cuts %s at 512 characters and keeps a value of exactly that length whole",
+    (key) => {
+      const exact = "a".repeat(512);
+      expect(parsePageHitPayload({ ...complete, [key]: exact })).toEqual({
+        ok: true,
+        payload: expect.objectContaining({ [key]: exact }),
+      });
+      expect(parsePageHitPayload({ ...complete, [key]: `${exact}b` })).toEqual({
+        ok: true,
+        payload: expect.objectContaining({ [key]: exact }),
+      });
+    },
+  );
+
   it("stores a numeric pathname as its text", () => {
     expect(parsePageHitPayload({ ...complete, pathname: 123 })).toEqual({
       ok: true,
