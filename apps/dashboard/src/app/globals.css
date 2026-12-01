@@ -58,3 +58,8 @@ td.label{position:relative;width:70%;max-width:0}.bar{position:absolute;inset:2p
 
 table.campaigns td.dim{width:auto;max-width:9rem;overflow:hidden;padding-right:12px}table.campaigns th{padding-right:12px}
 .table-scroll{overflow-x:auto}
+
+table.edge-pages th{white-space:nowrap;padding-right:12px}
+table.edge-pages td.rate{white-space:nowrap}
+table.edge-pages td.rate .ds-badge{display:flex;justify-content:flex-end;margin-top:2px}
+table.edge-pages td.label{min-width:5.5rem}
