@@ -32,7 +32,7 @@ const PagedEdgePages = ({ direction, state, params, comparison }: PagePathsTable
       comparison={comparison}
       limit={limit}
       detail
-      onMore={limit < MAX_ROWS ? () => setLimit(limit + PAGE_SIZE) : undefined}
+      onMore={limit < MAX_ROWS ? () => setLimit((current) => Math.min(current + PAGE_SIZE, MAX_ROWS)) : undefined}
     />
   );
 };

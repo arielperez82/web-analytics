@@ -87,8 +87,9 @@ describe("PagePathsTable", () => {
     render(<PagePathsTable direction="next" state={state} params={params} comparison={comparison} />);
 
     const badgeIn = async (pathname: string) => {
-      const row = (await screen.findByText(pathname)).closest("tr") as HTMLElement;
-      return row.querySelector(".ds-badge") as HTMLElement;
+      const badge = (await screen.findByText(pathname)).closest("tr")?.querySelector(".ds-badge");
+      if (!badge) throw new Error(`no badge on the row of ${pathname}`);
+      return badge;
     };
     const [up, down, same] = [await badgeIn("/up"), await badgeIn("/down"), await badgeIn("/same")];
 
