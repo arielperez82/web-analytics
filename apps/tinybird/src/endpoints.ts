@@ -17,7 +17,7 @@ import { browserSql, deviceSql } from "./user-agent";
 import { tenantParam, tenantScopeSql } from "./tenant";
 import { dashboardToken } from "./tokens";
 import { tzParam, tzSql } from "./time-zone";
-import { compareWindowParams, comparedWindowSql, currentWindowSql, windowParams } from "./window";
+import { compareWindowParams, comparedWindowSql, currentWindowSql, isComparingSql, windowParams } from "./window";
 
 // ============================================================================
 // Core Endpoints
@@ -1623,7 +1623,7 @@ const matchValue = "if(JSONExtractBool(condition, 'ignore_case'), lower(raw_valu
 const likeEscaped = `replaceAll(replaceAll(replaceAll(${matchValue}, char(92), concat(char(92), char(92))), '%', concat(char(92), '%')), '_', concat(char(92), '_'))`;
 const globAsLike = `replaceAll(replaceAll(${likeEscaped}, '*', '%'), '?', '_')`;
 
-const goalEventConditionsSql = `arrayAll(
+const eventConditionsSql = (conditionList: string): string => `arrayAll(
                     condition -> xor(
                         JSONExtractBool(condition, 'not'),
                         arrayExists(
@@ -1638,16 +1638,14 @@ const goalEventConditionsSql = `arrayAll(
                             JSONExtract(condition, 'values', 'Array(String)')
                         )
                     ),
-                    JSONExtractArrayRaw(${goalEventMatchParamSql})
+                    ${conditionList}
                 )`;
+
+const goalEventConditionsSql = eventConditionsSql(`JSONExtractArrayRaw(${goalEventMatchParamSql})`);
 
 const goalEventMatchSql = `{% if defined(goal_event_match) %}(action NOT IN ('page_hit', 'web_vital') AND ${goalEventConditionsSql}){% else %}action = {{ String(goal_event, description="Name of the goal event, e.g. signup_completed") }}{% end %}`;
 
-const goalMatchStructureSql = `(SELECT throwIf(
-                NOT (
-                    isValidJSON(${goalEventMatchParamSql})
-                    AND JSONType(${goalEventMatchParamSql}) = 'Array'
-                    AND length(JSONExtractArrayRaw(${goalEventMatchParamSql})) BETWEEN 1 AND ${GOAL_EVENT_MATCH_MAX_CONDITIONS}
+const eventConditionsStructureSql = (conditionList: string): string => `length(${conditionList}) BETWEEN 1 AND ${GOAL_EVENT_MATCH_MAX_CONDITIONS}
                     AND arrayAll(
                         condition -> JSONType(condition) = 'Object'
                             AND JSONExtractString(condition, 'op') IN ('equals', 'starts_with', 'ends_with', 'contains', 'glob')
@@ -1661,8 +1659,14 @@ const goalMatchStructureSql = `(SELECT throwIf(
                                 raw_value -> length(raw_value) BETWEEN 1 AND ${GOAL_EVENT_MATCH_MAX_VALUE_LENGTH},
                                 JSONExtract(condition, 'values', 'Array(String)')
                             ),
-                        JSONExtractArrayRaw(${goalEventMatchParamSql})
-                    )
+                        ${conditionList}
+                    )`;
+
+const goalMatchStructureSql = `(SELECT throwIf(
+                NOT (
+                    isValidJSON(${goalEventMatchParamSql})
+                    AND JSONType(${goalEventMatchParamSql}) = 'Array'
+                    AND ${eventConditionsStructureSql(`JSONExtractArrayRaw(${goalEventMatchParamSql})`)}
                 ),
                 'goal_event_match must be a list of 1 to ${GOAL_EVENT_MATCH_MAX_CONDITIONS} conditions, each with op, 1 to ${GOAL_EVENT_MATCH_MAX_VALUES} values of 1 to ${GOAL_EVENT_MATCH_MAX_VALUE_LENGTH} characters, not and ignore_case'
             ))`;
@@ -2263,3 +2267,211 @@ export type EntryPagesParams = InferParams<typeof entryPages>;
 export type EntryPagesOutput = InferOutputRow<typeof entryPages>;
 export type ExitPagesParams = InferParams<typeof exitPages>;
 export type ExitPagesOutput = InferOutputRow<typeof exitPages>;
+
+export const FUNNEL_MIN_STEPS = 2;
+export const FUNNEL_MAX_STEPS = 8;
+export const FUNNEL_STEPS_MAX_LENGTH = 4000;
+const FUNNEL_STEP_PATH_MAX_LENGTH = 200;
+const FUNNEL_STEP_EVENT_MAX_LENGTH = 100;
+const FUNNEL_WITHIN_SESSION_SECONDS = 366 * 86_400;
+
+const FUNNEL_STEPS_RAW = `{{ String(steps, description="JSON list of ${FUNNEL_MIN_STEPS} to ${FUNNEL_MAX_STEPS} steps, each an object with one of path, event or events as goals take them", required=True) }}`;
+const funnelStepsSql = `JSONExtractArrayRaw(${FUNNEL_STEPS_RAW})`;
+
+const funnelStepKeySql = (step: string): string =>
+  `if(JSONHas(${step}, 'path'), concat('path:', ${pathKey(`JSONExtractString(${step}, 'path')`)}), ${step})`;
+
+const funnelStepStructureSql = `arrayAll(
+                    step -> JSONType(step) = 'Object'
+                        AND length(JSONExtractKeys(step)) = 1
+                        AND multiIf(
+                            JSONHas(step, 'path'), JSONType(step, 'path') = 'String'
+                                AND startsWith(JSONExtractString(step, 'path'), '/')
+                                AND length(JSONExtractString(step, 'path')) <= ${FUNNEL_STEP_PATH_MAX_LENGTH},
+                            JSONHas(step, 'event'), JSONType(step, 'event') = 'String'
+                                AND length(JSONExtractString(step, 'event')) BETWEEN 1 AND ${FUNNEL_STEP_EVENT_MAX_LENGTH},
+                            JSONHas(step, 'events'), JSONType(step, 'events') = 'Array'
+                                AND ${eventConditionsStructureSql("JSONExtractArrayRaw(step, 'events')")},
+                            0
+                        ),
+                    ${funnelStepsSql}
+                )`;
+
+const funnelStepsGuardSql = `throwIf(
+                NOT (
+                    isValidJSON(${FUNNEL_STEPS_RAW})
+                    AND JSONType(${FUNNEL_STEPS_RAW}) = 'Array'
+                    AND length(${funnelStepsSql}) BETWEEN ${FUNNEL_MIN_STEPS} AND ${FUNNEL_MAX_STEPS}
+                    AND ${funnelStepStructureSql}
+                    AND NOT arrayExists(
+                        position -> ${funnelStepKeySql(`${funnelStepsSql}[position]`)} = ${funnelStepKeySql(`${funnelStepsSql}[position + 1]`)},
+                        range(1, length(${funnelStepsSql}))
+                    )
+                ),
+                'steps must be a list of ${FUNNEL_MIN_STEPS} to ${FUNNEL_MAX_STEPS} steps, each exactly one of a path, an event or a list of event conditions, with no step repeating the one before'
+            )`;
+
+const funnelStepMatchSql = (position: number): string => {
+  const step = `funnel_steps[${position}]`;
+  return `length(funnel_steps) >= ${position} AND multiIf(
+                    JSONHas(${step}, 'path'), action = 'page_hit' AND path_key = ${pathKey(`JSONExtractString(${step}, 'path')`)},
+                    JSONHas(${step}, 'event'), action = JSONExtractString(${step}, 'event'),
+                    JSONHas(${step}, 'events'), action NOT IN ('page_hit', 'web_vital') AND ${eventConditionsSql(`JSONExtractArrayRaw(${step}, 'events')`)},
+                    0
+                )`;
+};
+
+const funnelStepPositions = Array.from({ length: FUNNEL_MAX_STEPS }, (_, index) => index + 1);
+
+const funnelPercentSql = (part: string, whole: string): string =>
+  `if(${whole} = 0, CAST(NULL AS Nullable(Float64)), toNullable(round(${part} * 100.0 / ${whole}, 2)))`;
+
+/**
+ * Funnel - how many sessions reached each of 2 to 8 steps in order, other pages and events
+ * allowed in between, with each step's share of the start and of the step before, the sessions
+ * lost on the way and, with a compared period, the same for that period. A step is a page path,
+ * an event name or a list of event-name conditions, as goals take them. Filters judge the session
+ * by where it first arrived from; bots are left out unless include_bots=1. Each session counts in
+ * the period that holds its first event.
+ */
+export const funnel = defineEndpoint("funnel", {
+  description:
+    "Sessions reaching each funnel step in order (steps: JSON list of {path}, {event} or {events}), with percent of the first step, percent of the step before, sessions dropped since the step before and, with include_previous_period, the same for the period before and the change in points",
+  tokens: [{ token: dashboardToken, scope: "READ" }],
+  nodes: [
+    node({
+      name: "date_calculations",
+      description: "The range and the period it is compared with: the one asked for, or the equal-length period before it",
+      sql: `
+        {% if defined(steps) and len(steps) > ${FUNNEL_STEPS_MAX_LENGTH} %}
+        {{ custom_error({'error': 'steps must be at most ${FUNNEL_STEPS_MAX_LENGTH} characters'}) }}
+        {% end %}
+        SELECT
+            {% if defined(date_from) %} toDate({{ String(date_from, description="First UTC day, inclusive") }}) {% else %} today() - 6 {% end %} AS current_start,
+            {% if defined(date_to) %} toDate({{ String(date_to, description="Last UTC day, inclusive") }}) {% else %} today() {% end %} AS current_end,
+            dateDiff('day', current_start, current_end) + 1 AS period_days,
+            current_start - period_days AS previous_start,
+${comparedWindowSql}
+      `,
+    }),
+    node({
+      name: "funnel_sessions",
+      description:
+        "One row per session that did anything in either period: the period holding its first event, how far down the funnel it got, and where it first arrived from",
+      sql: `
+        WITH ${funnelStepsSql} AS funnel_steps
+        SELECT
+            toUInt8(${withinPeriodSql("min(timestamp)", "current")}) AS in_current,
+            toUInt8(${withinPeriodSql("min(timestamp)", "previous")}) AS in_previous,
+            windowFunnel(${FUNNEL_WITHIN_SESSION_SECONDS})(
+                timestamp,
+                ${funnelStepPositions.map(funnelStepMatchSql).join(",\n                ")}
+            ) AS level,
+            argMin(location, (location = '', timestamp)) AS location,
+            argMin(user_agent, (user_agent = '', timestamp)) AS user_agent,
+            max(is_bot) AS is_bot
+        FROM (
+            SELECT tenant_id, domain, session_id, timestamp, action, location, user_agent, is_bot,
+                ${pathKey("pathname")} AS path_key
+            FROM analytics_events
+            WHERE action != 'web_vital'
+                AND session_id IS NOT NULL
+                AND session_id != ''
+                AND ${withinEitherPeriodSql("timestamp")}${tenantScopeSql}
+                {% if defined(domain) %}
+                AND domain = {{ String(domain, description="Filter by domain") }}
+                {% end %}
+        )
+        GROUP BY tenant_id, domain, session_id
+      `,
+    }),
+    node({
+      name: "filtered_sessions",
+      description: "The sessions the filters keep, judged by where each first arrived from",
+      sql: `
+        SELECT in_current, in_previous, level
+        FROM (
+            SELECT in_current, in_previous, level, location, is_bot,
+                ${deviceSql} AS device,
+                ${browserSql} AS browser
+            FROM funnel_sessions
+        )
+        WHERE 1
+            {% if Int32(include_bots, 0) != 1 and String(device, '') != 'bot' %}
+            AND is_bot = 0
+            {% end %}${crossFilters}
+      `,
+    }),
+    node({
+      name: "step_counts",
+      description: "Sessions at or past each step, per period, with a row for every step even when nobody reached it",
+      sql: `
+        WITH ${funnelStepsSql} AS funnel_steps
+        SELECT
+            toUInt8(steps.step) AS step,
+            toUInt64(ifNull(reached.sessions, 0)) AS sessions,
+            toUInt64(ifNull(reached.previous_sessions, 0)) AS previous_sessions
+        FROM (SELECT arrayJoin(range(1, length(funnel_steps) + 1)) AS step) AS steps
+        LEFT JOIN (
+            SELECT step, countIf(in_current = 1) AS sessions, countIf(in_previous = 1) AS previous_sessions
+            FROM filtered_sessions
+            ARRAY JOIN range(1, toUInt64(level) + 1) AS step
+            GROUP BY step
+        ) AS reached ON reached.step = steps.step
+        WHERE ${funnelStepsGuardSql} = 0
+      `,
+    }),
+    node({
+      name: "funnel_steps",
+      description: "Each step's share of the start and of the step before, the sessions lost, and the compared period",
+      sql: `
+        SELECT
+            step,
+            sessions,
+            ${funnelPercentSql("sessions", "start_sessions")} AS percent_of_start,
+            if(step = 1, CAST(NULL AS Nullable(Float64)), ${funnelPercentSql("sessions", "before_sessions")}) AS percent_of_previous,
+            toUInt64(if(step = 1, 0, before_sessions - sessions)) AS dropped_sessions,
+            ifNull(percent_of_start, 0) AS bar_percent
+            {% if ${isComparingSql} %},
+            previous_sessions,
+            ${funnelPercentSql("previous_sessions", "previous_start_sessions")} AS previous_percent_of_start,
+            if(isNull(percent_of_start) OR isNull(previous_percent_of_start), CAST(NULL AS Nullable(Float64)), round(percent_of_start - previous_percent_of_start, 2)) AS percent_of_start_change
+            {% end %}
+        FROM (
+            SELECT
+                step,
+                sessions,
+                previous_sessions,
+                max(if(step = 1, sessions, 0)) OVER () AS start_sessions,
+                max(if(step = 1, previous_sessions, 0)) OVER () AS previous_start_sessions,
+                lagInFrame(sessions, 1, 0) OVER (ORDER BY step ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS before_sessions
+            FROM step_counts
+        )
+        ORDER BY step
+      `,
+    }),
+  ],
+  params: {
+    steps: p.string().describe("JSON list of 2 to 8 steps, each {path}, {event} or {events: [conditions]}"),
+    date_from: p.string().optional().describe("Start date"),
+    date_to: p.string().optional().describe("End date"),
+    tenant_id: tenantParam,
+    domain: p.string().optional().describe("Filter by domain"),
+    ...crossFilterParams,
+    include_previous_period: p.string().optional().describe("Include previous period"),
+    ...tzParam,
+    ...windowParams,
+    ...compareWindowParams,
+  },
+  output: {
+    step: t.uint8(),
+    sessions: t.uint64(),
+    percent_of_start: t.float64().nullable(),
+    percent_of_previous: t.float64().nullable(),
+    dropped_sessions: t.uint64(),
+    bar_percent: t.float64(),
+  },
+});
+
+export type FunnelParams = InferParams<typeof funnel>;
+export type FunnelOutput = InferOutputRow<typeof funnel>;
