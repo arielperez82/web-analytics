@@ -389,6 +389,22 @@ describe("proxyEndpoint", () => {
     expect(calls[0]?.url).toBe("http://tb.test/v0/pipes/channels.json?tenant_id=acme&domain=a.com");
   });
 
+  it.each(["next_pages", "previous_pages"])("allows %s and forwards the chosen page", async (endpoint) => {
+    const { deps, calls } = createFakeDeps();
+    const result = await proxyEndpoint(request(endpoint, "pathname=%2Fpricing&limit=5"), deps);
+    expect(result.status).toBe(200);
+    expect(calls[0]?.url).toBe(`http://tb.test/v0/pipes/${endpoint}.json?tenant_id=acme&limit=5&pathname=%2Fpricing`);
+  });
+
+  it("rejects a chosen page longer than 1000 characters and accepts one of exactly 1000", async () => {
+    const { deps } = createFakeDeps();
+    expect(await proxyEndpoint(request("next_pages", `pathname=/${"a".repeat(1000)}`), deps)).toEqual({
+      status: 400,
+      body: { error: "Invalid pathname" },
+    });
+    expect((await proxyEndpoint(request("next_pages", `pathname=/${"a".repeat(999)}`), deps)).status).toBe(200);
+  });
+
   it.each(["entry_pages", "exit_pages"])("allows %s and forwards the comparison", async (endpoint) => {
     const { deps, calls } = createFakeDeps();
     const result = await proxyEndpoint(request(endpoint, "date_from=2026-11-10&date_to=2026-11-16&include_previous_period=true&compare=previous_period&limit=5"), deps);

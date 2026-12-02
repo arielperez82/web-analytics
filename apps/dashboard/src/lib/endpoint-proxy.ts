@@ -20,6 +20,8 @@ export const ALLOWED_ENDPOINTS: readonly string[] = [
   "campaigns",
   "entry_pages",
   "exit_pages",
+  "next_pages",
+  "previous_pages",
   "conversions",
   "conversion_summary",
   "top_locations",
@@ -65,6 +67,7 @@ const FORWARDED_PARAMS: readonly string[] = [
   "compare_to",
   "compare_from_at",
   "compare_to_at",
+  "pathname",
 ];
 
 export type ProxyDeps = {
@@ -139,6 +142,7 @@ const comparedQuery = (query: URLSearchParams, now: Date): Compared => {
 
 export const MAX_LIMIT = 1000;
 export const MAX_SEARCH_LENGTH = 200;
+export const MAX_PATHNAME_LENGTH = 1000;
 const MAX_SKIP_DIGITS = 7;
 
 const isWholeNumber = (value: string, digits: number): boolean => new RegExp(`^\\d{1,${String(digits)}}$`).test(value);
@@ -149,7 +153,9 @@ const pagingError = (query: URLSearchParams): string | undefined => {
   const skip = query.get("skip");
   if (skip !== null && !isWholeNumber(skip, MAX_SKIP_DIGITS)) return "Invalid skip";
   const search = query.get("search");
-  return search !== null && search.length > MAX_SEARCH_LENGTH ? "Invalid search" : undefined;
+  if (search !== null && search.length > MAX_SEARCH_LENGTH) return "Invalid search";
+  const pathname = query.get("pathname");
+  return pathname !== null && pathname.length > MAX_PATHNAME_LENGTH ? "Invalid pathname" : undefined;
 };
 
 const BEFORE_ANY_DATA = "2010-01-01";

@@ -2,7 +2,9 @@ import { describe, expect, inject, it } from 'vitest';
 
 import {
   createPageHitEvent,
+  createRivalTenant,
   createScope,
+  createSiblingSite,
   type Scope,
 } from '../../testing/tinybird/helpers/factories';
 import { pipeRows } from '../../testing/tinybird/helpers/pipe-rows';
@@ -205,4 +207,42 @@ describe.concurrent('next and previous pages', () => {
       expect(summary(rows)).toEqual([['/b', 1]]);
     });
   });
+
+  it.each(['next_pages', 'previous_pages'] as const)(
+    '%s never follows the sessions of another tenant on the same domain, or of a sibling site',
+    async pipe => {
+      const mine = createScope();
+      const rival = createRivalTenant(mine);
+      const sibling = createSiblingSite(mine);
+      const journey = (scope: Scope) =>
+        ['/before', '/a', '/after'].map((pathname, index) =>
+          createPageHitEvent({
+            ...scope,
+            pathname,
+            sessionId: scope.tenantId + scope.domain,
+            offsetSeconds: index * 30,
+          })
+        );
+      const secret = (scope: Scope) =>
+        ['/secret-before', '/a', '/secret-after'].map((pathname, index) =>
+          createPageHitEvent({
+            ...scope,
+            pathname,
+            sessionId: crypto.randomUUID(),
+            offsetSeconds: index * 30,
+          })
+        );
+      await ingestEvents(env, [
+        ...journey(mine),
+        ...secret(rival),
+        ...secret(sibling),
+      ]);
+
+      const rows = await stepsOf(pipe, mine, '/a', 1, {});
+
+      expect(rows.map(row => row.pathname)).toEqual([
+        pipe === 'next_pages' ? '/after' : '/before',
+      ]);
+    }
+  );
 });
