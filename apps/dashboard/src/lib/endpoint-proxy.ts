@@ -1,5 +1,6 @@
 import { type CompareChoice, closedWindow, COMPARE_PARAMS, comparedWindow, isCompareChoice, isValidInstant } from "./compare-window";
 import { eventMatchParam, parseEventMatchParam } from "./event-match";
+import { funnelStepsParam, parseFunnelSteps } from "./funnel-steps";
 import { isDenominator, isValidGoalEvent, isValidGoalPath } from "./goals";
 import { isValidTimeZone, localDay } from "./time-zone";
 
@@ -22,6 +23,7 @@ export const ALLOWED_ENDPOINTS: readonly string[] = [
   "exit_pages",
   "next_pages",
   "previous_pages",
+  "funnel",
   "conversions",
   "conversion_summary",
   "top_locations",
@@ -68,6 +70,7 @@ const FORWARDED_PARAMS: readonly string[] = [
   "compare_from_at",
   "compare_to_at",
   "pathname",
+  "steps",
 ];
 
 export type ProxyDeps = {
@@ -225,6 +228,10 @@ export const proxyEndpoint = async (
   const conditions = goalEventMatch === null ? undefined : parseEventMatchParam(goalEventMatch);
   if (typeof conditions === "string")
     return { status: 400, body: { error: "Invalid goal_event_match" } };
+  const rawSteps = query.get("steps");
+  const steps = rawSteps === null ? undefined : parseFunnelSteps(rawSteps);
+  if (typeof steps === "string")
+    return { status: 400, body: { error: "Invalid steps" } };
   const goalDenominator = query.get("goal_denominator");
   if (goalDenominator !== null && !isDenominator(goalDenominator))
     return { status: 400, body: { error: "Invalid goal_denominator" } };
@@ -243,7 +250,8 @@ export const proxyEndpoint = async (
   if (tz !== null && !isValidTimeZone(tz))
     return { status: 400, body: { error: "Invalid tz" } };
 
-  const validated = conditions === undefined ? query : withParam(query, "goal_event_match", eventMatchParam(conditions));
+  const matched = conditions === undefined ? query : withParam(query, "goal_event_match", eventMatchParam(conditions));
+  const validated = steps === undefined ? matched : withParam(matched, "steps", funnelStepsParam(steps));
   const compared = comparedQuery(validated, (now ?? (() => new Date()))());
   if ("error" in compared) return { status: 400, body: { error: compared.error } };
 
