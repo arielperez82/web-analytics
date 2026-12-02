@@ -138,7 +138,7 @@ describe.concurrent('next and previous pages', () => {
           tenant_id: scope.tenantId,
           domain: scope.domain,
         })
-      ).rejects.toThrow(/pathname is required/);
+      ).rejects.toThrow(/failed with 400.*pathname/);
     });
 
     it('compares with the period before: new and gone steps, shares and their change in points', async () => {

@@ -1998,11 +1998,16 @@ const normalizedPath = `
     END`;
 
 type EdgeSpec = {
-  readonly name: "entry_pages" | "exit_pages";
+  readonly name: "entry_pages" | "exit_pages" | "next_pages" | "previous_pages";
   readonly description: string;
-  readonly rate: "bounce_rate" | "exit_rate";
+  readonly rate: "bounce_rate" | "exit_rate" | "share";
   readonly sessionsSql: (period: "current" | "previous") => string;
+  readonly newOrGoneBy?: "sessions";
+  readonly chosenPage?: true;
 };
+
+const CHOSEN_PAGE_RAW = `{{ String(pathname, description="The page to follow, e.g. /pricing; a trailing slash is ignored") }}`;
+const CHOSEN_PAGE_SQL = `if(endsWith(${CHOSEN_PAGE_RAW}, '/') AND ${CHOSEN_PAGE_RAW} != '/', substring(${CHOSEN_PAGE_RAW}, 1, length(${CHOSEN_PAGE_RAW}) - 1), ${CHOSEN_PAGE_RAW})`;
 
 const edgeComparingSql = "defined(include_previous_period) and include_previous_period == 'true'";
 
@@ -2017,14 +2022,16 @@ const edgePeriodNode = (spec: EdgeSpec, period: "current" | "previous") => {
   });
 };
 
-const edgeRankedSql = ({ rate }: EdgeSpec): string => `
+const edgeRankedSql = ({ rate, newOrGoneBy }: EdgeSpec): string => {
+  const presence = newOrGoneBy === "sessions" ? ["sessions", "previous_sessions"] : ["denominator", "previous_denominator"];
+  return `
         {% if ${edgeComparingSql} %}
         SELECT
             pathname,
             sessions,
             previous_sessions,
             toInt64(sessions) - toInt64(previous_sessions) AS sessions_change,
-            multiIf(previous_denominator = 0 AND denominator > 0, 'new', denominator = 0 AND previous_denominator > 0, 'gone', '') AS status,
+            multiIf(${presence[1]} = 0 AND ${presence[0]} > 0, 'new', ${presence[0]} = 0 AND ${presence[1]} > 0, 'gone', '') AS status,
             CASE
                 WHEN previous_sessions = 0 AND sessions > 0 THEN 100.0
                 WHEN previous_sessions = 0 THEN 0.0
@@ -2067,6 +2074,7 @@ const edgeRankedSql = ({ rate }: EdgeSpec): string => `
         ${pageLimitSql(50)}
         {% end %}
       `;
+};
 
 const edgePages = (spec: EdgeSpec) =>
   defineEndpoint(spec.name, {
@@ -2109,7 +2117,12 @@ ${comparedWindowSql}
             toUInt8(${withinPeriodSql("min(timestamp)", "previous")}) AS in_previous,
             argMin(${normalizedPath}, timestamp) AS entry_path,
             argMax(${normalizedPath}, timestamp) AS exit_path,
-            groupUniqArray(${normalizedPath}) AS viewed_paths,
+            groupUniqArray(${normalizedPath}) AS viewed_paths,${
+              spec.chosenPage === undefined
+                ? ""
+                : `
+            arrayCompact(arrayMap(visit -> visit.2, arraySort(visit -> visit.1, groupArray((timestamp, ${normalizedPath}))))) AS journey,`
+            }
             toUInt8(count() = 1 AND (tenant_id, session_id) NOT IN (SELECT tenant_id, session_id FROM engaged_sessions)) AS is_bounce
         FROM analytics_hits
         WHERE ${withinEitherPeriodSql("timestamp")}
@@ -2137,6 +2150,7 @@ ${comparedWindowSql}
       tenant_id: tenantParam,
       domain: p.string().optional().describe("Filter by domain"),
       ...crossFilterParams,
+      ...(spec.chosenPage === undefined ? {} : { pathname: p.string().optional().describe("The page to follow, e.g. /pricing; a trailing slash is ignored") }),
       include_previous_period: p.string().optional().describe("Include previous period"),
       skip: p.int32().optional(0).describe("Skip for pagination"),
       limit: p.int32().optional(50).describe("Limit for pagination"),
@@ -2150,6 +2164,24 @@ ${comparedWindowSql}
       bar_percent: t.float64(),
     },
   });
+
+const stepsOfSql = (stepSql: string): string =>
+  `arrayDistinct(arrayMap(position -> ${stepSql}, arrayFilter(position -> journey[position] = ${CHOSEN_PAGE_SQL}, arrayEnumerate(journey))))`;
+
+const stepSessionsSql =
+  (stepSql: string) =>
+  (period: "current" | "previous"): string => `
+        SELECT
+            step AS pathname,
+            count() AS ${period}_sessions,
+            count() AS ${period}_numerator,
+            any(viewers) AS ${period}_denominator
+        FROM (
+            SELECT steps, sum(toUInt8(notEmpty(steps))) OVER () AS viewers
+            FROM (SELECT ${stepsOfSql(stepSql)} AS steps FROM edge_sessions WHERE in_${period} = 1)
+        )
+        ARRAY JOIN steps AS step
+        GROUP BY pathname`;
 
 const entrySessionsSql = (period: "current" | "previous"): string => `
         SELECT
@@ -2195,6 +2227,37 @@ export const exitPages = edgePages({
   rate: "exit_rate",
   sessionsSql: exitSessionsSql,
 });
+
+/**
+ * Next pages - where sessions went right after a chosen page, most sessions first
+ */
+export const nextPages = edgePages({
+  name: "next_pages",
+  description:
+    "For one page (pathname), the pages sessions viewed right after it, most sessions first, each session counted once per next page, with (exit) for sessions that ended there; each step's share (percent of the sessions that viewed the page) and, with include_previous_period, the same for the period before",
+  rate: "share",
+  newOrGoneBy: "sessions",
+  chosenPage: true,
+  sessionsSql: stepSessionsSql("if(position = length(journey), '(exit)', journey[position + 1])"),
+});
+
+/**
+ * Previous pages - where sessions came from right before a chosen page, most sessions first
+ */
+export const previousPages = edgePages({
+  name: "previous_pages",
+  description:
+    "For one page (pathname), the pages sessions viewed right before it, most sessions first, each session counted once per previous page, with (entry) for sessions that began there; each step's share (percent of the sessions that viewed the page) and, with include_previous_period, the same for the period before",
+  rate: "share",
+  newOrGoneBy: "sessions",
+  chosenPage: true,
+  sessionsSql: stepSessionsSql("if(position = 1, '(entry)', journey[position - 1])"),
+});
+
+export type NextPagesParams = InferParams<typeof nextPages>;
+export type NextPagesOutput = InferOutputRow<typeof nextPages>;
+export type PreviousPagesParams = InferParams<typeof previousPages>;
+export type PreviousPagesOutput = InferOutputRow<typeof previousPages>;
 
 export type EntryPagesParams = InferParams<typeof entryPages>;
 export type EntryPagesOutput = InferOutputRow<typeof entryPages>;
