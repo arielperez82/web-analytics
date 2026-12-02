@@ -294,4 +294,35 @@ describe("RankedTable", () => {
 
     expect(asked).toBe(1);
   });
+
+  describe("page names on the Pages report", () => {
+    const pages: readonly ApiRow[] = [{ pathname: "/pricing", sessions: 10, hits: 30, bar_percent: 100 }];
+    const renderPages = (overrides: Overrides = {}) => {
+      installFakeApi({ top_pages: pages });
+      render(<RankedTable report={report("pages")} state={{ ...state, domain: "a.example" }} params={params} {...overrides} />);
+    };
+
+    it("link to the Page paths view with the page chosen, keeping the settings, on the full report", async () => {
+      renderPages({ detail: true });
+
+      const link = await screen.findByRole("link", { name: "/pricing" });
+      expect(link).toHaveProperty("pathname", "/reports/paths");
+      expect(link).toHaveProperty("search", "?domain=a.example&page=%2Fpricing");
+    });
+
+    it("stay plain text on the overview card", async () => {
+      renderPages();
+
+      await screen.findByText("/pricing");
+      expect(screen.queryByRole("link", { name: "/pricing" })).toBeNull();
+    });
+
+    it("stay plain text in the other reports", async () => {
+      renderTable({ detail: true });
+
+      await rowOf("ES");
+      expect(screen.queryByRole("link", { name: "ES" })).toBeNull();
+    });
+  });
 });
+
