@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { Badge } from "@/ds/Badge";
 import { comparisonTitle, comparisonWords } from "@/lib/comparison-words";
 import { type DashboardState, hrefFor } from "@/lib/dashboard-state";
 import { formatPercent, spokenSignedPoints } from "@/lib/format";
@@ -12,12 +13,16 @@ import { ChangeBadge } from "./ChangeBadge";
 import { changeOf, RowLabel } from "./ranked-cells";
 import { fmt, Panel, type Row, Status } from "./ui";
 
-type Edge = "entry" | "exit";
+export type Edge = "entry" | "exit" | "next" | "previous";
 
 const EDGES = {
   entry: { endpoint: "entry_pages", slug: "entry-pages", heading: "Entry pages", label: "Entry page", count: "Sessions", rate: "Bounce rate", rateKey: "bounce_rate" },
   exit: { endpoint: "exit_pages", slug: "exit-pages", heading: "Exit pages", label: "Exit page", count: "Exits", rate: "Exit rate", rateKey: "exit_rate" },
+  next: { endpoint: "next_pages", slug: undefined, heading: "Next pages", label: "Next page", count: "Sessions", rate: "Share", rateKey: "share" },
+  previous: { endpoint: "previous_pages", slug: undefined, heading: "Previous pages", label: "Previous page", count: "Sessions", rate: "Share", rateKey: "share" },
 } as const;
+
+const FOLLOWS_A_PAGE: readonly Edge[] = ["next", "previous"];
 
 const NO_RATE = "–";
 
@@ -44,12 +49,22 @@ export const EdgePagesTable = ({
     ...params,
     ...comparison,
     limit: String(limit),
+    pathname: FOLLOWS_A_PAGE.includes(edge) ? state.page : undefined,
     include_previous_period: comparing ? "true" : undefined,
   });
   const rows = data ?? [];
   const rateChange = (row: Row) => {
     const change = row[`${spec.rateKey}_change`];
     if (comparison === undefined || change === null || change === undefined) return null;
+    if (FOLLOWS_A_PAGE.includes(edge)) {
+      const { text, spoken } = spokenSignedPoints(Number(change));
+      return (
+        <Badge tone="neutral" arrow={Number(change) > 0 ? "up" : Number(change) < 0 ? "down" : "flat"}>
+          <span aria-hidden="true">{text}</span>
+          <span className="ds-sr">{spoken}</span>
+        </Badge>
+      );
+    }
     return <ChangeBadge change={Number(change)} higherIsBetter={false} amount={spokenSignedPoints} against={comparison.compare} />;
   };
   return (
@@ -90,7 +105,7 @@ export const EdgePagesTable = ({
         </table>
       </div>
       {onMore && rows.length >= limit && <button onClick={onMore}>Show more</button>}
-      {!detail && <Link className="see-all" href={hrefFor(`/reports/${spec.slug}`, state)}>See all</Link>}
+      {!detail && spec.slug !== undefined && <Link className="see-all" href={hrefFor(`/reports/${spec.slug}`, state)}>See all</Link>}
     </Panel>
   );
 };
