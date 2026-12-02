@@ -78,6 +78,29 @@ describe("PagePathsTable", () => {
     expect(within(row).getByText("+50% (+10)")).toBeTruthy();
   });
 
+  it("points the share change up, down or flat while keeping it neutral", async () => {
+    const shareRow = (pathname: string, share_change: number): ApiRow => ({
+      pathname, sessions: 5, previous_sessions: 5, sessions_change: 0, sessions_growth_percentage: 0, bar_percent: 50,
+      previous_bar_percent: 50, status: "", share_percent: 40, previous_share_percent: 40 - share_change, share_change,
+    });
+    installFakeApi({ next_pages: [shareRow("/up", 10), shareRow("/down", -10), shareRow("/same", 0)] });
+    render(<PagePathsTable direction="next" state={state} params={params} comparison={comparison} />);
+
+    const badgeIn = async (pathname: string) => {
+      const row = (await screen.findByText(pathname)).closest("tr") as HTMLElement;
+      return row.querySelector(".ds-badge") as HTMLElement;
+    };
+    const [up, down, same] = [await badgeIn("/up"), await badgeIn("/down"), await badgeIn("/same")];
+
+    expect([up, down, same].map((badge) => badge.getAttribute("data-tone"))).toEqual(["neutral", "neutral", "neutral"]);
+    expect(up.textContent).toContain("▲");
+    expect(up.textContent).toContain("+10 pp");
+    expect(down.textContent).toContain("▼");
+    expect(down.textContent).toContain("-10 pp");
+    expect(same.textContent).toContain("–");
+    expect(same.textContent).not.toMatch(/[▲▼]/);
+  });
+
   it("shows no share for a step absent from a period", async () => {
     installFakeApi({ next_pages: comparedRows });
     render(<PagePathsTable direction="next" state={state} params={params} comparison={comparison} />);
