@@ -58,7 +58,11 @@ export const RankedTable = ({
                 <td className="label">
                   <span className="bar" style={{ width: `${Number(row.bar_percent ?? 0)}%` }} />
                   {comparing && <span className="bar ghost" aria-hidden="true" style={{ width: `${Number(row.previous_bar_percent ?? 0)}%` }} />}
-                  <RowLabel value={label || "(direct)"} />
+                  {detail && report.slug === "pages" ? (
+                    <Link href={hrefFor("/reports/paths", { ...state, page: label })}><RowLabel value={label} /></Link>
+                  ) : (
+                    <RowLabel value={label || "(direct)"} />
+                  )}
                   {comparison !== undefined && <span className="ds-sr">{comparisonTitle(comparison.compare)}: {fmt(row.previous_sessions)} sessions</span>}
                 </td>
                 <td className="num">{fmt(row.sessions)}</td>
