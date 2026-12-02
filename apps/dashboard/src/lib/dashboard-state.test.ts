@@ -263,3 +263,25 @@ describe("campaign dimensions", () => {
     expect(toSearch({ range: { days: 7 }, filters: {}, campaignBy: ["source", "medium"] })).toBe("");
   });
 });
+
+describe("chosen page", () => {
+  it("is unset until one is chosen, and omitted from the URL", () => {
+    expect(parse("").page).toBeUndefined();
+    expect(toSearch({ range: { days: 7 }, filters: {} })).toBe("");
+  });
+
+  it("reads a page that starts with a slash and writes it back", () => {
+    const state = { range: { days: 7 as const }, filters: {}, page: "/docs/install" };
+    expect(parse("page=%2Fdocs%2Finstall").page).toBe("/docs/install");
+    expect(toSearch(state)).toBe("page=%2Fdocs%2Finstall");
+    expect(parseState(new URLSearchParams(toSearch(state)))).toEqual(state);
+  });
+
+  it("ignores a page that does not start with a slash, is empty or is over 1000 characters", () => {
+    expect(parse("page=docs").page).toBeUndefined();
+    expect(parse("page=").page).toBeUndefined();
+    expect(parse(`page=/${"a".repeat(1000)}`).page).toBeUndefined();
+    expect(parse(`page=/${"a".repeat(999)}`).page).toBeDefined();
+  });
+});
+

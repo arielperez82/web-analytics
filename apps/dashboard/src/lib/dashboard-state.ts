@@ -43,6 +43,7 @@ export type DashboardState = {
   readonly includeBots?: boolean;
   readonly tz?: string;
   readonly campaignBy?: readonly CampaignDimension[];
+  readonly page?: string;
 };
 
 const FILTER_KEYS = ["location", "device", "browser"] as const;
@@ -68,11 +69,17 @@ const parseRange = (search: URLSearchParams): Range => {
   return known !== undefined && "days" in known.range ? { days: known.range.days } : { days: DEFAULT_DAYS };
 };
 
+const MAX_PAGE_LENGTH = 1000;
+
+const parsePage = (value: string | null): string | undefined =>
+  value !== null && value.startsWith("/") && value.length <= MAX_PAGE_LENGTH ? value : undefined;
+
 export const parseState = (search: URLSearchParams): DashboardState => {
   const domain = search.get("domain");
   const tenant = search.get("tenant");
   const tz = search.get("tz");
   const campaignBy = parseCampaignDimensions(search.get("utm"));
+  const page = parsePage(search.get("page"));
   return {
     range: parseRange(search),
     ...(tenant !== null ? { tenant } : {}),
@@ -80,6 +87,7 @@ export const parseState = (search: URLSearchParams): DashboardState => {
     ...(tz !== null && isValidTimeZone(tz) ? { tz } : {}),
     ...(search.get("bots") === "1" ? { includeBots: true } : {}),
     ...(campaignBy !== undefined ? { campaignBy } : {}),
+    ...(page !== undefined ? { page } : {}),
     ...(isCompare(search.get("compare")) ? { compare: search.get("compare") as Compare } : {}),
     ...(isGrain(search.get("grain")) ? { grain: search.get("grain") as Grain } : {}),
     filters: Object.fromEntries(
@@ -91,7 +99,7 @@ export const parseState = (search: URLSearchParams): DashboardState => {
   };
 };
 
-export const toSearch = ({ range, grain, compare, tenant, domain, filters, includeBots, tz, campaignBy }: DashboardState): string =>
+export const toSearch = ({ range, grain, compare, tenant, domain, filters, includeBots, tz, campaignBy, page }: DashboardState): string =>
   new URLSearchParams([
     ...("from" in range
       ? [["from", range.from], ["to", range.to]]
@@ -107,6 +115,7 @@ export const toSearch = ({ range, grain, compare, tenant, domain, filters, inclu
     ...(grain ? [["grain", grain]] : []),
     ...(compare ? [["compare", compare]] : []),
     ...(campaignBy !== undefined && !sameDimensions(campaignBy, DEFAULT_CAMPAIGN_DIMENSIONS) ? [["utm", campaignBy.join(",")]] : []),
+    ...(page !== undefined ? [["page", page]] : []),
     ...FILTER_KEYS.flatMap((key) => {
       const value = filters[key];
       return value ? [[key, value]] : [];
