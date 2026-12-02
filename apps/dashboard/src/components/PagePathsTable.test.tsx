@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { DashboardState } from "@/lib/dashboard-state";
@@ -31,6 +32,9 @@ const comparedRows: readonly ApiRow[] = [
     previous_bar_percent: 13.33, status: "gone", share_percent: null, previous_share_percent: 10, share_change: null,
   },
 ];
+
+const manyRows = (count: number): readonly ApiRow[] =>
+  Array.from({ length: count }, (_, index) => ({ pathname: `/p${String(index)}`, sessions: 1, bar_percent: 100, share_percent: 1 }));
 
 describe("PagePathsTable", () => {
   it("asks for the pages after the chosen page, and shows sessions and share as the API gives them", async () => {
@@ -89,5 +93,38 @@ describe("PagePathsTable", () => {
 
     await screen.findByText("/signup");
     expect(screen.queryByRole("link", { name: "See all" })).toBeNull();
+  });
+
+  it("shows a hundred pages at first and asks for a hundred more", async () => {
+    const api = installFakeApi({ next_pages: (query) => manyRows(Number(query.get("limit"))) });
+    render(<PagePathsTable direction="next" state={state} params={params} />);
+
+    await screen.findByText("/p0");
+    expect(api.requestsTo("next_pages")[0]?.get("limit")).toBe("100");
+    await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
+    expect(api.requestsTo("next_pages").map((query) => query.get("limit"))).toContain("200");
+  });
+
+  it("starts again at a hundred when another page is chosen", async () => {
+    const api = installFakeApi({ next_pages: (query) => manyRows(Number(query.get("limit"))) });
+    const view = render(<PagePathsTable direction="next" state={state} params={params} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
+    await screen.findByText("/p199");
+
+    view.rerender(<PagePathsTable direction="next" state={{ ...state, page: "/docs" }} params={params} />);
+
+    await screen.findByText("/p0");
+    const docsRequests = api.requestsTo("next_pages").filter((query) => query.get("pathname") === "/docs");
+    expect(docsRequests.map((query) => query.get("limit"))).toEqual(["100"]);
+  });
+
+  it("stops offering more at a thousand rows", async () => {
+    installFakeApi({ previous_pages: (query) => manyRows(Number(query.get("limit"))) });
+    render(<PagePathsTable direction="previous" state={state} params={params} />);
+
+    await screen.findByText("/p0");
+    for (let step = 0; step < 9; step += 1) await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
+    await screen.findByText("/p999");
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
   });
 });
