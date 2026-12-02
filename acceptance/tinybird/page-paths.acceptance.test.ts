@@ -125,20 +125,34 @@ describe.concurrent('next and previous pages', () => {
       const sessionId = crypto.randomUUID();
       const view = (pathname: string, offsetSeconds: number) =>
         createPageHitEvent({ ...scope, pathname, sessionId, offsetSeconds });
-      await ingestEvents(env, [view('/c', 60), view('/a', 0), view('/b', 30)]);
+      await ingestEvents(env, [view('/b', 30), view('/c', 60), view('/a', 0)]);
 
-      const rows = await stepsOf('next_pages', scope, '/a', 1);
+      const next = await stepsOf('next_pages', scope, '/a', 1);
+      const previous = await stepsOf('previous_pages', scope, '/c', 1);
 
-      expect(summary(rows)).toEqual([['/b', 1]]);
+      expect(summary(next)).toEqual([['/b', 1]]);
+      expect(summary(previous)).toEqual([['/b', 1]]);
     });
 
     it('treats the home page as a page of its own', async () => {
       const scope = createScope();
-      await ingestEvents(env, [...session(scope, ['/', '/b'])]);
+      await ingestEvents(env, [
+        ...session(scope, ['/', '/b']),
+        ...session(scope, ['/c', '/']),
+        ...session(scope, ['/x', '/y']),
+      ]);
 
-      const rows = await stepsOf('next_pages', scope, '/', 1);
+      const next = await stepsOf('next_pages', scope, '/', 1);
+      const previous = await stepsOf('previous_pages', scope, '/', 1);
 
-      expect(summary(rows)).toEqual([['/b', 1]]);
+      expect(summary(next)).toEqual([
+        ['(exit)', 1],
+        ['/b', 1],
+      ]);
+      expect(summary(previous)).toEqual([
+        ['(entry)', 1],
+        ['/c', 1],
+      ]);
     });
 
     it('ignores a reload of the page and counts each next page once per session', async () => {
