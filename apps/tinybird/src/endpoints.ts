@@ -2273,7 +2273,13 @@ export const FUNNEL_MAX_STEPS = 8;
 export const FUNNEL_STEPS_MAX_LENGTH = 4000;
 const FUNNEL_STEP_PATH_MAX_LENGTH = 200;
 const FUNNEL_STEP_EVENT_MAX_LENGTH = 100;
-const FUNNEL_WITHIN_SESSION_SECONDS = 366 * 86_400;
+type FunnelUnit = { readonly keySql: string; readonly presentSql: string; readonly windowSeconds: number };
+
+const SESSION_FUNNEL_UNIT: FunnelUnit = {
+  keySql: "session_id",
+  presentSql: "session_id IS NOT NULL AND session_id != ''",
+  windowSeconds: 366 * 86_400,
+};
 
 const FUNNEL_STEPS_RAW = `{{ String(steps, description="JSON list of ${FUNNEL_MIN_STEPS} to ${FUNNEL_MAX_STEPS} steps, each an object with one of path, event or events as goals take them", required=True) }}`;
 const funnelStepsSql = `JSONExtractArrayRaw(${FUNNEL_STEPS_RAW})`;
@@ -2363,7 +2369,7 @@ ${comparedWindowSql}
         SELECT
             toUInt8(${withinPeriodSql("min(timestamp)", "current")}) AS in_current,
             toUInt8(${withinPeriodSql("min(timestamp)", "previous")}) AS in_previous,
-            windowFunnel(${FUNNEL_WITHIN_SESSION_SECONDS})(
+            windowFunnel(${SESSION_FUNNEL_UNIT.windowSeconds})(
                 timestamp,
                 ${funnelStepPositions.map(funnelStepMatchSql).join(",\n                ")}
             ) AS level,
@@ -2371,18 +2377,17 @@ ${comparedWindowSql}
             argMin(user_agent, (user_agent = '', timestamp)) AS user_agent,
             max(is_bot) AS is_bot
         FROM (
-            SELECT tenant_id, domain, session_id, timestamp, action, location, user_agent, is_bot,
+            SELECT tenant_id, domain, ${SESSION_FUNNEL_UNIT.keySql}, timestamp, action, location, user_agent, is_bot,
                 ${pathKey("pathname")} AS path_key
             FROM analytics_events
             WHERE action != 'web_vital'
-                AND session_id IS NOT NULL
-                AND session_id != ''
+                AND ${SESSION_FUNNEL_UNIT.presentSql}
                 AND ${withinEitherPeriodSql("timestamp")}${tenantScopeSql}
                 {% if defined(domain) %}
                 AND domain = {{ String(domain, description="Filter by domain") }}
                 {% end %}
         )
-        GROUP BY tenant_id, domain, session_id
+        GROUP BY tenant_id, domain, ${SESSION_FUNNEL_UNIT.keySql}
       `,
     }),
     node({
