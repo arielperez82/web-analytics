@@ -105,6 +105,42 @@ describe.concurrent('next and previous pages', () => {
       expect(Number(rowFor(rows, '(exit)')?.share_percent)).toBe(20);
     });
 
+    it('takes the share over sessions that viewed the page, not over all sessions or all steps', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        ...session(scope, ['/a', '/b']),
+        ...session(scope, ['/a', '/b']),
+        ...session(scope, ['/x', '/y']),
+        ...session(scope, ['/a', '/b', '/a', '/c']),
+      ]);
+
+      const rows = await stepsOf('next_pages', scope, '/a', 2);
+
+      expect(Number(rowFor(rows, '/b')?.share_percent)).toBe(100);
+      expect(Number(rowFor(rows, '/c')?.share_percent)).toBeCloseTo(33.33, 2);
+    });
+
+    it('follows the order the pages were viewed in, not the order they arrived in', async () => {
+      const scope = createScope();
+      const sessionId = crypto.randomUUID();
+      const view = (pathname: string, offsetSeconds: number) =>
+        createPageHitEvent({ ...scope, pathname, sessionId, offsetSeconds });
+      await ingestEvents(env, [view('/c', 60), view('/a', 0), view('/b', 30)]);
+
+      const rows = await stepsOf('next_pages', scope, '/a', 1);
+
+      expect(summary(rows)).toEqual([['/b', 1]]);
+    });
+
+    it('treats the home page as a page of its own', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [...session(scope, ['/', '/b'])]);
+
+      const rows = await stepsOf('next_pages', scope, '/', 1);
+
+      expect(summary(rows)).toEqual([['/b', 1]]);
+    });
+
     it('ignores a reload of the page and counts each next page once per session', async () => {
       const scope = createScope();
       await ingestEvents(env, [
@@ -152,6 +188,8 @@ describe.concurrent('next and previous pages', () => {
         ...session(scope, ['/a', '/new']),
         ...session(scope, ['/a', '/b'], yesterday),
         ...session(scope, ['/a', '/old'], yesterday),
+        ...session(scope, ['/x', '/y']),
+        ...session(scope, ['/x', '/y'], yesterday),
       ]);
 
       const rows = await stepsOf('next_pages', scope, '/a', 3, {
@@ -196,6 +234,21 @@ describe.concurrent('next and previous pages', () => {
         ['/c', 1],
       ]);
       expect(Number(rowFor(rows, '/b')?.share_percent)).toBe(50);
+    });
+
+    it('takes the share over sessions that viewed the page, not over all sessions or all steps', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        ...session(scope, ['/b', '/a']),
+        ...session(scope, ['/b', '/a']),
+        ...session(scope, ['/x', '/y']),
+        ...session(scope, ['/c', '/a', '/b', '/a']),
+      ]);
+
+      const rows = await stepsOf('previous_pages', scope, '/a', 2);
+
+      expect(Number(rowFor(rows, '/b')?.share_percent)).toBe(100);
+      expect(Number(rowFor(rows, '/c')?.share_percent)).toBeCloseTo(33.33, 2);
     });
 
     it('counts each previous page once per session however often the page was viewed', async () => {
