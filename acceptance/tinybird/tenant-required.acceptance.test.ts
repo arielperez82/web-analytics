@@ -12,6 +12,7 @@ const OTHER_REQUIRED_PARAMS: Readonly<
   conversion_summary: { goal_path: '/thanks' },
   next_pages: { pathname: '/a' },
   previous_pages: { pathname: '/a' },
+  funnel: { steps: JSON.stringify([{ path: '/a' }, { path: '/b' }]) },
 };
 
 const endpoints = Object.values(pipes)

@@ -1,0 +1,451 @@
+import { describe, expect, inject, it } from 'vitest';
+
+import {
+  type AnalyticsEventRow,
+  createCustomEvent,
+  createPageHitEvent,
+  createRivalTenant,
+  createScope,
+  type Scope,
+} from '../../testing/tinybird/helpers/factories';
+import { pipeRows } from '../../testing/tinybird/helpers/pipe-rows';
+import { ingestEvents } from '../../testing/tinybird/helpers/tinybird-client';
+import { waitForRow } from '../../testing/tinybird/helpers/wait-for-row';
+
+type StepRow = {
+  step: number | string;
+  sessions: number | string;
+  percent_of_start: number | null;
+  percent_of_previous: number | null;
+  dropped_sessions: number | string;
+  bar_percent: number;
+  previous_sessions?: number | string;
+  previous_percent_of_start?: number | null;
+  percent_of_start_change?: number | null;
+};
+
+type Step =
+  | {
+      readonly events: readonly {
+        readonly op: string;
+        readonly values: readonly string[];
+        readonly not: boolean;
+        readonly ignore_case: boolean;
+      }[];
+    }
+  | { readonly event: string }
+  | { readonly path: string };
+
+type Touch =
+  | { readonly event: string; readonly payload?: Record<string, unknown> }
+  | { readonly page: string };
+
+const DAY_MS = 86_400_000;
+const dayString = (days: number): string =>
+  new Date(Date.now() + days * DAY_MS - 60_000).toISOString().slice(0, 10);
+
+const MOBILE_UA =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+const BOT_UA =
+  'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
+
+const PRICING_SIGNUP_DONE: readonly Step[] = [
+  { path: '/pricing' },
+  { path: '/signup' },
+  { event: 'signup_completed' },
+];
+
+describe.concurrent('funnel', () => {
+  const env = inject('tinybird');
+
+  const session = (
+    scope: Scope,
+    touches: readonly Touch[],
+    extra: { location?: string; userAgent?: string; daysAgo?: number } = {}
+  ): readonly AnalyticsEventRow[] => {
+    const sessionId = crypto.randomUUID();
+    const start = new Date(Date.now() - (extra.daysAgo ?? 0) * DAY_MS);
+    return touches.map((touch, index) => {
+      const offsetSeconds = index * 30;
+      if ('page' in touch)
+        return createPageHitEvent({
+          ...scope,
+          pathname: touch.page,
+          sessionId,
+          offsetSeconds,
+          now: start,
+          ...(extra.location === undefined ? {} : { location: extra.location }),
+          ...(extra.userAgent === undefined
+            ? {}
+            : { userAgent: extra.userAgent }),
+        });
+      return createCustomEvent({
+        ...scope,
+        action: touch.event,
+        payload: touch.payload ?? {},
+        sessionId,
+        now: new Date(start.getTime() + offsetSeconds * 1000),
+      });
+    });
+  };
+
+  const funnelOf = (
+    scope: Scope,
+    steps: readonly Step[],
+    isReady: (rows: readonly StepRow[]) => boolean,
+    params: Record<string, string> = {}
+  ) =>
+    waitForRow(
+      () =>
+        pipeRows<StepRow>(env, 'funnel', {
+          tenant_id: scope.tenantId,
+          domain: scope.domain,
+          steps: JSON.stringify(steps),
+          ...params,
+        }),
+      isReady
+    );
+
+  const sessionsPerStep = (rows: readonly StepRow[]) =>
+    rows.map(row => [Number(row.step), Number(row.sessions)]);
+  const startedWith = (count: number) => (rows: readonly StepRow[]) =>
+    rows.length > 0 && Number(rows[0]?.sessions) >= count;
+
+  it('counts the sessions that reach each step in order, whatever they did in between', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, [
+        { page: '/pricing' },
+        { page: '/docs' },
+        { page: '/signup' },
+        { event: 'signup_completed' },
+      ]),
+      ...session(scope, [{ page: '/pricing' }, { page: '/signup' }]),
+      ...session(scope, [{ page: '/pricing' }, { page: '/about' }]),
+    ]);
+
+    const rows = await funnelOf(scope, PRICING_SIGNUP_DONE, startedWith(3));
+
+    expect(sessionsPerStep(rows)).toEqual([
+      [1, 3],
+      [2, 2],
+      [3, 1],
+    ]);
+  });
+
+  it('does not credit a step that happened before the step it follows', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, [{ page: '/signup' }, { page: '/pricing' }]),
+    ]);
+
+    const rows = await funnelOf(scope, PRICING_SIGNUP_DONE, startedWith(1));
+
+    expect(sessionsPerStep(rows)).toEqual([
+      [1, 1],
+      [2, 0],
+      [3, 0],
+    ]);
+  });
+
+  it('shows a step nobody reached, and leaves out sessions that never started the funnel', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, [{ page: '/pricing' }]),
+      ...session(scope, [{ page: '/signup' }, { event: 'signup_completed' }]),
+    ]);
+
+    const rows = await funnelOf(scope, PRICING_SIGNUP_DONE, startedWith(1));
+
+    expect(sessionsPerStep(rows)).toEqual([
+      [1, 1],
+      [2, 0],
+      [3, 0],
+    ]);
+  });
+
+  it('matches a step on an event pattern as goals do', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, [{ page: '/pricing' }, { event: 'Checkout_Paid' }]),
+      ...session(scope, [{ page: '/pricing' }, { event: 'checkout_failed' }]),
+    ]);
+
+    const rows = await funnelOf(
+      scope,
+      [
+        { path: '/pricing' },
+        {
+          events: [
+            {
+              op: 'starts_with',
+              values: ['checkout_'],
+              not: false,
+              ignore_case: true,
+            },
+            {
+              op: 'contains',
+              values: ['failed'],
+              not: true,
+              ignore_case: false,
+            },
+          ],
+        },
+      ],
+      startedWith(2)
+    );
+
+    expect(sessionsPerStep(rows)).toEqual([
+      [1, 2],
+      [2, 1],
+    ]);
+  });
+
+  it('treats a page with and without a trailing slash as the same step', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, [{ page: '/pricing/' }, { page: '/signup' }]),
+    ]);
+
+    const rows = await funnelOf(
+      scope,
+      [{ path: '/pricing' }, { path: '/signup/' }],
+      startedWith(1)
+    );
+
+    expect(sessionsPerStep(rows)).toEqual([
+      [1, 1],
+      [2, 1],
+    ]);
+  });
+
+  it('gives each step its share of the start, its share of the step before, and the sessions lost', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, [
+        { page: '/pricing' },
+        { page: '/signup' },
+        { event: 'signup_completed' },
+      ]),
+      ...session(scope, [{ page: '/pricing' }, { page: '/signup' }]),
+      ...session(scope, [{ page: '/pricing' }, { page: '/signup' }]),
+      ...session(scope, [{ page: '/pricing' }]),
+    ]);
+
+    const rows = await funnelOf(scope, PRICING_SIGNUP_DONE, startedWith(4));
+
+    expect(
+      rows.map(row => ({
+        step: Number(row.step),
+        percent_of_start: row.percent_of_start,
+        percent_of_previous: row.percent_of_previous,
+        dropped_sessions: Number(row.dropped_sessions),
+        bar_percent: row.bar_percent,
+      }))
+    ).toEqual([
+      {
+        step: 1,
+        percent_of_start: 100,
+        percent_of_previous: null,
+        dropped_sessions: 0,
+        bar_percent: 100,
+      },
+      {
+        step: 2,
+        percent_of_start: 75,
+        percent_of_previous: 75,
+        dropped_sessions: 1,
+        bar_percent: 75,
+      },
+      {
+        step: 3,
+        percent_of_start: 25,
+        percent_of_previous: 33.33,
+        dropped_sessions: 2,
+        bar_percent: 25,
+      },
+    ]);
+  });
+
+  it('compares each step with the period before, in points of the start', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, [{ page: '/pricing' }, { page: '/signup' }]),
+      ...session(scope, [{ page: '/pricing' }, { page: '/signup' }]),
+      ...session(scope, [{ page: '/pricing' }], { daysAgo: 8 }),
+      ...session(scope, [{ page: '/pricing' }, { page: '/signup' }], {
+        daysAgo: 8,
+      }),
+    ]);
+
+    const rows = await funnelOf(
+      scope,
+      [{ path: '/pricing' }, { path: '/signup' }],
+      r => startedWith(2)(r) && Number(r[0]?.previous_sessions) >= 2,
+      {
+        date_from: dayString(-6),
+        date_to: dayString(0),
+        include_previous_period: 'true',
+        compare_from: dayString(-13),
+        compare_to: dayString(-7),
+      }
+    );
+
+    expect(
+      rows.map(row => ({
+        step: Number(row.step),
+        sessions: Number(row.sessions),
+        previous_sessions: Number(row.previous_sessions),
+        previous_percent_of_start: row.previous_percent_of_start,
+        percent_of_start_change: row.percent_of_start_change,
+      }))
+    ).toEqual([
+      {
+        step: 1,
+        sessions: 2,
+        previous_sessions: 2,
+        previous_percent_of_start: 100,
+        percent_of_start_change: 0,
+      },
+      {
+        step: 2,
+        sessions: 2,
+        previous_sessions: 1,
+        previous_percent_of_start: 50,
+        percent_of_start_change: 50,
+      },
+    ]);
+  });
+
+  it('narrows the funnel to sessions that arrived from the filtered country', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, [{ page: '/pricing' }, { page: '/signup' }], {
+        location: 'ES',
+      }),
+      ...session(scope, [{ page: '/pricing' }], { location: 'ES' }),
+      ...session(scope, [{ page: '/pricing' }, { page: '/signup' }], {
+        location: 'US',
+      }),
+    ]);
+
+    const rows = await funnelOf(
+      scope,
+      [{ path: '/pricing' }, { path: '/signup' }],
+      startedWith(2),
+      { location: 'ES' }
+    );
+
+    expect(sessionsPerStep(rows)).toEqual([
+      [1, 2],
+      [2, 1],
+    ]);
+  });
+
+  it('narrows the funnel to sessions on the filtered device', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, [{ page: '/pricing' }, { page: '/signup' }], {
+        userAgent: MOBILE_UA,
+      }),
+      ...session(scope, [{ page: '/pricing' }]),
+    ]);
+
+    const rows = await funnelOf(
+      scope,
+      [{ path: '/pricing' }, { path: '/signup' }],
+      startedWith(1),
+      { device: 'mobile-ios' }
+    );
+
+    expect(sessionsPerStep(rows)).toEqual([
+      [1, 1],
+      [2, 1],
+    ]);
+  });
+
+  it('leaves bots out unless asked to include them', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, [{ page: '/pricing' }, { page: '/signup' }]),
+      ...session(scope, [{ page: '/pricing' }, { page: '/signup' }], {
+        userAgent: BOT_UA,
+      }),
+    ]);
+    const steps = [{ path: '/pricing' }, { path: '/signup' }];
+
+    const withBots = await funnelOf(scope, steps, startedWith(2), {
+      include_bots: '1',
+    });
+    const humans = await funnelOf(scope, steps, startedWith(1));
+
+    expect(sessionsPerStep(withBots)).toEqual([
+      [1, 2],
+      [2, 2],
+    ]);
+    expect(sessionsPerStep(humans)).toEqual([
+      [1, 1],
+      [2, 1],
+    ]);
+  });
+
+  it("never counts another tenant's sessions on the same domain", async () => {
+    const scope = createScope();
+    const rival = createRivalTenant(scope);
+    await ingestEvents(env, [
+      ...session(scope, [{ page: '/pricing' }]),
+      ...session(rival, [{ page: '/pricing' }, { page: '/signup' }]),
+    ]);
+    await funnelOf(
+      rival,
+      [{ path: '/pricing' }, { path: '/signup' }],
+      startedWith(1)
+    );
+
+    const rows = await funnelOf(
+      scope,
+      [{ path: '/pricing' }, { path: '/signup' }],
+      startedWith(1)
+    );
+
+    expect(sessionsPerStep(rows)).toEqual([
+      [1, 1],
+      [2, 0],
+    ]);
+  });
+
+  describe('refuses steps it cannot judge', () => {
+    const scope = createScope();
+    const refused = (steps: string) =>
+      pipeRows<StepRow>(env, 'funnel', {
+        tenant_id: scope.tenantId,
+        domain: scope.domain,
+        steps,
+      });
+
+    it.each([
+      ['a single step', JSON.stringify([{ path: '/a' }])],
+      [
+        'more than eight steps',
+        JSON.stringify(
+          Array.from({ length: 9 }, (_, index) => ({ path: `/p${index}` }))
+        ),
+      ],
+      [
+        'a step with two kinds',
+        JSON.stringify([{ path: '/a', event: 'x' }, { path: '/b' }]),
+      ],
+      [
+        'a step of an unknown kind',
+        JSON.stringify([{ page: '/a' }, { path: '/b' }]),
+      ],
+      [
+        'a step that repeats the one before',
+        JSON.stringify([{ path: '/a' }, { path: '/a' }]),
+      ],
+      ['text that is not a list', '{"path":"/a"}'],
+    ])('%s', async (_label, steps) => {
+      await expect(refused(steps)).rejects.toThrow(/steps/);
+    });
+  });
+});
