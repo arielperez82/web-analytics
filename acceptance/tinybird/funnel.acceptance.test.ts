@@ -1,6 +1,16 @@
 import { describe, expect, inject, it } from 'vitest';
 
 import {
+  MAX_FUNNEL_STEPS,
+  MAX_STEPS_PARAM_LENGTH,
+  MIN_FUNNEL_STEPS,
+} from '../../apps/dashboard/src/lib/funnel-steps';
+import {
+  FUNNEL_MAX_STEPS,
+  FUNNEL_MIN_STEPS,
+  FUNNEL_STEPS_MAX_LENGTH,
+} from '../../apps/tinybird/src/endpoints';
+import {
   type AnalyticsEventRow,
   createCustomEvent,
   createPageHitEvent,
@@ -452,6 +462,14 @@ describe.concurrent('funnel', () => {
       [1, 1],
       [2, 0],
     ]);
+  });
+
+  it('uses the same limits as the dashboard validator', () => {
+    expect([
+      FUNNEL_MIN_STEPS,
+      FUNNEL_MAX_STEPS,
+      FUNNEL_STEPS_MAX_LENGTH,
+    ]).toEqual([MIN_FUNNEL_STEPS, MAX_FUNNEL_STEPS, MAX_STEPS_PARAM_LENGTH]);
   });
 
   describe('refuses steps it cannot judge', () => {

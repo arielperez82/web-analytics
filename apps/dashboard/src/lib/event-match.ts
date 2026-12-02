@@ -101,10 +101,12 @@ const parseJson = (raw: string): unknown => {
   }
 };
 
+export const parseWireConditions = (raw: unknown): readonly EventCondition[] | string => toConditions(raw, fromWire);
+
 export const parseEventMatchParam = (raw: string): readonly EventCondition[] | string =>
   raw.length > MAX_MATCH_PARAM_LENGTH
     ? `the match is limited to ${MAX_MATCH_PARAM_LENGTH} characters`
-    : toConditions(parseJson(raw), fromWire);
+    : parseWireConditions(parseJson(raw));
 
 export const eventMatchParam = (conditions: readonly EventCondition[]): string =>
   JSON.stringify(
