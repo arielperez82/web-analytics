@@ -87,4 +87,55 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
       expect(result.status).toBe(200);
     }
   );
+
+  it('answers a compared funnel with its steps as the dashboard writes them', async () => {
+    const scope = createScope();
+    const sessionId = crypto.randomUUID();
+    await ingestEvents(env, [
+      createPageHitEvent({ ...scope, pathname: '/pricing', sessionId }),
+      createPageHitEvent({
+        ...scope,
+        pathname: '/signup',
+        sessionId,
+        offsetSeconds: 30,
+      }),
+    ]);
+    const today = new Date().toISOString().slice(0, 10);
+
+    const read = async () => {
+      const result = await proxyEndpoint(
+        {
+          name: 'funnel',
+          authenticated: true,
+          query: new URLSearchParams({
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            steps: JSON.stringify([{ path: '/pricing' }, { path: '/signup' }]),
+            date_from: today,
+            date_to: today,
+            include_previous_period: 'true',
+            compare: 'previous_period',
+          }),
+        },
+        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+      );
+      expect(result.status).toBe(200);
+      return (
+        result.body as {
+          data: readonly { sessions: number; previous_sessions: number }[];
+        }
+      ).data;
+    };
+
+    const rows = await waitForRow(read, data =>
+      data.some(row => Number(row.sessions) > 0)
+    );
+
+    expect(
+      rows.map(row => [Number(row.sessions), Number(row.previous_sessions)])
+    ).toEqual([
+      [1, 0],
+      [1, 0],
+    ]);
+  });
 });

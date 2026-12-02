@@ -396,6 +396,31 @@ describe("proxyEndpoint", () => {
     expect(calls[0]?.url).toBe(`http://tb.test/v0/pipes/${endpoint}.json?tenant_id=acme&limit=5&pathname=%2Fpricing`);
   });
 
+  it("allows the funnel and forwards its steps as the pipe reads them", async () => {
+    const { deps, calls } = createFakeDeps();
+    const steps = JSON.stringify([{ path: "/pricing" }, { events: [{ ignore_case: true, op: "starts_with", not: false, values: ["checkout_"] }] }]);
+    const result = await proxyEndpoint(request("funnel", new URLSearchParams({ steps, location: "ES" }).toString()), deps);
+    expect(result.status).toBe(200);
+    const forwarded = new URL(calls[0]?.url ?? "").searchParams;
+    expect(forwarded.get("tenant_id")).toBe(TENANT);
+    expect(forwarded.get("location")).toBe("ES");
+    expect(forwarded.get("steps")).toBe(
+      JSON.stringify([{ path: "/pricing" }, { events: [{ op: "starts_with", values: ["checkout_"], not: false, ignore_case: true }] }]),
+    );
+  });
+
+  it.each([
+    ["a single step", JSON.stringify([{ path: "/a" }])],
+    ["a malformed list", "[{"],
+  ])("refuses a funnel with %s and never calls Tinybird", async (_label, steps) => {
+    const { deps, calls } = createFakeDeps();
+    expect(await proxyEndpoint(request("funnel", new URLSearchParams({ steps }).toString()), deps)).toEqual({
+      status: 400,
+      body: { error: "Invalid steps" },
+    });
+    expect(calls).toHaveLength(0);
+  });
+
   it("rejects a chosen page longer than 1000 characters and accepts one of exactly 1000", async () => {
     const { deps } = createFakeDeps();
     expect(await proxyEndpoint(request("next_pages", `pathname=/${"a".repeat(1000)}`), deps)).toEqual({
