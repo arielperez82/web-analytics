@@ -342,6 +342,46 @@ describe.concurrent('funnel', () => {
     ]);
   });
 
+  it('judges a session by the country it arrived from, even when it moves on', async () => {
+    const scope = createScope();
+    const sessionId = crypto.randomUUID();
+    await ingestEvents(env, [
+      createPageHitEvent({
+        ...scope,
+        pathname: '/pricing',
+        sessionId,
+        location: 'ES',
+      }),
+      createPageHitEvent({
+        ...scope,
+        pathname: '/signup',
+        sessionId,
+        location: 'US',
+        offsetSeconds: 30,
+      }),
+    ]);
+    const steps = [{ path: '/pricing' }, { path: '/signup' }];
+
+    const arrivedFrom = await funnelOf(scope, steps, startedWith(1), {
+      location: 'ES',
+    });
+    const movedTo = await pipeRows<StepRow>(env, 'funnel', {
+      tenant_id: scope.tenantId,
+      domain: scope.domain,
+      steps: JSON.stringify(steps),
+      location: 'US',
+    });
+
+    expect(sessionsPerStep(arrivedFrom)).toEqual([
+      [1, 1],
+      [2, 1],
+    ]);
+    expect(sessionsPerStep(movedTo)).toEqual([
+      [1, 0],
+      [2, 0],
+    ]);
+  });
+
   it('narrows the funnel to sessions on the filtered device', async () => {
     const scope = createScope();
     await ingestEvents(env, [
