@@ -32,6 +32,8 @@ type StepRow = {
   previous_sessions?: number | string;
   previous_percent_of_start?: number | null;
   percent_of_start_change?: number | null;
+  sessions_change?: number | string;
+  sessions_growth_percent?: number | null;
 };
 
 type Step =
@@ -277,11 +279,12 @@ describe.concurrent('funnel', () => {
     ]);
   });
 
-  it('compares each step with the period before, in points of the start', async () => {
+  it('compares each step with the period before, in sessions and in points of the start', async () => {
     const scope = createScope();
     await ingestEvents(env, [
       ...session(scope, [{ page: '/pricing' }, { page: '/signup' }]),
       ...session(scope, [{ page: '/pricing' }, { page: '/signup' }]),
+      ...session(scope, [{ page: '/pricing' }], { daysAgo: 8 }),
       ...session(scope, [{ page: '/pricing' }], { daysAgo: 8 }),
       ...session(scope, [{ page: '/pricing' }, { page: '/signup' }], {
         daysAgo: 8,
@@ -291,7 +294,7 @@ describe.concurrent('funnel', () => {
     const rows = await funnelOf(
       scope,
       [{ path: '/pricing' }, { path: '/signup' }],
-      r => startedWith(2)(r) && Number(r[0]?.previous_sessions) >= 2,
+      r => startedWith(2)(r) && Number(r[0]?.previous_sessions) >= 3,
       {
         date_from: dayString(-6),
         date_to: dayString(0),
@@ -308,21 +311,27 @@ describe.concurrent('funnel', () => {
         previous_sessions: Number(row.previous_sessions),
         previous_percent_of_start: row.previous_percent_of_start,
         percent_of_start_change: row.percent_of_start_change,
+        sessions_change: Number(row.sessions_change),
+        sessions_growth_percent: row.sessions_growth_percent,
       }))
     ).toEqual([
       {
         step: 1,
         sessions: 2,
-        previous_sessions: 2,
+        previous_sessions: 3,
         previous_percent_of_start: 100,
         percent_of_start_change: 0,
+        sessions_change: -1,
+        sessions_growth_percent: -33.33,
       },
       {
         step: 2,
         sessions: 2,
         previous_sessions: 1,
-        previous_percent_of_start: 50,
-        percent_of_start_change: 50,
+        previous_percent_of_start: 33.33,
+        percent_of_start_change: 66.67,
+        sessions_change: 1,
+        sessions_growth_percent: 100,
       },
     ]);
   });

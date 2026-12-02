@@ -100,7 +100,7 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
         offsetSeconds: 30,
       }),
     ]);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Date(Date.now() - 60_000).toISOString().slice(0, 10);
 
     const read = async () => {
       const result = await proxyEndpoint(

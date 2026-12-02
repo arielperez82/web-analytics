@@ -2440,7 +2440,9 @@ ${comparedWindowSql}
             {% if ${isComparingSql} %},
             previous_sessions,
             ${funnelPercentSql("previous_sessions", "previous_start_sessions")} AS previous_percent_of_start,
-            if(isNull(percent_of_start) OR isNull(previous_percent_of_start), CAST(NULL AS Nullable(Float64)), round(percent_of_start - previous_percent_of_start, 2)) AS percent_of_start_change
+            if(isNull(percent_of_start) OR isNull(previous_percent_of_start), CAST(NULL AS Nullable(Float64)), round(percent_of_start - previous_percent_of_start, 2)) AS percent_of_start_change,
+            ${countChangeSql("sessions", "previous_sessions")} AS sessions_change,
+            ${growthPercentSql("sessions", "previous_sessions")} AS sessions_growth_percent
             {% end %}
         FROM (
             SELECT
