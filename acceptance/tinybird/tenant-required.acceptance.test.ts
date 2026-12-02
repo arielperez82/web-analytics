@@ -10,6 +10,8 @@ const OTHER_REQUIRED_PARAMS: Readonly<
 > = {
   conversions: { goal_path: '/thanks' },
   conversion_summary: { goal_path: '/thanks' },
+  next_pages: { pathname: '/a' },
+  previous_pages: { pathname: '/a' },
 };
 
 const endpoints = Object.values(pipes)
