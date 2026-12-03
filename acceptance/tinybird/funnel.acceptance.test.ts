@@ -530,6 +530,91 @@ describe.concurrent('funnel', () => {
     ]).toEqual([MIN_FUNNEL_STEPS, MAX_FUNNEL_STEPS, MAX_STEPS_PARAM_LENGTH]);
   });
 
+  it('judges a session by its first touch even when that touch is no step', async () => {
+    const scope = createScope();
+    const sessionId = crypto.randomUUID();
+    const hit = (pathname: string, location: string, offsetSeconds: number) =>
+      createPageHitEvent({
+        ...scope,
+        pathname,
+        location,
+        sessionId,
+        offsetSeconds,
+      });
+    await ingestEvents(env, [
+      hit('/blog', 'FR', 0),
+      hit('/pricing', 'US', 30),
+      hit('/signup', 'US', 60),
+    ]);
+    const steps = [{ path: '/pricing' }, { path: '/signup' }];
+
+    const fromFrance = await funnelOf(scope, steps, startedWith(1), {
+      location: 'FR',
+    });
+    const fromUs = await pipeRows<StepRow>(env, 'funnel', {
+      tenant_id: scope.tenantId,
+      domain: scope.domain,
+      steps: JSON.stringify(steps),
+      location: 'US',
+    });
+
+    expect(sessionsPerStep(fromFrance)).toEqual([
+      [1, 1],
+      [2, 1],
+    ]);
+    expect(sessionsPerStep(fromUs)).toEqual([
+      [1, 0],
+      [2, 0],
+    ]);
+  });
+
+  it('never joins steps taken in different sessions, nor counts events without a session', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, [{ page: '/pricing' }]),
+      ...session(scope, [{ page: '/signup' }]),
+      createPageHitEvent({ ...scope, pathname: '/pricing', sessionId: '' }),
+      createPageHitEvent({
+        ...scope,
+        pathname: '/signup',
+        sessionId: '',
+        offsetSeconds: 30,
+      }),
+    ]);
+
+    const rows = await funnelOf(
+      scope,
+      [{ path: '/pricing' }, { path: '/signup' }],
+      startedWith(1)
+    );
+
+    expect(sessionsPerStep(rows)).toEqual([
+      [1, 1],
+      [2, 0],
+    ]);
+  });
+
+  it('answers a funnel nobody started with a row per step and no shares', async () => {
+    const scope = createScope();
+
+    const rows = await pipeRows<StepRow>(env, 'funnel', {
+      tenant_id: scope.tenantId,
+      domain: scope.domain,
+      steps: JSON.stringify(PRICING_SIGNUP_DONE),
+    });
+
+    expect(rows).toEqual(
+      [1, 2, 3].map(step => ({
+        step,
+        sessions: 0,
+        percent_of_start: null,
+        percent_of_previous: null,
+        dropped_sessions: 0,
+        bar_percent: 0,
+      }))
+    );
+  });
+
   it('covers at most 366 days, so one request cannot scan years of events', async () => {
     const scope = createScope();
     const range = (days: number) =>
