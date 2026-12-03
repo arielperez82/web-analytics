@@ -135,6 +135,7 @@ test('the steps stay in the URL when the date range changes', async ({
   await expect(
     page.getByRole('list', { name: 'Funnel steps' }).getByRole('listitem')
   ).toHaveCount(3);
+  const firstFrom = api.requestsTo('funnel').at(-1)?.get('date_from');
 
   await page
     .getByRole('group', { name: 'Quick ranges' })
@@ -144,8 +145,10 @@ test('the steps stay in the URL when the date range changes', async ({
   await expect(page).toHaveURL(/days=30/);
   expect(new URL(page.url()).searchParams.get('steps')).toBe(STEPS);
   await expect
-    .poll(() => api.requestsTo('funnel').at(-1)?.get('steps'))
-    .not.toBeNull();
+    .poll(() => api.requestsTo('funnel').at(-1)?.get('date_from'))
+    .not.toBe(firstFrom);
+  const latest = api.requestsTo('funnel').at(-1);
+  expect(JSON.parse(latest?.get('steps') ?? 'null')).toEqual(JSON.parse(STEPS));
 });
 
 test('invalid steps explain what is wrong and ask the API for nothing', async ({
