@@ -98,4 +98,14 @@ describe("FunnelReport", () => {
     expect(await screen.findByText(/No sessions reached the first step/)).toBeTruthy();
     expect(screen.queryByRole("list", { name: "Funnel steps" })).toBeNull();
   });
+  it("drops the last funnel's figures as soon as the steps change", async () => {
+    installFakeApi({ funnel: rows });
+    const { rerender } = render(<FunnelReport state={stateWith(STEPS)} params={params} />);
+    await screen.findByText("1,200");
+
+    rerender(<FunnelReport state={stateWith('[{"path":"/blog"},{"event":"subscribe"}]')} params={params} />);
+
+    expect(screen.queryByText("1,200")).toBeNull();
+    expect(screen.queryByText("/pricing")).toBeNull();
+  });
 });

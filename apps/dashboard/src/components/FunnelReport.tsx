@@ -104,5 +104,5 @@ export const FunnelReport = ({ state, params, comparison }: FunnelReportProps) =
         </div>
       </Panel>
     );
-  return <FunnelResult steps={steps} params={params} comparison={comparison} />;
+  return <FunnelResult key={funnelStepsParam(steps)} steps={steps} params={params} comparison={comparison} />;
 };
