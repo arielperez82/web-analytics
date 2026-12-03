@@ -119,4 +119,16 @@ describe("FunnelReport", () => {
     expect(query?.get("include_previous_period")).toBeNull();
     expect(query?.get("compare")).toBeNull();
   });
+  it("still shows how the start changed when nobody started this period but some did before", async () => {
+    installFakeApi({
+      funnel: [
+        { step: 1, sessions: 0, percent_of_start: null, percent_of_previous: null, dropped_sessions: 0, bar_percent: 0, sessions_change: -40, sessions_growth_percent: -100, percent_of_start_change: null },
+        { step: 2, sessions: 0, percent_of_start: null, percent_of_previous: null, dropped_sessions: 0, bar_percent: 0, sessions_change: -10, sessions_growth_percent: -100, percent_of_start_change: null },
+      ],
+    });
+    render(<FunnelReport state={stateWith(STEPS)} params={params} comparison={comparison} />);
+
+    const empty = await screen.findByText(/No sessions reached the first step/);
+    expect(empty.closest("section")?.textContent).toContain("-100% (-40)");
+  });
 });

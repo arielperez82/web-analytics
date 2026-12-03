@@ -72,12 +72,16 @@ const FunnelResult = ({ steps, params, comparison }: { steps: readonly FunnelSte
     include_previous_period: comparison !== undefined ? "true" : undefined,
   });
   const rows = data ?? [];
-  const nobodyStarted = rows[0]?.sessions === 0;
+  const start = rows[0];
+  const nobodyStarted = start?.sessions === 0;
   return (
     <Panel title={TITLE}>
       <Status loading={loading} refreshing={refreshing} error={error} stale={data !== undefined} empty={data?.length === 0} onRetry={retry} />
       {nobodyStarted ? (
-        <p className="muted">No sessions reached the first step in this range. Try a wider range or fewer filters.</p>
+        <p className="muted">
+          No sessions reached the first step in this range. Try a wider range or fewer filters.{" "}
+          {comparison !== undefined && <StepChange row={start} first comparison={comparison} />}
+        </p>
       ) : (
         rows.length > 0 && <FunnelSteps steps={steps} rows={rows} comparison={comparison} />
       )}
