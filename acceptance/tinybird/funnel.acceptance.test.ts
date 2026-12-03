@@ -336,6 +336,55 @@ describe.concurrent('funnel', () => {
     ]);
   });
 
+  it('judges each period on its own events, so comparing never moves a session out of the current range', async () => {
+    const scope = createScope();
+    const midnight = new Date(
+      `${new Date().toISOString().slice(0, 10)}T00:00:00Z`
+    );
+    const today = midnight.toISOString().slice(0, 10);
+    const yesterday = new Date(midnight.getTime() - DAY_MS)
+      .toISOString()
+      .slice(0, 10);
+    const sessionId = crypto.randomUUID();
+    const at = (pathname: string, secondsFromMidnight: number) =>
+      createPageHitEvent({
+        ...scope,
+        pathname,
+        sessionId,
+        now: new Date(midnight.getTime() + 60_000 + secondsFromMidnight * 1000),
+      });
+    await ingestEvents(env, [
+      at('/pricing', -30),
+      at('/pricing', 30),
+      at('/signup', 60),
+    ]);
+    const steps = [{ path: '/pricing' }, { path: '/signup' }];
+    const day = { date_from: today, date_to: today };
+
+    const alone = await funnelOf(scope, steps, startedWith(1), day);
+    const compared = await funnelOf(scope, steps, startedWith(1), {
+      ...day,
+      include_previous_period: 'true',
+      compare_from: yesterday,
+      compare_to: yesterday,
+    });
+
+    expect(sessionsPerStep(alone)).toEqual([
+      [1, 1],
+      [2, 1],
+    ]);
+    expect(
+      compared.map(row => [
+        Number(row.step),
+        Number(row.sessions),
+        Number(row.previous_sessions),
+      ])
+    ).toEqual([
+      [1, 1, 1],
+      [2, 1, 0],
+    ]);
+  });
+
   it('narrows the funnel to sessions that arrived from the filtered country', async () => {
     const scope = createScope();
     await ingestEvents(env, [
