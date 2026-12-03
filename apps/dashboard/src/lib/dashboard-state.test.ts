@@ -285,3 +285,21 @@ describe("chosen page", () => {
   });
 });
 
+
+describe("funnel steps", () => {
+  it("are unset until given, and omitted from the URL", () => {
+    expect(parse("").steps).toBeUndefined();
+  });
+
+  it("are kept as written, even when invalid, so the funnel can say what is wrong", () => {
+    expect(parse("steps=%5B%7B%22path%22%3A%22%2F%22%7D%5D").steps).toBe('[{"path":"/"}]');
+    expect(parse("steps=nonsense").steps).toBe("nonsense");
+  });
+
+  it("survive a change of range", () => {
+    const state = { range: { days: 7 as const }, filters: {}, steps: '[{"path":"/"},{"event":"signup"}]' };
+    const next = parseState(new URLSearchParams(toSearch({ ...state, range: { days: 30 } })));
+    expect(next.steps).toBe(state.steps);
+    expect(next.range).toEqual({ days: 30 });
+  });
+});
