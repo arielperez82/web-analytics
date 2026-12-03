@@ -545,6 +545,19 @@ describe.concurrent('funnel', () => {
     await expect(range(367)).rejects.toThrow(/366 days/);
   });
 
+  it('takes a path the dashboard takes, counting characters rather than bytes', async () => {
+    const scope = createScope();
+    const longest = `/${'é'.repeat(199)}`;
+
+    await expect(
+      pipeRows<StepRow>(env, 'funnel', {
+        tenant_id: scope.tenantId,
+        domain: scope.domain,
+        steps: JSON.stringify([{ path: longest }, { path: '/b' }]),
+      })
+    ).resolves.toHaveLength(2);
+  });
+
   describe('refuses steps it cannot judge', () => {
     const scope = createScope();
     const refused = (steps: string) =>
