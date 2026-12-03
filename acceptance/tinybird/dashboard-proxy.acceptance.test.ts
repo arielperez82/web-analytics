@@ -91,7 +91,7 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
   it('answers a compared funnel with its steps as the dashboard writes them', async () => {
     const scope = createScope();
     const sessionId = crypto.randomUUID();
-    await ingestEvents(env, [
+    const events = [
       createPageHitEvent({ ...scope, pathname: '/pricing', sessionId }),
       createPageHitEvent({
         ...scope,
@@ -99,8 +99,10 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
         sessionId,
         offsetSeconds: 30,
       }),
-    ]);
-    const today = new Date(Date.now() - 60_000).toISOString().slice(0, 10);
+    ];
+    await ingestEvents(env, events);
+    const dayOf = (index: number) =>
+      (events[index]?.timestamp ?? '').slice(0, 10);
 
     const read = async () => {
       const result = await proxyEndpoint(
@@ -111,8 +113,8 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
             tenant_id: scope.tenantId,
             domain: scope.domain,
             steps: JSON.stringify([{ path: '/pricing' }, { path: '/signup' }]),
-            date_from: today,
-            date_to: today,
+            date_from: dayOf(0),
+            date_to: dayOf(1),
             include_previous_period: 'true',
             compare: 'previous_period',
           }),
