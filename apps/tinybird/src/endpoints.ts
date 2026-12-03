@@ -2337,8 +2337,8 @@ const funnelPercentSql = (part: string, whole: string): string =>
  * allowed in between, with each step's share of the start and of the step before, the sessions
  * lost on the way and, with a compared period, the same for that period. A step is a page path,
  * an event name or a list of event-name conditions, as goals take them. Filters judge the session
- * by where it first arrived from; bots are left out unless include_bots=1. Each session counts in
- * the period that holds its first event.
+ * by where it first arrived from; bots are left out unless include_bots=1. Each period is judged on
+ * its own events, so a session that crosses from the compared period into the range counts in both.
  */
 export const funnel = defineEndpoint("funnel", {
   description:
@@ -2363,12 +2363,12 @@ ${comparedWindowSql}
     node({
       name: "funnel_sessions",
       description:
-        "One row per session that did anything in either period: the period holding its first event, how far down the funnel it got, and where it first arrived from",
+        "One row per session and period it did anything in, judged on that period's events alone: how far down the funnel it got and where it first arrived from",
       sql: `
         WITH ${funnelStepsSql} AS funnel_steps
         SELECT
-            toUInt8(${withinPeriodSql("min(timestamp)", "current")}) AS in_current,
-            toUInt8(${withinPeriodSql("min(timestamp)", "previous")}) AS in_previous,
+            toUInt8(period = 'current') AS in_current,
+            toUInt8(period = 'previous') AS in_previous,
             windowFunnel(${SESSION_FUNNEL_UNIT.windowSeconds})(
                 timestamp,
                 ${funnelStepPositions.map(funnelStepMatchSql).join(",\n                ")}
@@ -2378,7 +2378,8 @@ ${comparedWindowSql}
             max(is_bot) AS is_bot
         FROM (
             SELECT tenant_id, domain, ${SESSION_FUNNEL_UNIT.keySql}, timestamp, action, location, user_agent, is_bot,
-                ${pathKey("pathname")} AS path_key
+                ${pathKey("pathname")} AS path_key,
+                if(${withinPeriodSql("timestamp", "current")}, 'current', 'previous') AS period
             FROM analytics_events
             WHERE action != 'web_vital'
                 AND ${SESSION_FUNNEL_UNIT.presentSql}
@@ -2387,7 +2388,7 @@ ${comparedWindowSql}
                 AND domain = {{ String(domain, description="Filter by domain") }}
                 {% end %}
         )
-        GROUP BY tenant_id, domain, ${SESSION_FUNNEL_UNIT.keySql}
+        GROUP BY tenant_id, domain, ${SESSION_FUNNEL_UNIT.keySql}, period
       `,
     }),
     node({
