@@ -421,6 +421,15 @@ describe("proxyEndpoint", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("refuses a funnel without steps and never calls Tinybird", async () => {
+    const { deps, calls } = createFakeDeps();
+    expect(await proxyEndpoint(request("funnel", "location=ES"), deps)).toEqual({
+      status: 400,
+      body: { error: "Missing steps" },
+    });
+    expect(calls).toHaveLength(0);
+  });
+
   it("rejects a chosen page longer than 1000 characters and accepts one of exactly 1000", async () => {
     const { deps } = createFakeDeps();
     expect(await proxyEndpoint(request("next_pages", `pathname=/${"a".repeat(1000)}`), deps)).toEqual({

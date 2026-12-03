@@ -229,6 +229,7 @@ export const proxyEndpoint = async (
   if (typeof conditions === "string")
     return { status: 400, body: { error: "Invalid goal_event_match" } };
   const rawSteps = query.get("steps");
+  if (name === "funnel" && rawSteps === null) return { status: 400, body: { error: "Missing steps" } };
   const steps = rawSteps === null ? undefined : parseFunnelSteps(rawSteps);
   if (typeof steps === "string")
     return { status: 400, body: { error: "Invalid steps" } };
