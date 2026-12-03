@@ -2273,6 +2273,7 @@ export const FUNNEL_MAX_STEPS = 8;
 export const FUNNEL_STEPS_MAX_LENGTH = 4000;
 const FUNNEL_STEP_PATH_MAX_LENGTH = 200;
 const FUNNEL_STEP_EVENT_MAX_LENGTH = 100;
+const FUNNEL_MAX_RANGE_DAYS = 366;
 type FunnelUnit = { readonly keySql: string; readonly presentSql: string; readonly windowSeconds: number };
 
 const SESSION_FUNNEL_UNIT: FunnelUnit = {
@@ -2317,6 +2318,11 @@ const funnelStepsGuardSql = `(SELECT throwIf(
                 'steps must be a list of ${FUNNEL_MIN_STEPS} to ${FUNNEL_MAX_STEPS} steps, each exactly one of a path, an event or a list of event conditions, with no step repeating the one before'
             ))`;
 
+const funnelRangeGuardSql = `(SELECT throwIf(
+                dateDiff('day', current_start_at, current_end_at, ${tzSql}) > ${FUNNEL_MAX_RANGE_DAYS},
+                'A funnel covers at most ${FUNNEL_MAX_RANGE_DAYS} days'
+            ) FROM date_calculations)`;
+
 const funnelStepMatchSql = (position: number): string => {
   const step = `funnel_steps[${position}]`;
   return `length(funnel_steps) >= ${position} AND multiIf(
@@ -2339,6 +2345,7 @@ const funnelPercentSql = (part: string, whole: string): string =>
  * an event name or a list of event-name conditions, as goals take them. Filters judge the session
  * by where it first arrived from; bots are left out unless include_bots=1. Each period is judged on
  * its own events, so a session that crosses from the compared period into the range counts in both.
+ * A range covers at most 366 days.
  */
 export const funnel = defineEndpoint("funnel", {
   description:
@@ -2388,6 +2395,7 @@ ${comparedWindowSql}
                 AND domain = {{ String(domain, description="Filter by domain") }}
                 {% end %}
                 AND ${funnelStepsGuardSql} = 0
+                AND ${funnelRangeGuardSql} = 0
         )
         GROUP BY tenant_id, domain, ${SESSION_FUNNEL_UNIT.keySql}, period
       `,

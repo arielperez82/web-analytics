@@ -530,6 +530,21 @@ describe.concurrent('funnel', () => {
     ]).toEqual([MIN_FUNNEL_STEPS, MAX_FUNNEL_STEPS, MAX_STEPS_PARAM_LENGTH]);
   });
 
+  it('covers at most 366 days, so one request cannot scan years of events', async () => {
+    const scope = createScope();
+    const range = (days: number) =>
+      pipeRows<StepRow>(env, 'funnel', {
+        tenant_id: scope.tenantId,
+        domain: scope.domain,
+        steps: JSON.stringify(PRICING_SIGNUP_DONE),
+        date_from: dayString(1 - days),
+        date_to: dayString(0),
+      });
+
+    await expect(range(366)).resolves.toHaveLength(3);
+    await expect(range(367)).rejects.toThrow(/366 days/);
+  });
+
   describe('refuses steps it cannot judge', () => {
     const scope = createScope();
     const refused = (steps: string) =>
