@@ -6,6 +6,7 @@ import { type ReactNode, useRef, useState } from "react";
 const ICONS = {
   chart: "M4 20V10M10 20V4M16 20v-8M22 20H2",
   gauge: "M4 18a8 8 0 1 1 16 0M12 18l4-6",
+  funnel: "M3 4h18l-7 8v6l-4 2v-8z",
   chevrons: "M9 6l6 6-6 6",
 } as const;
 
