@@ -7,43 +7,53 @@ Roadmap step 4, funnels. Decisions are in memory `funnels-and-conversion-paths`.
 
 ## Progress
 
-- Done (6 commits c95e79c..8c57783): `funnel` pipe plus acceptance tests; steps parsed from the URL (`funnel-steps.ts`);
-  proxy allowlist. Full Tinybird suite green at c95e79c. Later commits: only `funnel` and `dashboard-proxy` acceptance
-  tests re-run, plus dashboard unit tests.
-- Not started: slice 3, the funnel report UI. No Overview card (user decision).
-- Waiting on the user: entry point and compare visual (Open Questions).
+- Slices 1-2 (c95e79c..8c57783): `funnel` pipe and its acceptance tests; steps parsed from the URL
+  (`funnel-steps.ts`); proxy allowlist.
+- Slice 3, the report UI (2026-12-03), is done:
+  - `steps` lives in `DashboardState` as raw text and survives range, filter and compare changes.
+  - `/funnels` route and a sidebar entry "Funnels". The empty state links to an example funnel.
+  - `FunnelReport` draws left-to-right columns from `bar_percent` in a semantic `<ol>`, so every figure is visible
+    text and no keyboard handling is needed. Invalid steps show the parser's message and fetch nothing.
+  - Compare is a `ChangeBadge` per step: `sessions_change` on step 1, `percent_of_start_change` (pp) on later steps.
+    Both choices were confirmed by the user on 2026-12-03.
+- Review gate (`/review:review-changes`, diff-scope, Pass 1; Codex for code and tests, Claude for security). Every
+  Fix Required finding is fixed, each in its own commit:
+  - Each period is judged on its own events. A session crossing into the range counts in both periods, so comparing
+    never changes the current figures. User decision.
+  - A funnel covers at most 366 days, enforced in Tinybird. User decision.
+  - The steps and range guards run as scalar `throwIf` in `funnel_sessions`, before any events are read.
+  - A step path is measured with `lengthUTF8`, matching the dashboard's character count.
+  - The proxy refuses a funnel without `steps` with 400 "Missing steps"; it used to return 502.
+  - Changing the steps drops the old figures (`key` on the steps). An empty current period still shows the step-1
+    change.
+  - Tests added: exact length boundary, compare off, a new request after a range change, first touch before any step,
+    split sessions, events without a session, an empty scope, and the UTC-midnight flake in the proxy test.
 
 ## Key Anchors
 
-- `apps/tinybird/src/endpoints.ts` :: `funnel`, `SESSION_FUNNEL_UNIT`: the pipe; the unit and window are the seam for
-  visitor windows later.
-- `apps/dashboard/src/lib/funnel-steps.ts` :: `parseFunnelSteps`, `describeFunnelStep`: the only parser for URL, builder
-  and saved funnels.
-- `apps/dashboard/src/app/(dash)/reports/[report]/page.tsx`: how a report view reads URL params (copy for `steps`).
-- `apps/dashboard/src/components/LineChart.tsx`: accessibility pattern to copy (focusable columns, arrow and Home/End
-  keys, Escape).
-
-## Decision Rationale
-
-- Filters are judged on the session's first touch (argMin) and pinned by the ES→US test. A last-step filter would empty
-  every step before it.
-- No ghost bars. Compare is a `ChangeBadge` per step: `sessions_change` on step 1, `percent_of_start_change` on later
-  steps. Pending user OK.
-- Limits per adjacent step: overlapping steps can double-count, same-second ties are unordered, events without a session
-  id never count.
+- `apps/tinybird/src/endpoints.ts` :: `funnel`, `SESSION_FUNNEL_UNIT`, `funnelRangeGuardSql`, `funnelStepsGuardSql`.
+- `apps/dashboard/src/components/FunnelReport.tsx`; route `apps/dashboard/src/app/(dash)/funnels/page.tsx`.
+- `apps/dashboard/src/lib/funnel-steps.ts`: the only parser for URL, builder and saved funnels.
+- `acceptance/dashboard/funnels.acceptance.spec.ts`.
+- `playwright.dashboard.config.ts` ignores `**/.claude/**`, which covers this worktree. To run it here, use a local
+  config (excluded from git) that spreads the base config and sets `testIgnore: ['**/node_modules/**']`. Filter with
+  `dashboard/funnels`, because the worktree path itself contains "funnels".
 
 ## Next Steps
 
-1. Slice 3: Playwright spec first in `acceptance/dashboard`. Re-read memory `dashboard-target-design`.
-2. Funnel report: route, `steps` from the URL that survives date, filter and compare changes (unit test
-   `dashboard-state.ts`), states for invalid steps and no starts, full-width left-to-right bars from `bar_percent`,
-   geometry in `lib/`, labels via `describeFunnelStep` plus `middle-truncate`.
-3. `/review:review-changes` on slices 1-2. Full Playwright, dashboard unit and typecheck before push.
+1. A funnel range over 366 days (All Time on an old tenant, or a long custom range) gets the proxy's generic upstream
+   error. Decide: check the range in the proxy and return the message, or clamp All Time for funnels.
+2. Event-condition values are length-checked in bytes in SQL (`eventConditionsStructureSql`) and in UTF-16 units in
+   `event-match.ts`. This existed before the branch, and goals share it. Fixing it with `lengthUTF8` touches goals,
+   so it needs the user's approval.
+3. Push and open a PR after the full suites are green.
+4. Later: a builder UI that writes `steps`, saved funnels, visitor funnels with an N-day window, then the "paths to
+   conversion" report.
 
-## Open Questions
+## Decision Rationale
 
-- Entry point: no builder and no card yet. Proposed: a sidebar "Funnels" entry whose empty state links to one example
-  funnel.
-- Compare visual: badges (proposed) or ghost bars from `previous_percent_of_start`.
-- Proxy returns 502 for `funnel` without `steps`; not yet compared with `next_pages` without `pathname`.
+- Filters judge a session on its first known location (`argMin(location, (location = '', timestamp))`), within each
+  period. The ES→US test and the first-touch test pin this.
+- Limits per adjacent step: overlapping steps can double-count, same-second ties are unordered, and events without a
+  session id never count.
 - No beads DB in this repo (user's choice), so tasks are listed here.
