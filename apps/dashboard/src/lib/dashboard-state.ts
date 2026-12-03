@@ -44,6 +44,7 @@ export type DashboardState = {
   readonly tz?: string;
   readonly campaignBy?: readonly CampaignDimension[];
   readonly page?: string;
+  readonly steps?: string;
 };
 
 const FILTER_KEYS = ["location", "device", "browser"] as const;
@@ -80,6 +81,7 @@ export const parseState = (search: URLSearchParams): DashboardState => {
   const tz = search.get("tz");
   const campaignBy = parseCampaignDimensions(search.get("utm"));
   const page = parsePage(search.get("page"));
+  const steps = search.get("steps");
   return {
     range: parseRange(search),
     ...(tenant !== null ? { tenant } : {}),
@@ -88,6 +90,7 @@ export const parseState = (search: URLSearchParams): DashboardState => {
     ...(search.get("bots") === "1" ? { includeBots: true } : {}),
     ...(campaignBy !== undefined ? { campaignBy } : {}),
     ...(page !== undefined ? { page } : {}),
+    ...(steps ? { steps } : {}),
     ...(isCompare(search.get("compare")) ? { compare: search.get("compare") as Compare } : {}),
     ...(isGrain(search.get("grain")) ? { grain: search.get("grain") as Grain } : {}),
     filters: Object.fromEntries(
@@ -99,7 +102,7 @@ export const parseState = (search: URLSearchParams): DashboardState => {
   };
 };
 
-export const toSearch = ({ range, grain, compare, tenant, domain, filters, includeBots, tz, campaignBy, page }: DashboardState): string =>
+export const toSearch = ({ range, grain, compare, tenant, domain, filters, includeBots, tz, campaignBy, page, steps }: DashboardState): string =>
   new URLSearchParams([
     ...("from" in range
       ? [["from", range.from], ["to", range.to]]
@@ -116,6 +119,7 @@ export const toSearch = ({ range, grain, compare, tenant, domain, filters, inclu
     ...(compare ? [["compare", compare]] : []),
     ...(campaignBy !== undefined && !sameDimensions(campaignBy, DEFAULT_CAMPAIGN_DIMENSIONS) ? [["utm", campaignBy.join(",")]] : []),
     ...(page !== undefined ? [["page", page]] : []),
+    ...(steps ? [["steps", steps]] : []),
     ...FILTER_KEYS.flatMap((key) => {
       const value = filters[key];
       return value ? [[key, value]] : [];
