@@ -82,4 +82,14 @@ describe("Shell", () => {
     expect(screen.queryByRole("group", { name: "Quick ranges" })).toBeNull();
     expect(screen.queryByText("Showing all traffic.")).toBeNull();
   });
+  it("titles the funnels page, marks its sidebar entry and offers the comparison", async () => {
+    location.pathname = "/funnels";
+    renderShell();
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Funnels" })).toBeTruthy();
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(within(nav).getByRole("link", { name: "Funnels" }).getAttribute("aria-current")).toBe("page");
+    expect(within(nav).getByRole("link", { name: "Overview" }).getAttribute("aria-current")).toBeNull();
+    expect(screen.getByRole("group", { name: "Compare to" })).toBeTruthy();
+  });
 });
