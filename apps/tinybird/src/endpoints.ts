@@ -2303,7 +2303,7 @@ const funnelStepStructureSql = `arrayAll(
                     ${funnelStepsSql}
                 )`;
 
-const funnelStepsGuardSql = `throwIf(
+const funnelStepsGuardSql = `(SELECT throwIf(
                 NOT (
                     isValidJSON(${FUNNEL_STEPS_RAW})
                     AND JSONType(${FUNNEL_STEPS_RAW}) = 'Array'
@@ -2315,7 +2315,7 @@ const funnelStepsGuardSql = `throwIf(
                     )
                 ),
                 'steps must be a list of ${FUNNEL_MIN_STEPS} to ${FUNNEL_MAX_STEPS} steps, each exactly one of a path, an event or a list of event conditions, with no step repeating the one before'
-            )`;
+            ))`;
 
 const funnelStepMatchSql = (position: number): string => {
   const step = `funnel_steps[${position}]`;
@@ -2387,6 +2387,7 @@ ${comparedWindowSql}
                 {% if defined(domain) %}
                 AND domain = {{ String(domain, description="Filter by domain") }}
                 {% end %}
+                AND ${funnelStepsGuardSql} = 0
         )
         GROUP BY tenant_id, domain, ${SESSION_FUNNEL_UNIT.keySql}, period
       `,
@@ -2424,7 +2425,6 @@ ${comparedWindowSql}
             ARRAY JOIN range(1, toUInt64(level) + 1) AS step
             GROUP BY step
         ) AS reached ON reached.step = steps.step
-        WHERE ${funnelStepsGuardSql} = 0
       `,
     }),
     node({
