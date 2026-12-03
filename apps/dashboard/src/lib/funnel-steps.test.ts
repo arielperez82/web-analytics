@@ -34,6 +34,13 @@ describe("parseFunnelSteps", () => {
     expect(typeof parseFunnelSteps(raw)).toBe("string");
   });
 
+  it("takes valid steps up to exactly the length limit and refuses one character more", () => {
+    const steps = wire([{ path: "/a" }, { path: "/b" }]);
+    const padded = (length: number) => steps.padEnd(length, " ");
+    expect(parseFunnelSteps(padded(MAX_STEPS_PARAM_LENGTH))).toEqual([{ path: "/a" }, { path: "/b" }]);
+    expect(parseFunnelSteps(padded(MAX_STEPS_PARAM_LENGTH + 1))).toBe(`steps are limited to ${MAX_STEPS_PARAM_LENGTH} characters`);
+  });
+
   it("allows a step to come back later in the funnel", () => {
     expect(parseFunnelSteps(wire([{ path: "/a" }, { path: "/b" }, { path: "/a" }]))).toEqual([{ path: "/a" }, { path: "/b" }, { path: "/a" }]);
   });
