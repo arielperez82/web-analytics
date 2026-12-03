@@ -2294,7 +2294,7 @@ const funnelStepStructureSql = `arrayAll(
                         AND multiIf(
                             JSONHas(step, 'path'), JSONType(step, 'path') = 'String'
                                 AND startsWith(JSONExtractString(step, 'path'), '/')
-                                AND length(JSONExtractString(step, 'path')) <= ${FUNNEL_STEP_PATH_MAX_LENGTH},
+                                AND lengthUTF8(JSONExtractString(step, 'path')) <= ${FUNNEL_STEP_PATH_MAX_LENGTH},
                             JSONHas(step, 'event'), JSONType(step, 'event') = 'String'
                                 AND length(JSONExtractString(step, 'event')) BETWEEN 1 AND ${FUNNEL_STEP_EVENT_MAX_LENGTH},
                             JSONHas(step, 'events'), JSONType(step, 'events') = 'Array'
