@@ -49,34 +49,57 @@ Roadmap step 4, funnels. Decisions are in memory `funnels-and-conversion-paths`.
 
 ## Next Steps
 
-1. A funnel range over 366 days (All Time on an old tenant, or a long custom range) gets the proxy's generic upstream
-   error. Decide: check the range in the proxy and return the message, or clamp All Time for funnels.
-2. Event-condition values are length-checked in bytes in SQL (`eventConditionsStructureSql`) and in UTF-16 units in
-   `event-match.ts`. This existed before the branch, and goals share it. Fixing it with `lengthUTF8` touches goals,
-   so it needs the user's approval.
-3. Push and open a PR after the full suites are green.
-4. Suggestions from the final sweep, for the user to pick:
-   - Cost: with compare off, scan only the current range. The previous range is still read and funnelled today.
-   - Correctness:
-     - Key the result on the comparison as well, so a pending or failed refresh never shows the old delta under the
-       new compare label.
-     - Clip step labels to their column on a phone with 8 steps.
-     - Read `steps` only for the funnel in the proxy.
-     - Key event-condition steps by their fields rather than raw JSON, so key order cannot bypass the duplicate guard
-       on a direct pipe call.
-     - Cover exact `from_at`/`to_at` windows up to 366 days 23 hours. Either widen `windowFunnel` to 367 days or check
-       elapsed seconds.
-   - Tests:
-     - an 8-step funnel
-     - an asymmetric `not` fixture
-     - an unknown first touch
-     - the exact period boundaries
-     - fixtures that cannot be derived, so UI arithmetic would show
-     - SQL for an empty current period
-     - a fixed clock anchor
-     - compare off in the browser
-5. Later: a builder UI that writes `steps`, saved funnels, visitor funnels with an N-day window, then the "paths to
-   conversion" report.
+State on 2026-12-04: PR #166 (`feat/funnels`) is open on GitHub with CI green. The user said "Merged", but GitHub
+still showed it OPEN, so confirm with them. The follow-up work is on branch `feat/funnels-hardening`, stacked on
+`feat/funnels`. It is not pushed, and has no PR yet.
+
+Done on `feat/funnels-hardening`:
+
+- 29a9670 resolves the range decision.
+  - All Time sends `date_from=1970-01-01`, so every All Time funnel used to fail.
+  - The proxy now moves `date_from` to the tenant's first data, as it does for the daily series.
+  - It then refuses anything longer than 366 days with a 400: "A funnel covers at most 366 days; pick a shorter
+    range". Whole days are counted inclusively, exact windows in seconds.
+  - The report shows that message.
+  - `FUNNEL_MAX_RANGE_DAYS` is pinned between the proxy and the pipe by the parity test.
+- b7e4dce makes Tinybird check exact windows in seconds. `windowFunnel` keeps a day spare
+  (`FUNNEL_WINDOW_SECONDS`).
+- 4ef69e2 resolves the length decision.
+  - Paths and the steps param are counted in characters (`lib/characters.ts`). The goal path changes with it, as the
+    user approved.
+  - Event values and event-match lists need no change: values are ASCII-only (`PLAIN_VALUE`).
+  - Emoji boundary tests cover both the dashboard and the pipe.
+
+Remaining, in order. The user asked for "the suggestions you think we should address". Commit after each TDD cycle:
+
+1. Compare off: scan only the current range. Gate the WHERE in `funnel_sessions` on `isComparingSql`, and keep the
+   ARRAY JOIN.
+2. FunnelReport: key `FunnelResult` on `comparison?.compare` as well as the steps.
+3. Clip step labels to their column on a phone. Use CSS in `globals.css` `.funnel`, and add a Playwright per-step
+   containment check.
+4. Proxy: read and forward `steps` only for `funnel`. Move the funnel checks into one helper, since `proxyEndpoint` is
+   too complex.
+5. Key adjacent duplicate steps by their fields in SQL (`funnelStepKeySql`), with a reordered-keys test.
+6. Tests:
+   - an 8-step funnel
+   - an asymmetric `not` fixture
+   - an unknown first touch
+   - the exact period boundaries
+   - fixtures that cannot be derived, in the UI and Playwright
+   - SQL for an empty current period
+   - one session with previous-only, shared and current-only events
+   - compare off in the browser
+   - tighten the refusal regex
+7. Skipped on purpose:
+   - fixed clock anchor (a larger refactor)
+   - `page_hit` as a step (same as goals)
+   - `hrefFor` keeping steps (existing behaviour)
+8. Then run `/review:review-changes` on `feat/funnels..feat/funnels-hardening`.
+9. Write `final_sweep` evidence with base `$(git merge-base HEAD main)`.
+10. Push, and run `gh pr create --base feat/funnels`.
+11. Once #166 merges, restack per memory `pr-and-merge-workflow`.
+12. Later: a builder UI that writes `steps`, saved funnels, visitor funnels with an N-day window, then the "paths to
+    conversion" report.
 
 ## Decision Rationale
 
