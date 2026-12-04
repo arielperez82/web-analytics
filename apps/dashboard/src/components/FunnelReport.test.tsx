@@ -143,9 +143,9 @@ describe("FunnelReport", () => {
   });
   it("shows why a range is too long for a funnel", async () => {
     installFakeApi({ funnel: rows });
-    failOnce("funnel", () => true, { status: 400, error: "A funnel covers at most 366 days; pick a shorter range" });
+    failOnce("funnel", () => true, { status: 400, error: "A funnel covers at most 366 days" });
     render(<FunnelReport state={stateWith(STEPS)} params={params} />);
 
-    expect(await screen.findByText(/A funnel covers at most 366 days; pick a shorter range/)).toBeTruthy();
+    expect(await screen.findByText(/A funnel covers at most 366 days/)).toBeTruthy();
   });
 });
