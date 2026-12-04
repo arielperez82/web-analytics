@@ -443,7 +443,8 @@ describe("proxyEndpoint", () => {
   describe("a funnel's range", () => {
     const STEPS = JSON.stringify([{ path: "/pricing" }, { path: "/signup" }]);
     const TOO_LONG = { status: 400, body: { error: "A funnel covers at most 366 days; pick a shorter range" } };
-    const withFirstData = (firstSeen: readonly string[] | "fails") => {
+    type DomainRow = { readonly domain: string; readonly first_seen: string };
+    const withFirstData = (firstSeen: readonly (string | DomainRow)[] | "fails") => {
       const calls: string[] = [];
       const deps: ProxyDeps = {
         tinybird: { host: "http://tb.test", token: "secret-token" },
@@ -453,7 +454,7 @@ describe("proxyEndpoint", () => {
           if (String(url).includes("/domains.json"))
             return firstSeen === "fails"
               ? new Response("{}", { status: 500 })
-              : new Response(JSON.stringify({ data: firstSeen.map((first_seen) => ({ domain: "a.com", first_seen })) }), { status: 200 });
+              : new Response(JSON.stringify({ data: firstSeen.map((row) => (typeof row === "string" ? { domain: "a.com", first_seen: row } : row)) }), { status: 200 });
           return new Response(JSON.stringify({ data: [] }), { status: 200 });
         },
       };
@@ -467,6 +468,16 @@ describe("proxyEndpoint", () => {
       const result = await proxyEndpoint(funnel("date_from=1970-01-01&date_to=2026-11-18"), deps);
       expect(result.status).toBe(200);
       expect(funnelCalls(calls)).toHaveLength(1);
+      expect(new URL(funnelCalls(calls)[0] ?? "").searchParams.get("date_from")).toBe("2026-02-11");
+    });
+
+    it("starts All Time at the first data of the domain the funnel is narrowed to, not an older one beside it", async () => {
+      const { deps, calls } = withFirstData([
+        { domain: "old.com", first_seen: "2024-05-01 08:30:00" },
+        { domain: "new.com", first_seen: "2026-02-11 08:30:00" },
+      ]);
+      const result = await proxyEndpoint(funnel("date_from=1970-01-01&date_to=2026-11-18&domain=new.com"), deps);
+      expect(result.status).toBe(200);
       expect(new URL(funnelCalls(calls)[0] ?? "").searchParams.get("date_from")).toBe("2026-02-11");
     });
 
