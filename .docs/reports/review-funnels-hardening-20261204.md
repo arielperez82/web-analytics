@@ -84,3 +84,41 @@ Tests after round 3's fixes:
 
 - funnels Playwright: 8 passed.
 - `pnpm test:dashboard`: 1232 passed.
+
+## Owner decision: the pipe is the final arbiter
+
+The owner chose a different design from the one proposed above: "the pipe should be the final arbiter. The proxy is
+just an aid and should hold minimal business logic. This makes the pipe much more portable."
+
+- 824e628 removes the proxy's funnel range guard: the length check, the default bounds and the `to_at` forwarding.
+  F1 and TQ1 from round 3 go away with it.
+- A Tinybird 400 whose `error` contains one of the pipe's own throwIf messages is passed on as a 400 with only that
+  message. Every other non-OK reply stays a 502 "Upstream error".
+- f130365 pins the relay against real Tinybird Local.
+- Moving All Time (the first-data lookup) and the comparison window into the pipes is follow-up work, by the owner's
+  choice.
+
+## Round 4: the redesign
+
+Range `836a59c..a18b0f1`, Pass 1 only.
+
+- Security: Claude.
+- Code and test quality: one Codex seat.
+
+| ID        | Seat         | Location                                                 | Finding                                                                                                                            | Disposition                                    |
+| --------- | ------------ | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| R1        | code         | `apps/dashboard/src/lib/endpoint-proxy.ts:293`           | A funnel refusal message from another pipe (e.g. echoed in a `top_pages` search) is passed on                                      | Fixed in d1d306c: refusals are scoped per pipe |
+| R2        | test-quality | `apps/dashboard/src/lib/endpoint-proxy.test.ts:537`      | No test of a non-JSON body or a non-string `error` holding a known message                                                         | Tests added in d1d306c                         |
+| R3        | test-quality | `acceptance/tinybird/dashboard-proxy.acceptance.test.ts` | The acceptance tests did not prove that the pipe, not the proxy, refused                                                           | Fixed in 28f96b8                               |
+| R4        | code         | `apps/dashboard/src/lib/compare-window.ts:69`            | `windowSeconds` became dead code                                                                                                   | Removed in 7ed633e                             |
+| SEC-R4-01 | security     | `apps/dashboard/src/lib/endpoint-proxy.ts:229`           | Within one pipe, a user's own input echoed in a Tinybird error can relabel that user's own 400. No upstream text is ever passed on | Accepted (observation)                         |
+
+The `review-round-diff` circuit breaker could not be cleared through tooling, because that guard setting is off here.
+The escalation was resolved by the owner's design decision.
+
+Tests on the redesign:
+
+- `pnpm test:dashboard`: 1226 passed.
+- funnels Playwright: 8 passed.
+- dashboard-proxy and funnel acceptance against Tinybird Local: passed.
+- Test lint and format: clean.
