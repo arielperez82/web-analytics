@@ -442,7 +442,6 @@ describe("proxyEndpoint", () => {
 
   describe("a funnel's range", () => {
     const STEPS = JSON.stringify([{ path: "/pricing" }, { path: "/signup" }]);
-    const TOO_LONG = { status: 400, body: { error: "A funnel covers at most 366 days; pick a shorter range" } };
     type DomainRow = { readonly domain: string; readonly first_seen: string };
     const withFirstData = (firstSeen: readonly (string | DomainRow)[] | "fails") => {
       const calls: string[] = [];
@@ -494,40 +493,19 @@ describe("proxyEndpoint", () => {
       ]);
     });
 
-    it("refuses a history longer than 366 days with a message the report can show, and never asks for the funnel", async () => {
-      const { deps, calls } = withFirstData(["2024-05-01 08:30:00"]);
-      expect(await proxyEndpoint(funnel("date_from=1970-01-01&date_to=2026-11-18"), deps)).toEqual(TOO_LONG);
-      expect(funnelCalls(calls)).toHaveLength(0);
-    });
-
-    it("refuses All Time when the first day cannot be found", async () => {
+    it("leaves All Time as sent when the first day cannot be found, for the pipe to judge", async () => {
       const { deps, calls } = withFirstData("fails");
-      expect(await proxyEndpoint(funnel("date_from=1970-01-01&date_to=2026-11-18"), deps)).toEqual(TOO_LONG);
-      expect(funnelCalls(calls)).toHaveLength(0);
-    });
-
-    it("takes 366 days and refuses 367", async () => {
-      const { deps } = withFirstData([]);
-      expect((await proxyEndpoint(funnel("date_from=2025-11-18&date_to=2026-11-18"), deps)).status).toBe(200);
-      expect(await proxyEndpoint(funnel("date_from=2025-11-17&date_to=2026-11-18"), deps)).toEqual(TOO_LONG);
-    });
-
-    it.each([
-      ["date_from", "date_from=2010-1-1&date_to=2026-11-18"],
-      ["date_from", "date_from=2026-02-30&date_to=2026-11-18"],
-      ["date_to", "date_from=2026-11-01&date_to=tomorrow"],
-    ])("refuses a malformed %s with a 400 and never asks for the funnel (%s)", async (key, range) => {
-      const { deps, calls } = withFirstData([]);
-      expect(await proxyEndpoint(funnel(range), deps)).toEqual({ status: 400, body: { error: `Invalid ${key}` } });
-      expect(funnelCalls(calls)).toHaveLength(0);
+      expect((await proxyEndpoint(funnel("date_from=1970-01-01&date_to=2026-11-18"), deps)).status).toBe(200);
+      expect(new URL(funnelCalls(calls)[0] ?? "").searchParams.get("date_from")).toBe("1970-01-01");
     });
 
     it.each(["1999-02-31", "", "0x"])(
-      "refuses a malformed date_from before any data (%j) instead of moving it to the first data day, and never looks the first day up",
+      "never moves a malformed date_from (%j) to the first data day, and never looks the first day up",
       async (from) => {
         const { deps, calls } = withFirstData(["2026-02-11 08:30:00"]);
-        expect(await proxyEndpoint(funnel(`date_from=${from}&date_to=2026-11-18`), deps)).toEqual({ status: 400, body: { error: "Invalid date_from" } });
-        expect(calls).toHaveLength(0);
+        expect((await proxyEndpoint(funnel(`date_from=${from}&date_to=2026-11-18`), deps)).status).toBe(200);
+        expect(calls.filter((url) => url.includes("/domains.json"))).toHaveLength(0);
+        expect(new URL(funnelCalls(calls)[0] ?? "").searchParams.get("date_from")).toBe(from);
       },
     );
 
@@ -540,38 +518,27 @@ describe("proxyEndpoint", () => {
       expect(calls).toHaveLength(0);
     });
 
-    it("measures a missing date_to as today, so a long one-sided range is refused", async () => {
-      const { deps, calls } = withFirstData([]);
-      expect(await proxyEndpoint(funnel("date_from=2025-11-17"), deps)).toEqual(TOO_LONG);
-      expect(funnelCalls(calls)).toHaveLength(0);
-      expect((await proxyEndpoint(funnel("date_from=2025-11-18"), deps)).status).toBe(200);
+    const refusedBy = (status: number, error: string): ProxyDeps => ({
+      tinybird: { host: "http://tb.test", token: "secret-token" },
+      now: () => new Date("2026-11-18T10:20:00Z"),
+      fetch: async () => new Response(JSON.stringify({ error }), { status }),
     });
 
-    it("measures a missing date_from as six days before today, as the pipe does, so a far-off end is refused", async () => {
-      const { deps, calls } = withFirstData([]);
-      expect(await proxyEndpoint(funnel("date_to=2027-12-01"), deps)).toEqual(TOO_LONG);
-      expect(funnelCalls(calls)).toHaveLength(0);
-      expect((await proxyEndpoint(funnel("date_to=2027-11-12"), deps)).status).toBe(200);
+    it.each([
+      ["A funnel covers at most 366 days", "[Error] A funnel covers at most 366 days: while executing 'FUNCTION throwIf(greater(dateDiff('day', current_start_at, current_end_at)), 366))'. (FUNCTION_THROW_IF_VALUE_IS_NON_ZERO)"],
+      [
+        "steps must be a list of 2 to 8 steps, each exactly one of a path, an event or a list of event conditions, with no step repeating the one before",
+        "[Error] steps must be a list of 2 to 8 steps, each exactly one of a path, an event or a list of event conditions, with no step repeating the one before: while executing 'FUNCTION throwIf(...)'",
+      ],
+    ])("passes on the pipe's own refusal as a 400 with only its message: %s", async (message, upstream) => {
+      expect(await proxyEndpoint(funnel("date_from=2025-11-17&date_to=2026-11-18"), refusedBy(400, upstream))).toEqual({ status: 400, body: { error: message } });
     });
 
-    it("measures a missing date_to as today in UTC, as the pipe does, whatever the viewer's time zone", async () => {
-      const { deps } = withFirstData([]);
-      expect((await proxyEndpoint(funnel("date_from=2025-11-18&tz=Pacific/Kiritimati"), deps)).status).toBe(200);
-      expect(await proxyEndpoint(funnel("date_from=2025-11-17&tz=Pacific/Kiritimati"), deps)).toEqual(TOO_LONG);
-    });
-
-    it("sends the pipe the end it measured for an open exact window, so the hour turning in between cannot stretch it", async () => {
-      const { deps, calls } = withFirstData([]);
-      expect((await proxyEndpoint(funnel("from_at=2025-11-17T11:00:00Z"), deps)).status).toBe(200);
-      expect(new URL(funnelCalls(calls)[0] ?? "").searchParams.get("to_at")).toBe("2026-11-18T11:00:00Z");
-    });
-
-    it("measures an exact window in time, filling a missing end with the end of the current hour", async () => {
-      const { deps } = withFirstData([]);
-      expect((await proxyEndpoint(funnel("from_at=2025-11-17T11:00:00Z&to_at=2026-11-18T11:00:00Z"), deps)).status).toBe(200);
-      expect(await proxyEndpoint(funnel("from_at=2025-11-17T10:00:00Z&to_at=2026-11-18T11:00:00Z"), deps)).toEqual(TOO_LONG);
-      expect((await proxyEndpoint(funnel("from_at=2025-11-17T11:00:00Z"), deps)).status).toBe(200);
-      expect(await proxyEndpoint(funnel("from_at=2025-11-17T10:00:00Z"), deps)).toEqual(TOO_LONG);
+    it.each([
+      ["an unknown refusal", 400, "[Error] Missing columns: 'secret_column' while processing query: SELECT ..."],
+      ["a known message in a server failure", 500, "[Error] A funnel covers at most 366 days"],
+    ])("keeps %s from the pipe as a plain upstream error, so no query text reaches the browser", async (_label, status, upstream) => {
+      expect(await proxyEndpoint(funnel("date_from=2026-11-12&date_to=2026-11-18"), refusedBy(status, upstream))).toEqual({ status: 502, body: { error: "Upstream error" } });
     });
   });
 
