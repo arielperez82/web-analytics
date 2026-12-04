@@ -1,8 +1,7 @@
-import { closedWindow, COMPARE_PARAMS, type CompareChoice, comparedWindow, isCompareChoice, isDay, isValidInstant, lengthInDays, windowSeconds } from "./compare-window";
+import { closedWindow, COMPARE_PARAMS, type CompareChoice, comparedWindow, isCompareChoice, isDay, isValidInstant } from "./compare-window";
 import { eventMatchParam, parseEventMatchParam } from "./event-match";
 import { funnelStepsParam, parseFunnelSteps } from "./funnel-steps";
 import { isDenominator, isValidGoalEvent, isValidGoalPath } from "./goals";
-import { daysBefore } from "./time-range";
 import { isValidTimeZone, localDay } from "./time-zone";
 
 export const ALLOWED_ENDPOINTS: readonly string[] = [
@@ -204,24 +203,6 @@ const startingAtFirstData = async (
   return first && first > from ? new URLSearchParams([...query.entries()].map(([k, v]) => [k, k === "date_from" ? first : v])) : query;
 };
 
-export const FUNNEL_MAX_RANGE_DAYS = 366;
-const SECONDS_PER_DAY = 86_400;
-const TOO_LONG = `A funnel covers at most ${String(FUNNEL_MAX_RANGE_DAYS)} days; pick a shorter range`;
-
-const DEFAULT_RANGE_DAYS = 7;
-
-const funnelRangeProblem = (query: URLSearchParams, now: Date): string | undefined => {
-  const window = closedWindow({ window: windowOf(query), now });
-  const seconds = windowSeconds(window);
-  if (seconds !== undefined) return seconds > FUNNEL_MAX_RANGE_DAYS * SECONDS_PER_DAY ? TOO_LONG : undefined;
-  if (window.date_from !== undefined && !isDay(window.date_from)) return "Invalid date_from";
-  if (window.date_to !== undefined && !isDay(window.date_to)) return "Invalid date_to";
-  const pipeToday = localDay(now, "UTC");
-  const date_to = window.date_to ?? pipeToday;
-  const date_from = window.date_from ?? daysBefore(pipeToday, DEFAULT_RANGE_DAYS - 1);
-  return lengthInDays(date_from, date_to) > FUNNEL_MAX_RANGE_DAYS ? TOO_LONG : undefined;
-};
-
 const withFunnelSteps = (name: string, query: URLSearchParams): Checked => {
   if (name !== "funnel") return { query: new URLSearchParams([...query].filter(([key]) => key !== "steps")) };
   const raw = query.get("steps");
@@ -230,17 +211,23 @@ const withFunnelSteps = (name: string, query: URLSearchParams): Checked => {
   return typeof steps === "string" ? refused("Invalid steps") : { query: withParam(query, "steps", funnelStepsParam(steps)) };
 };
 
-const withMeasuredEnd = (name: string, query: URLSearchParams, now: Date): URLSearchParams => {
-  const { to_at } = closedWindow({ window: windowOf(query), now });
-  return name !== "funnel" || to_at === undefined || query.has("to_at") ? query : withParam(query, "to_at", to_at);
-};
-
-const funnelRangeError = (name: string, query: URLSearchParams, now: Date): string | undefined =>
-  name === "funnel" ? funnelRangeProblem(query, now) : undefined;
-
 const upstreamError: ProxyResult = {
   status: 502,
   body: { error: "Upstream error" },
+};
+
+const PIPE_REFUSALS: readonly string[] = [
+  "A funnel covers at most 366 days",
+  "steps must be a list of 2 to 8 steps, each exactly one of a path, an event or a list of event conditions, with no step repeating the one before",
+];
+
+const HTTP_BAD_REQUEST = 400;
+
+const pipeRefusal = async (response: Response): Promise<ProxyResult> => {
+  if (response.status !== HTTP_BAD_REQUEST) return upstreamError;
+  const { error } = (await response.json().catch(() => ({}))) as { error?: unknown };
+  const known = typeof error === "string" ? PIPE_REFUSALS.find((message) => error.includes(message)) : undefined;
+  return known === undefined ? upstreamError : { status: HTTP_BAD_REQUEST, body: { error: known } };
 };
 
 export const proxyEndpoint = async (
@@ -294,10 +281,7 @@ export const proxyEndpoint = async (
   const compared = comparedQuery(started, at);
   if ("error" in compared) return { status: 400, body: { error: compared.error } };
 
-  const measured = withMeasuredEnd(name, compared.query, at);
-  const tooLong = funnelRangeError(name, measured, at);
-  if (tooLong !== undefined) return { status: 400, body: { error: tooLong } };
-  const qs = forwardedQuery(measured, tenantId);
+  const qs = forwardedQuery(compared.query, tenantId);
   const url = pipeUrl(tinybird.host, name, qs);
 
   try {
@@ -306,7 +290,7 @@ export const proxyEndpoint = async (
     });
     return response.ok
       ? { status: 200, body: await response.json() }
-      : upstreamError;
+      : await pipeRefusal(response);
   } catch {
     return upstreamError;
   }
