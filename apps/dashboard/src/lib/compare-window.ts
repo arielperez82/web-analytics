@@ -66,9 +66,6 @@ const asIso = (instant: Date): string => `${instant.toISOString().slice(0, 19)}Z
 export const endOfCurrentHour = (now: Date): string =>
   asIso(new Date((Math.floor(now.getTime() / HOUR_MS) + 1) * HOUR_MS));
 
-export const windowSeconds = ({ from_at, to_at }: CurrentWindow): number | undefined =>
-  from_at !== undefined && to_at !== undefined ? (Date.parse(to_at) - Date.parse(from_at)) / 1000 : undefined;
-
 export const closedWindow = ({ window, now }: { readonly window: CurrentWindow; readonly now: Date }): CurrentWindow =>
   window.from_at !== undefined && window.to_at === undefined ? { ...window, to_at: endOfCurrentHour(now) } : window;
 
