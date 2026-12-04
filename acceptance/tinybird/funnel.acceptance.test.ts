@@ -58,6 +58,9 @@ const DAY_MS = 86_400_000;
 const dayString = (days: number): string =>
   new Date(Date.now() + days * DAY_MS - 60_000).toISOString().slice(0, 10);
 
+const STEPS_REFUSED =
+  /steps must be a list of 2 to 8 steps, each exactly one of a path, an event or a list of event conditions, with no step repeating the one before/;
+
 const MOBILE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
 const BOT_UA =
@@ -127,6 +130,18 @@ describe.concurrent('funnel', () => {
       steps,
     });
 
+  const hitsInOneSession = (scope: Scope) => {
+    const sessionId = crypto.randomUUID();
+    return (pathname: string, location: string, offsetSeconds: number) =>
+      createPageHitEvent({
+        ...scope,
+        pathname,
+        location,
+        sessionId,
+        offsetSeconds,
+      });
+  };
+
   const sessionsPerStep = (rows: readonly StepRow[]) =>
     rows.map(row => [Number(row.step), Number(row.sessions)]);
   const startedWith = (count: number) => (rows: readonly StepRow[]) =>
@@ -190,6 +205,7 @@ describe.concurrent('funnel', () => {
     await ingestEvents(env, [
       ...session(scope, [{ page: '/pricing' }, { event: 'Checkout_Paid' }]),
       ...session(scope, [{ page: '/pricing' }, { event: 'checkout_failed' }]),
+      ...session(scope, [{ page: '/pricing' }, { event: 'checkout_done' }]),
     ]);
 
     const rows = await funnelOf(
@@ -213,12 +229,12 @@ describe.concurrent('funnel', () => {
           ],
         },
       ],
-      startedWith(2)
+      startedWith(3)
     );
 
     expect(sessionsPerStep(rows)).toEqual([
-      [1, 2],
-      [2, 1],
+      [1, 3],
+      [2, 2],
     ]);
   });
 
@@ -580,15 +596,7 @@ describe.concurrent('funnel', () => {
 
   it('judges a session by its first touch even when that touch is no step', async () => {
     const scope = createScope();
-    const sessionId = crypto.randomUUID();
-    const hit = (pathname: string, location: string, offsetSeconds: number) =>
-      createPageHitEvent({
-        ...scope,
-        pathname,
-        location,
-        sessionId,
-        offsetSeconds,
-      });
+    const hit = hitsInOneSession(scope);
     await ingestEvents(env, [
       hit('/blog', 'FR', 0),
       hit('/pricing', 'US', 30),
@@ -663,6 +671,224 @@ describe.concurrent('funnel', () => {
     );
   });
 
+  it('counts all eight steps of the longest funnel', async () => {
+    const scope = createScope();
+    const pages = Array.from({ length: 8 }, (_, index) => `/step-${index + 1}`);
+    await ingestEvents(env, [
+      ...session(
+        scope,
+        pages.map(page => ({ page }))
+      ),
+      ...session(
+        scope,
+        pages.slice(0, 5).map(page => ({ page }))
+      ),
+    ]);
+
+    const rows = await funnelOf(
+      scope,
+      pages.map(path => ({ path })),
+      startedWith(2)
+    );
+
+    expect(sessionsPerStep(rows)).toEqual([
+      [1, 2],
+      [2, 2],
+      [3, 2],
+      [4, 2],
+      [5, 2],
+      [6, 1],
+      [7, 1],
+      [8, 1],
+    ]);
+  });
+
+  it('judges a session by the first country it is known to arrive from, past touches with no country', async () => {
+    const scope = createScope();
+    const hit = hitsInOneSession(scope);
+    await ingestEvents(env, [
+      hit('/pricing', '', 0),
+      hit('/signup', 'ES', 30),
+      hit('/done', 'US', 60),
+    ]);
+    const steps = [{ path: '/pricing' }, { path: '/signup' }];
+
+    const fromSpain = await funnelOf(scope, steps, startedWith(1), {
+      location: 'ES',
+    });
+    const fromUs = await pipeRows<StepRow>(env, 'funnel', {
+      tenant_id: scope.tenantId,
+      domain: scope.domain,
+      steps: JSON.stringify(steps),
+      location: 'US',
+    });
+
+    expect(sessionsPerStep(fromSpain)).toEqual([
+      [1, 1],
+      [2, 1],
+    ]);
+    expect(sessionsPerStep(fromUs)).toEqual([
+      [1, 0],
+      [2, 0],
+    ]);
+  });
+
+  it('puts an event at the first instant of a window in it, and one at its exclusive end outside it', async () => {
+    const scope = createScope();
+    const HOUR_MS = 3_600_000;
+    const end = new Date(
+      `${new Date().toISOString().slice(0, 13)}:00:00Z`
+    ).getTime();
+    const start = end - 2 * HOUR_MS;
+    const previousStart = start - 2 * HOUR_MS;
+    const startedAt = (ms: number) =>
+      createPageHitEvent({
+        ...scope,
+        pathname: '/pricing',
+        sessionId: crypto.randomUUID(),
+        now: new Date(ms + 60_000),
+      });
+    await ingestEvents(env, [
+      startedAt(previousStart - 1000),
+      startedAt(previousStart),
+      startedAt(start - 1000),
+      startedAt(start),
+      startedAt(end - 1000),
+      startedAt(end),
+    ]);
+    const iso = (ms: number) => new Date(ms).toISOString();
+
+    const rows = await funnelOf(
+      scope,
+      [{ path: '/pricing' }, { path: '/signup' }],
+      r => startedWith(2)(r) && Number(r[0]?.previous_sessions) >= 2,
+      {
+        from_at: iso(start),
+        to_at: iso(end),
+        compare_from_at: iso(previousStart),
+        compare_to_at: iso(start),
+      }
+    );
+
+    expect(
+      rows.map(row => [
+        Number(row.step),
+        Number(row.sessions),
+        Number(row.previous_sessions),
+      ])
+    ).toEqual([
+      [1, 2, 2],
+      [2, 0, 0],
+    ]);
+  });
+
+  it('answers a compared funnel nobody started this period with the start lost and no shares', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, [{ page: '/pricing' }, { page: '/signup' }], {
+        daysAgo: 9,
+      }),
+    ]);
+
+    const rows = await funnelOf(
+      scope,
+      [{ path: '/pricing' }, { path: '/signup' }],
+      r => Number(r[0]?.previous_sessions) >= 1,
+      {
+        date_from: dayString(-6),
+        date_to: dayString(0),
+        compare_from: dayString(-13),
+        compare_to: dayString(-7),
+      }
+    );
+
+    expect(
+      rows.map(row => ({
+        step: Number(row.step),
+        sessions: Number(row.sessions),
+        percent_of_start: row.percent_of_start,
+        previous_sessions: Number(row.previous_sessions),
+        previous_percent_of_start: row.previous_percent_of_start,
+        percent_of_start_change: row.percent_of_start_change,
+        sessions_change: Number(row.sessions_change),
+        sessions_growth_percent: row.sessions_growth_percent,
+      }))
+    ).toEqual([
+      {
+        step: 1,
+        sessions: 0,
+        percent_of_start: null,
+        previous_sessions: 1,
+        previous_percent_of_start: 100,
+        percent_of_start_change: null,
+        sessions_change: -1,
+        sessions_growth_percent: -100,
+      },
+      {
+        step: 2,
+        sessions: 0,
+        percent_of_start: null,
+        previous_sessions: 1,
+        previous_percent_of_start: 100,
+        percent_of_start_change: null,
+        sessions_change: -1,
+        sessions_growth_percent: -100,
+      },
+    ]);
+  });
+
+  it('judges one session on the events each period holds, when it has events only before, in both, and only in the range', async () => {
+    const scope = createScope();
+    const sessionId = crypto.randomUUID();
+    const hit = (pathname: string, daysAgo: number) =>
+      createPageHitEvent({
+        ...scope,
+        pathname,
+        sessionId,
+        now: new Date(Date.now() - daysAgo * DAY_MS),
+      });
+    await ingestEvents(env, [
+      hit('/pricing', 17),
+      hit('/signup', 10),
+      hit('/done', 2),
+    ]);
+    const overlapping = {
+      date_from: dayString(-13),
+      date_to: dayString(0),
+      compare_from: dayString(-20),
+      compare_to: dayString(-7),
+    };
+    const perPeriod = (rows: readonly StepRow[]) =>
+      rows.map(row => [
+        Number(row.step),
+        Number(row.sessions),
+        Number(row.previous_sessions),
+      ]);
+
+    const fromPricing = await funnelOf(
+      scope,
+      PRICING_SIGNUP_DONE.slice(0, 2).concat([{ path: '/done' }]),
+      r => Number(r[0]?.previous_sessions) >= 1,
+      overlapping
+    );
+    const fromSignup = await funnelOf(
+      scope,
+      [{ path: '/signup' }, { path: '/done' }],
+      r => startedWith(1)(r) && Number(r[0]?.previous_sessions) >= 1,
+      overlapping
+    );
+
+    expect(perPeriod(fromPricing)).toEqual([
+      [1, 0, 1],
+      [2, 0, 1],
+      [3, 0, 0],
+    ]);
+    expect(perPeriod(fromSignup)).toEqual([
+      [1, 1, 1],
+      [2, 1, 0],
+    ]);
+  });
+
   it('covers at most 366 days, so one request cannot scan years of events', async () => {
     const scope = createScope();
     const range = (days: number) =>
@@ -706,12 +932,14 @@ describe.concurrent('funnel', () => {
     await expect(funnel(list)).resolves.toHaveLength(2);
     await expect(
       funnel(JSON.stringify([{ path: `${longest}😀` }, { path: '/b' }]))
-    ).rejects.toThrow(/steps/);
+    ).rejects.toThrow(STEPS_REFUSED);
     await expect(funnel(padded(FUNNEL_STEPS_MAX_LENGTH))).resolves.toHaveLength(
       2
     );
     await expect(funnel(padded(FUNNEL_STEPS_MAX_LENGTH + 1))).rejects.toThrow(
-      /steps/
+      new RegExp(
+        `steps must be at most ${String(FUNNEL_STEPS_MAX_LENGTH)} characters`
+      )
     );
   });
 
@@ -794,7 +1022,7 @@ describe.concurrent('funnel', () => {
         ]),
       ],
     ])('%s', async (_label, steps) => {
-      await expect(refused(steps)).rejects.toThrow(/steps/);
+      await expect(refused(steps)).rejects.toThrow(STEPS_REFUSED);
     });
 
     it('takes adjacent condition steps that differ in a single field', async () => {
