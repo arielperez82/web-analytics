@@ -1,4 +1,4 @@
-import { type CompareChoice, closedWindow, COMPARE_PARAMS, comparedWindow, isCompareChoice, isValidInstant } from "./compare-window";
+import { type CompareChoice, closedWindow, COMPARE_PARAMS, comparedWindow, isCompareChoice, isValidInstant, lengthInDays, windowSeconds } from "./compare-window";
 import { eventMatchParam, parseEventMatchParam } from "./event-match";
 import { funnelStepsParam, parseFunnelSteps } from "./funnel-steps";
 import { isDenominator, isValidGoalEvent, isValidGoalPath } from "./goals";
@@ -163,7 +163,7 @@ const pagingError = (query: URLSearchParams): string | undefined => {
 
 const BEFORE_ANY_DATA = "2010-01-01";
 
-const DAILY_SERIES: readonly string[] = ["daily_series", "daily_engagement_series"];
+const STARTS_AT_FIRST_DATA: readonly string[] = ["daily_series", "daily_engagement_series", "funnel"];
 
 const pipeUrl = (host: string, name: string, qs: string): string =>
   [`${host}/v0/pipes/${name}.json`, qs].filter(Boolean).join("?");
@@ -193,9 +193,19 @@ const startingAtFirstData = async (
   deps: ProxyDeps,
 ): Promise<URLSearchParams> => {
   const from = query.get("date_from");
-  if (!DAILY_SERIES.includes(name) || from === null || from >= BEFORE_ANY_DATA) return query;
+  if (!STARTS_AT_FIRST_DATA.includes(name) || from === null || from >= BEFORE_ANY_DATA) return query;
   const first = await earliestDay(query, deps);
   return first && first > from ? new URLSearchParams([...query.entries()].map(([k, v]) => [k, k === "date_from" ? first : v])) : query;
+};
+
+export const FUNNEL_MAX_RANGE_DAYS = 366;
+const SECONDS_PER_DAY = 86_400;
+
+const isFunnelRangeTooLong = (query: URLSearchParams, now: Date): boolean => {
+  const window = closedWindow({ window: windowOf(query), now });
+  const seconds = windowSeconds(window);
+  if (seconds !== undefined) return seconds > FUNNEL_MAX_RANGE_DAYS * SECONDS_PER_DAY;
+  return window.date_from !== undefined && window.date_to !== undefined && lengthInDays(window.date_from, window.date_to) > FUNNEL_MAX_RANGE_DAYS;
 };
 
 const upstreamError: ProxyResult = {
@@ -253,10 +263,14 @@ export const proxyEndpoint = async (
 
   const matched = conditions === undefined ? query : withParam(query, "goal_event_match", eventMatchParam(conditions));
   const validated = steps === undefined ? matched : withParam(matched, "steps", funnelStepsParam(steps));
-  const compared = comparedQuery(validated, (now ?? (() => new Date()))());
+  const at = (now ?? (() => new Date()))();
+  const compared = comparedQuery(validated, at);
   if ("error" in compared) return { status: 400, body: { error: compared.error } };
 
-  const qs = forwardedQuery(await startingAtFirstData(name, compared.query, { tinybird, tenantId, fetch }), tenantId);
+  const started = await startingAtFirstData(name, compared.query, { tinybird, tenantId, fetch });
+  if (name === "funnel" && isFunnelRangeTooLong(started, at))
+    return { status: 400, body: { error: `A funnel covers at most ${String(FUNNEL_MAX_RANGE_DAYS)} days; pick a shorter range` } };
+  const qs = forwardedQuery(started, tenantId);
   const url = pipeUrl(tinybird.host, name, qs);
 
   try {
