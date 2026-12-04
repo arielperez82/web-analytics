@@ -541,8 +541,15 @@ describe("proxyEndpoint", () => {
       ["an unknown refusal", 400, "[Error] Missing columns: 'secret_column' while processing query: SELECT ..."],
       ["a known message in a server failure", 500, "[Error] A funnel covers at most 366 days"],
       ["a known message that is not a string", 400, ["A funnel covers at most 366 days"]],
+      ["a known message in another client error", 422, "[Error] A funnel covers at most 366 days"],
     ])("keeps %s from the pipe as a plain upstream error, so no query text reaches the browser", async (_label, status, upstream) => {
       expect(await proxyEndpoint(funnel("date_from=2026-11-12&date_to=2026-11-18"), refusedWith(status, upstream))).toEqual({ status: 502, body: { error: "Upstream error" } });
+    });
+
+    it("leaves an open exact window open, so the pipe closes it on its own clock", async () => {
+      const { deps, calls } = withFirstData([]);
+      expect((await proxyEndpoint(funnel("from_at=2025-11-17T11:00:00Z"), deps)).status).toBe(200);
+      expect(new URL(funnelCalls(calls)[0] ?? "").searchParams.has("to_at")).toBe(false);
     });
 
     it("keeps a refusal that is not JSON as a plain upstream error, even when it holds a known message", async () => {
