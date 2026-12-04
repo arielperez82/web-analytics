@@ -2386,8 +2386,12 @@ ${comparedWindowSql}
         FROM (
             SELECT tenant_id, domain, ${SESSION_FUNNEL_UNIT.keySql}, timestamp, action, location, user_agent, is_bot,
                 ${pathKey("pathname")} AS path_key,
-                if(${withinPeriodSql("timestamp", "current")}, 'current', 'previous') AS period
+                period
             FROM analytics_events
+            ARRAY JOIN arrayFilter(p -> p != '', [
+                if(${withinPeriodSql("timestamp", "current")}, 'current', ''),
+                if(${withinPeriodSql("timestamp", "previous")}, 'previous', '')
+            ]) AS period
             WHERE action != 'web_vital'
                 AND ${SESSION_FUNNEL_UNIT.presentSql}
                 AND ${withinEitherPeriodSql("timestamp")}${tenantScopeSql}
