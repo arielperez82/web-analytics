@@ -1,3 +1,4 @@
+import { characterCount } from "./characters";
 import { describeEventConditions, eventMatchParam, type EventCondition, MAX_MATCH_PARAM_LENGTH, parseConditionList } from "./event-match";
 
 export const DENOMINATORS = ["session", "visitor", "page_view", "none"] as const;
@@ -55,7 +56,7 @@ const FORBIDDEN_PATH_CHARACTERS = /[%?#]/;
 
 export const isValidGoalPath = (path: string): boolean =>
   path.startsWith("/") &&
-  path.length <= MAX_PATH_LENGTH &&
+  characterCount(path) <= MAX_PATH_LENGTH &&
   !FORBIDDEN_PATH_CHARACTERS.test(path);
 
 export const isValidGoalEvent = (event: string): boolean =>
