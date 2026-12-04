@@ -499,15 +499,17 @@ describe("proxyEndpoint", () => {
       expect(new URL(funnelCalls(calls)[0] ?? "").searchParams.get("date_from")).toBe("1970-01-01");
     });
 
-    it.each(["1999-02-31", "", "0x"])(
-      "never moves a malformed date_from (%j) to the first data day, and never looks the first day up",
-      async (from) => {
-        const { deps, calls } = withFirstData(["2026-02-11 08:30:00"]);
-        expect((await proxyEndpoint(funnel(`date_from=${from}&date_to=2026-11-18`), deps)).status).toBe(200);
-        expect(calls.filter((url) => url.includes("/domains.json"))).toHaveLength(0);
-        expect(new URL(funnelCalls(calls)[0] ?? "").searchParams.get("date_from")).toBe(from);
-      },
-    );
+    it.each([
+      ["date_from", "date_from=1999-02-31&date_to=2026-11-18"],
+      ["date_from", "date_from=&date_to=2026-11-18"],
+      ["date_from", "date_from=0x&date_to=2026-11-18"],
+      ["date_from", "date_from=2026-02-30&date_to=2026-11-18"],
+      ["date_to", "date_from=2026-11-01&date_to=tomorrow"],
+    ])("refuses a funnel with a malformed %s, before looking up the first day or asking the pipe (%s)", async (key, range) => {
+      const { deps, calls } = withFirstData(["2026-02-11 08:30:00"]);
+      expect(await proxyEndpoint(funnel(range), deps)).toEqual({ status: 400, body: { error: `Invalid ${key}` } });
+      expect(calls).toHaveLength(0);
+    });
 
     it("refuses a compared series whose malformed date_from comes before any data, as it did before All Time moved", async () => {
       const { deps, calls } = withFirstData(["2026-02-11 08:30:00"]);
