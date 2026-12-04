@@ -223,4 +223,26 @@ test('an eight-step funnel with long names does not scroll sideways on a phone',
     'document.documentElement.scrollWidth - document.documentElement.clientWidth'
   );
   expect(overflow).toBeLessThanOrEqual(0);
+  const items = await page
+    .getByRole('list', { name: 'Funnel steps' })
+    .getByRole('listitem')
+    .all();
+  const spills = await Promise.all(
+    items.map(async item => {
+      const column = await item.boundingBox();
+      const boxes = await Promise.all(
+        (await item.locator('*').all()).map(child => child.boundingBox())
+      );
+      return boxes
+        .filter(box => box !== null && box.width > 1)
+        .some(
+          box =>
+            column === null ||
+            box === null ||
+            box.x < column.x - 0.5 ||
+            box.x + box.width > column.x + column.width + 0.5
+        );
+    })
+  );
+  expect(spills).toEqual(Array.from({ length: 8 }, () => false));
 });
