@@ -122,3 +122,30 @@ Tests on the redesign:
 - funnels Playwright: 8 passed.
 - dashboard-proxy and funnel acceptance against Tinybird Local: passed.
 - Test lint and format: clean.
+
+## Malformed days: R1 restored as input validation
+
+Removing the proxy guard also removed R1's format check. Against real Tinybird, a malformed funnel day reached the pipe's
+`toDate`:
+
+- `2026-02-30` came back as a 200 over a shifted range.
+- An empty `date_from` came back as a 502.
+- `1999-02-31` came back as the range refusal.
+
+7842ebd restores a format check (`isDay`) on a funnel's `date_from` and `date_to`. It returns a 400 naming the field,
+before the first-data lookup. This is input validation, like the proxy's checks on `from_at`, `to_at` and `tz`. The pipe
+still decides the range. The acceptance tests in `dashboard-proxy.acceptance.test.ts` pin this against Tinybird Local.
+
+## Round 5: after round 4
+
+Range `a18b0f1..7842ebd`, one Codex seat (code and test quality). Nothing was fix-required.
+
+| ID       | Location                                                 | Finding                                                   | Disposition     |
+| -------- | -------------------------------------------------------- | --------------------------------------------------------- | --------------- |
+| TQ-R5-01 | `acceptance/tinybird/dashboard-proxy.acceptance.test.ts` | No test checks that an open exact window is left open     | Test in dff75d5 |
+| TQ-R5-02 | `apps/dashboard/src/lib/endpoint-proxy.test.ts:542`      | No test checks that a refusal is passed on only for a 400 | Test in dff75d5 |
+
+## Follow-up
+
+- Move All Time (the first-data lookup) and the comparison window from the proxy into the pipes, so the pipe owns the
+  range end to end. This was deferred by the owner's choice on 2026-12-04.
