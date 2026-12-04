@@ -19,12 +19,12 @@ const stateWith = (steps?: string): DashboardState => ({ range: { days: 30 }, fi
 
 const rows: readonly ApiRow[] = [
   { step: 1, sessions: 1200, percent_of_start: 100, percent_of_previous: null, dropped_sessions: 0, bar_percent: 100 },
-  { step: 2, sessions: 300, percent_of_start: 25, percent_of_previous: 25, dropped_sessions: 900, bar_percent: 37 },
-  { step: 3, sessions: 42, percent_of_start: 3.5, percent_of_previous: 14, dropped_sessions: 258, bar_percent: 9 },
+  { step: 2, sessions: 300, percent_of_start: 27, percent_of_previous: 28, dropped_sessions: 911, bar_percent: 37 },
+  { step: 3, sessions: 42, percent_of_start: 3.7, percent_of_previous: 14, dropped_sessions: 263, bar_percent: 9 },
 ];
 
 const compared: readonly ApiRow[] = [
-  { ...rows[0], sessions_change: 200, sessions_growth_percent: 20, percent_of_start_change: 0 },
+  { ...rows[0], sessions_change: 200, sessions_growth_percent: 21, percent_of_start_change: 0 },
   { ...rows[1], sessions_change: -100, sessions_growth_percent: -25, percent_of_start_change: -15 },
   { ...rows[2], sessions_change: 22, sessions_growth_percent: 110, percent_of_start_change: 1.5 },
 ];
@@ -61,10 +61,10 @@ describe("FunnelReport", () => {
     expect(first?.textContent).toContain("1,200");
     expect(first?.textContent).not.toContain("dropped");
     expect(second?.textContent).toContain("/pricing");
-    expect(second?.textContent).toContain("25% of start");
-    expect(second?.textContent).toContain("900 dropped");
+    expect(second?.textContent).toContain("27% of start");
+    expect(second?.textContent).toContain("911 dropped");
     expect(third?.textContent).toContain("signup");
-    expect(third?.textContent).toContain("3.5% of start");
+    expect(third?.textContent).toContain("3.7% of start");
     expect(second?.querySelector<HTMLElement>("[data-bar]")?.style.height).toBe("37%");
     const query = api.requestsTo("funnel")[0];
     expect(JSON.parse(query?.get("steps") ?? "null")).toEqual(JSON.parse(STEPS));
@@ -77,7 +77,7 @@ describe("FunnelReport", () => {
     render(<FunnelReport state={stateWith(STEPS)} params={params} comparison={comparison} />);
 
     const [first, second, third] = await stepItems();
-    expect(first?.textContent).toContain("+20% (+200)");
+    expect(first?.textContent).toContain("+21% (+200)");
     expect(second?.textContent).toContain("-15 pp");
     expect(second?.textContent).not.toContain("-100");
     expect(third?.textContent).toContain("+1.5 pp");
@@ -111,11 +111,11 @@ describe("FunnelReport", () => {
   it("drops the last comparison's changes as soon as the compared period changes", async () => {
     installFakeApi({ funnel: compared });
     const { rerender } = render(<FunnelReport state={stateWith(STEPS)} params={params} comparison={comparison} />);
-    await screen.findByText(/\+20% \(\+200\)/);
+    await screen.findByText(/\+21% \(\+200\)/);
 
     rerender(<FunnelReport state={stateWith(STEPS)} params={params} comparison={{ compare: "previous_year" }} />);
 
-    expect(screen.queryByText(/\+20% \(\+200\)/)).toBeNull();
+    expect(screen.queryByText(/\+21% \(\+200\)/)).toBeNull();
     expect(screen.queryByText("1,200")).toBeNull();
   });
   it("shows no change and asks for no comparison when compare is off, even if the API sent one", async () => {
@@ -123,7 +123,7 @@ describe("FunnelReport", () => {
     render(<FunnelReport state={stateWith(STEPS)} params={params} />);
 
     const [first, second] = await stepItems();
-    expect(first?.textContent).not.toContain("+20%");
+    expect(first?.textContent).not.toContain("+21%");
     expect(second?.textContent).not.toContain("-15 pp");
     const query = api.requestsTo("funnel")[0];
     expect(query?.get("include_previous_period")).toBeNull();

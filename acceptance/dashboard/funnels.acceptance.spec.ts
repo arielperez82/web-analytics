@@ -20,14 +20,14 @@ const funnelRows: readonly ApiRow[] = [
     previous_percent_of_start: 100,
     percent_of_start_change: 0,
     sessions_change: 200,
-    sessions_growth_percent: 20,
+    sessions_growth_percent: 21,
   },
   {
     step: 2,
     sessions: 300,
-    percent_of_start: 25,
-    percent_of_previous: 25,
-    dropped_sessions: 900,
+    percent_of_start: 27,
+    percent_of_previous: 28,
+    dropped_sessions: 911,
     bar_percent: 37,
     previous_sessions: 400,
     previous_percent_of_start: 40,
@@ -38,9 +38,9 @@ const funnelRows: readonly ApiRow[] = [
   {
     step: 3,
     sessions: 42,
-    percent_of_start: 3.5,
+    percent_of_start: 3.7,
     percent_of_previous: 14,
-    dropped_sessions: 258,
+    dropped_sessions: 263,
     bar_percent: 9,
     previous_sessions: 20,
     previous_percent_of_start: 2,
@@ -97,11 +97,11 @@ test('each step shows the API figures for sessions, share of the start and drop-
   await expect(steps.nth(0)).not.toContainText('dropped');
   await expect(steps.nth(1)).toContainText('/pricing');
   await expect(steps.nth(1)).toContainText('300');
-  await expect(steps.nth(1)).toContainText('25% of start');
-  await expect(steps.nth(1)).toContainText('900 dropped');
+  await expect(steps.nth(1)).toContainText('27% of start');
+  await expect(steps.nth(1)).toContainText('911 dropped');
   await expect(steps.nth(2)).toContainText('signup');
-  await expect(steps.nth(2)).toContainText('3.5% of start');
-  await expect(steps.nth(2)).toContainText('258 dropped');
+  await expect(steps.nth(2)).toContainText('3.7% of start');
+  await expect(steps.nth(2)).toContainText('263 dropped');
   await expect(steps.nth(1).locator('[data-bar]')).toHaveAttribute(
     'style',
     /height: 37%/
@@ -119,12 +119,29 @@ test('a compared funnel shows a change badge per step from the API', async ({
   const steps = page
     .getByRole('list', { name: 'Funnel steps' })
     .getByRole('listitem');
-  await expect(steps.nth(0)).toContainText('+20% (+200)');
+  await expect(steps.nth(0)).toContainText('+21% (+200)');
   await expect(steps.nth(1)).toContainText('-15 pp');
   await expect(steps.nth(2)).toContainText('+1.5 pp');
   const query = api.requestsTo('funnel').at(-1);
   expect(query?.get('include_previous_period')).toBe('true');
   expect(query?.get('compare')).toBe('previous_period');
+});
+
+test('a funnel with compare off shows no change and asks for no comparison', async ({
+  page,
+}) => {
+  const api = await stubApi(page, { funnel: funnelRows });
+  await openFunnel(page, `?compare=off&steps=${encodeURIComponent(STEPS)}`);
+
+  const steps = page
+    .getByRole('list', { name: 'Funnel steps' })
+    .getByRole('listitem');
+  await expect(steps.nth(1)).toContainText('27% of start');
+  await expect(steps.nth(0)).not.toContainText('+21% (+200)');
+  await expect(steps.nth(1)).not.toContainText('-15 pp');
+  const query = api.requestsTo('funnel').at(-1);
+  expect(query?.get('include_previous_period')).toBeNull();
+  expect(query?.get('compare')).toBeNull();
 });
 
 test('the steps stay in the URL when the date range changes', async ({
