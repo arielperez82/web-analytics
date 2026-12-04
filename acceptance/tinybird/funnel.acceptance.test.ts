@@ -752,8 +752,65 @@ describe.concurrent('funnel', () => {
         JSON.stringify([{ path: '/a' }, { path: '/a' }]),
       ],
       ['text that is not a list', '{"path":"/a"}'],
+      [
+        'an event step that repeats the one before with other spacing',
+        '[{"event":"signup"},{ "event" : "signup" }]',
+      ],
+      [
+        'conditions that repeat the step before in another order',
+        JSON.stringify([
+          {
+            events: [
+              {
+                op: 'starts_with',
+                values: ['checkout_', 'cart_'],
+                not: false,
+                ignore_case: true,
+              },
+              {
+                op: 'ends_with',
+                values: ['_test'],
+                not: true,
+                ignore_case: false,
+              },
+            ],
+          },
+          {
+            events: [
+              {
+                not: true,
+                ignore_case: false,
+                values: ['_test'],
+                op: 'ends_with',
+              },
+              {
+                ignore_case: true,
+                not: false,
+                op: 'starts_with',
+                values: ['cart_', 'checkout_'],
+              },
+            ],
+          },
+        ]),
+      ],
     ])('%s', async (_label, steps) => {
       await expect(refused(steps)).rejects.toThrow(/steps/);
+    });
+
+    it('takes adjacent condition steps that differ in a single field', async () => {
+      const condition = {
+        op: 'equals',
+        values: ['signup'],
+        ignore_case: false,
+      };
+      await expect(
+        refused(
+          JSON.stringify([
+            { events: [{ ...condition, not: false }] },
+            { events: [{ ...condition, not: true }] },
+          ])
+        )
+      ).resolves.toHaveLength(2);
     });
   });
 });
