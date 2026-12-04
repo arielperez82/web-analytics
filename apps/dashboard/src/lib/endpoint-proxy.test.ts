@@ -560,6 +560,12 @@ describe("proxyEndpoint", () => {
       expect(await proxyEndpoint(funnel("date_from=2025-11-17&tz=Pacific/Kiritimati"), deps)).toEqual(TOO_LONG);
     });
 
+    it("sends the pipe the end it measured for an open exact window, so the hour turning in between cannot stretch it", async () => {
+      const { deps, calls } = withFirstData([]);
+      expect((await proxyEndpoint(funnel("from_at=2025-11-17T11:00:00Z"), deps)).status).toBe(200);
+      expect(new URL(funnelCalls(calls)[0] ?? "").searchParams.get("to_at")).toBe("2026-11-18T11:00:00Z");
+    });
+
     it("measures an exact window in time, filling a missing end with the end of the current hour", async () => {
       const { deps } = withFirstData([]);
       expect((await proxyEndpoint(funnel("from_at=2025-11-17T11:00:00Z&to_at=2026-11-18T11:00:00Z"), deps)).status).toBe(200);
