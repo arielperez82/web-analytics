@@ -31,7 +31,7 @@ const DAYS_PER_WEEK = 7;
 const LAST_HOUR = 23;
 const LAST_MINUTE = 59;
 
-const isDay = (value: string | undefined): value is string => {
+export const isDay = (value: string | undefined): value is string => {
   if (value === undefined) return false;
   const year = PLAIN_DAY.exec(value)?.[1];
   return year !== undefined && Number(year) >= 1 && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && shifted(value, 0) === value;
