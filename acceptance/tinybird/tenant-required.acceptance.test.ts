@@ -3,7 +3,7 @@ import { describe, expect, inject, it } from 'vitest';
 import { pipes } from '../../apps/tinybird/src/client';
 import { queryPipe } from '../../testing/tinybird/helpers/tinybird-client';
 
-const ENDPOINTS_WITHOUT_A_TENANT = ['tenants'];
+const ENDPOINTS_WITHOUT_A_TENANT = ['tenants', 'compared_window'];
 
 const OTHER_REQUIRED_PARAMS: Readonly<
   Record<string, Readonly<Record<string, string>>>

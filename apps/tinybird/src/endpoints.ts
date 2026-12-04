@@ -230,6 +230,63 @@ ${comparedWindowSql}
 export type VisitorCountsParams = InferParams<typeof visitorCounts>;
 export type VisitorCountsOutput = InferOutputRow<typeof visitorCounts>;
 
+const ISO_INSTANT = "'%Y-%m-%dT%H:%i:%SZ'";
+
+/**
+ * Compared window - the window a request covers and the one it is compared with, worked out exactly as
+ * the comparing endpoints work them out, so a reader can show both without date arithmetic of its own.
+ */
+export const comparedWindow = defineEndpoint("compared_window", {
+  description:
+    "The window a request covers and the window it is compared with, as the comparing endpoints read them: days in tz or exact instants, compared by compare (previous_period, previous_week, previous_month or previous_year), by the compared bounds, or else with the equal-length period right before. Reads no data",
+  tokens: [{ token: dashboardToken, scope: "READ" }],
+  nodes: [
+    node({
+      name: "date_calculations",
+      description: "The range and the period it is compared with",
+      sql: `
+        SELECT
+            {% if defined(date_from) %} toDate({{ String(date_from, description="First day, inclusive") }}) {% else %} today() - 6 {% end %} AS current_start,
+            {% if defined(date_to) %} toDate({{ String(date_to, description="Last day, inclusive") }}) {% else %} today() {% end %} AS current_end,
+            current_start - (dateDiff('day', current_start, current_end) + 1) AS previous_start,
+${comparedWindowSql}
+      `,
+    }),
+    node({
+      name: "endpoint",
+      sql: `
+        SELECT
+            formatDateTime(current_start_at, ${ISO_INSTANT}, 'UTC') AS current_from_at,
+            formatDateTime(current_end_at, ${ISO_INSTANT}, 'UTC') AS current_to_at,
+            toString(toDate(previous_start_at, ${tzSql})) AS previous_from,
+            toString(toDate(subtractSeconds(previous_end_at, 1), ${tzSql})) AS previous_to,
+            formatDateTime(previous_start_at, ${ISO_INSTANT}, 'UTC') AS previous_from_at,
+            formatDateTime(previous_end_at, ${ISO_INSTANT}, 'UTC') AS previous_to_at
+        FROM date_calculations
+      `,
+    }),
+  ],
+  params: {
+    date_from: p.string().optional().describe("First day, inclusive"),
+    date_to: p.string().optional().describe("Last day, inclusive"),
+    include_previous_period: p.string().optional().describe("Include previous period"),
+    ...tzParam,
+    ...windowParams,
+    ...compareWindowParams,
+  },
+  output: {
+    current_from_at: t.string(),
+    current_to_at: t.string(),
+    previous_from: t.string(),
+    previous_to: t.string(),
+    previous_from_at: t.string(),
+    previous_to_at: t.string(),
+  },
+});
+
+export type ComparedWindowParams = InferParams<typeof comparedWindow>;
+export type ComparedWindowOutput = InferOutputRow<typeof comparedWindow>;
+
 const withinPeriodSql = (value: string, period: "current" | "previous"): string =>
   `${value} >= (SELECT ${period}_start_at FROM date_calculations) AND ${value} < (SELECT ${period}_end_at FROM date_calculations)`;
 

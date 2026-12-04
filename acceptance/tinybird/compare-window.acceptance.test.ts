@@ -50,6 +50,7 @@ type Scenario = {
   readonly name: string;
   readonly current: Params;
   readonly compared: Params;
+  readonly named: Params;
   readonly during: string;
   readonly before: string;
   readonly decoys: readonly string[];
@@ -60,6 +61,7 @@ const SCENARIOS: readonly Scenario[] = [
     name: 'days',
     current: { date_from: '2026-11-10', date_to: '2026-11-12' },
     compared: { compare_from: '2026-11-07', compare_to: '2026-11-09' },
+    named: { compare: 'previous_period' },
     during: '2026-11-11T12:00:00Z',
     before: '2026-11-08T12:00:00Z',
     decoys: ['2026-11-06T12:00:00Z', '2026-11-13T12:00:00Z'],
@@ -68,6 +70,7 @@ const SCENARIOS: readonly Scenario[] = [
     name: 'a single day',
     current: { date_from: '2026-11-10', date_to: '2026-11-10' },
     compared: { compare_from: '2026-11-03', compare_to: '2026-11-03' },
+    named: { compare: 'previous_week' },
     during: '2026-11-10T12:00:00Z',
     before: '2026-11-03T12:00:00Z',
     decoys: ['2026-11-04T12:00:00Z', '2026-11-02T12:00:00Z'],
@@ -79,6 +82,7 @@ const SCENARIOS: readonly Scenario[] = [
       compare_from_at: '2026-11-09T00:00:00Z',
       compare_to_at: '2026-11-10T00:00:00Z',
     },
+    named: { compare: 'previous_period' },
     during: '2026-11-10T12:00:00Z',
     before: '2026-11-09T12:00:00Z',
     decoys: ['2026-11-08T12:00:00Z', '2026-11-11T12:00:00Z'],
@@ -91,6 +95,7 @@ const SCENARIOS: readonly Scenario[] = [
       tz: NEW_YORK,
     },
     compared: { compare_from: '2026-10-26', compare_to: '2026-11-01' },
+    named: { compare: 'previous_week' },
     during: '2026-11-05T12:00:00Z',
     before: '2026-10-29T12:00:00Z',
     decoys: ['2026-10-24T12:00:00Z', '2026-11-10T12:00:00Z'],
@@ -350,19 +355,25 @@ describe.concurrent('the compared window', () => {
     );
 
     describe.each(SCENARIOS)('compared over $name', scenario => {
-      it('reads the figures of the compared window and nothing around it', async () => {
-        const scope = createScope();
-        await ingestFor(scope, scenario);
+      it.each([
+        ['the compared bounds', scenario.compared],
+        ['a named comparison', scenario.named],
+      ])(
+        'reads the figures of the window given by %s and nothing around it',
+        async (_how, compared) => {
+          const scope = createScope();
+          await ingestFor(scope, scenario);
 
-        const row = await rowFor(
-          scope,
-          { ...scenario.current, ...scenario.compared },
-          found => figures.previous(found) === figures.expectedPrevious
-        );
+          const row = await rowFor(
+            scope,
+            { ...scenario.current, ...compared },
+            found => figures.previous(found) === figures.expectedPrevious
+          );
 
-        expect(figures.current(row)).toBe(figures.expectedCurrent);
-        expect(figures.previous(row)).toBe(figures.expectedPrevious);
-      });
+          expect(figures.current(row)).toBe(figures.expectedCurrent);
+          expect(figures.previous(row)).toBe(figures.expectedPrevious);
+        }
+      );
     });
 
     describe('with no comparison asked for', () => {
