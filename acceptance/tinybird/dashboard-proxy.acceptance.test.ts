@@ -139,6 +139,35 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
     }
   );
 
+  it.each([
+    ['date_from', { date_from: '1999-02-31', date_to: '2026-11-18' }],
+    ['date_from', { date_from: '', date_to: '2026-11-18' }],
+    ['date_from', { date_from: '2026-02-30', date_to: '2026-11-18' }],
+    ['date_to', { date_from: '2026-11-01', date_to: 'tomorrow' }],
+  ])(
+    'refuses a funnel with a malformed %s as a 400 naming it',
+    async (key, range) => {
+      const scope = createScope();
+      const result = await proxyEndpoint(
+        {
+          name: 'funnel',
+          authenticated: true,
+          query: new URLSearchParams({
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            steps: JSON.stringify([{ path: '/pricing' }, { path: '/signup' }]),
+            ...range,
+          }),
+        },
+        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+      );
+      expect(result).toEqual({
+        status: 400,
+        body: { error: `Invalid ${key}` },
+      });
+    }
+  );
+
   it('answers a compared funnel with its steps as the dashboard writes them', async () => {
     const scope = createScope();
     const sessionId = crypto.randomUUID();

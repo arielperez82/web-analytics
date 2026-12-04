@@ -203,8 +203,12 @@ const startingAtFirstData = async (
   return first && first > from ? new URLSearchParams([...query.entries()].map(([k, v]) => [k, k === "date_from" ? first : v])) : query;
 };
 
-const withFunnelSteps = (name: string, query: URLSearchParams): Checked => {
+const FUNNEL_DAYS = ["date_from", "date_to"] as const;
+
+const checkedFunnel = (name: string, query: URLSearchParams): Checked => {
   if (name !== "funnel") return { query: new URLSearchParams([...query].filter(([key]) => key !== "steps")) };
+  const malformedDay = FUNNEL_DAYS.find((key) => query.has(key) && !isDay(optional(query, key)));
+  if (malformedDay !== undefined) return refused(`Invalid ${malformedDay}`);
   const raw = query.get("steps");
   if (raw === null) return refused("Missing steps");
   const steps = parseFunnelSteps(raw);
@@ -257,7 +261,7 @@ export const proxyEndpoint = async (
   const conditions = goalEventMatch === null ? undefined : parseEventMatchParam(goalEventMatch);
   if (typeof conditions === "string")
     return { status: 400, body: { error: "Invalid goal_event_match" } };
-  const funnel = withFunnelSteps(name, query);
+  const funnel = checkedFunnel(name, query);
   if ("error" in funnel) return { status: 400, body: { error: funnel.error } };
   const goalDenominator = query.get("goal_denominator");
   if (goalDenominator !== null && !isDenominator(goalDenominator))
