@@ -102,6 +102,7 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
     'passes on the pipe refusing %s as a 400 the report can show',
     async (_label, range) => {
       const scope = createScope();
+      const asked: string[] = [];
       const result = await proxyEndpoint(
         {
           name: 'funnel',
@@ -113,8 +114,22 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
             ...range,
           }),
         },
-        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+        {
+          tinybird: env,
+          fetch: async (url, init) => {
+            asked.push(String(url));
+            return fetch(url, init);
+          },
+        }
       );
+      const forwarded = asked
+        .filter(url => url.includes('/funnel.json'))
+        .map(url => Object.fromEntries(new URL(url).searchParams));
+      expect(
+        forwarded.map(params =>
+          Object.entries(params).filter(([key]) => key.startsWith('date_'))
+        )
+      ).toEqual([Object.entries(range)]);
       expect(result).toEqual({
         status: 400,
         body: {
