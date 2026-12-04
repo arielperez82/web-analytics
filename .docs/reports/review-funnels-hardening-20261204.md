@@ -59,3 +59,28 @@ A short range does not depend on the lookup, so F3 is not a defect.
 
 The full Tinybird acceptance suite passed against local Tinybird before these fixes: 914 passed, 8 skipped. The fixes
 change only the dashboard proxy.
+
+## Round 3: the fix commits — circuit breaker tripped
+
+Range `c621208..e8d9c57`, Pass 1 only.
+
+- Security: Claude, with no findings.
+- Code and test quality: one Codex seat.
+
+| ID  | Seat         | Location                                            | Finding                                                                                                                                                                          | Disposition |
+| --- | ------------ | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| F1  | code         | `apps/dashboard/src/lib/endpoint-proxy.ts:220`      | The proxy measures a missing `date_to` as UTC today, but the pipe evaluates `today()` later. A 366-day range accepted at 23:59 UTC is 367 days after midnight and returns a 502. | Escalated   |
+| TQ1 | test-quality | `apps/dashboard/src/lib/endpoint-proxy.test.ts:569` | No test sends an explicit `to_at` that differs from the generated hour end.                                                                                                      | Suggestion  |
+
+This is the third round in a row with new findings in the proxy range guard. Each fix has exposed another place where
+the proxy and the pipe measure a range differently: defaults, time zone, the hour boundary and now midnight. Patching
+stops here, and the design question goes to the owner.
+
+Proposed design: the proxy becomes the single source of the window it measured. For a funnel, it forwards every bound
+it filled in (`date_from`, `date_to`, or `to_at`), so the pipe never applies a default of its own. F4 already does this
+for `to_at`.
+
+Tests after round 3's fixes:
+
+- funnels Playwright: 8 passed.
+- `pnpm test:dashboard`: 1232 passed.
