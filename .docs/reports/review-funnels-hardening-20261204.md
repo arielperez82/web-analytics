@@ -26,3 +26,36 @@ selector resolved diff scope (risk low, no sensitive paths), so Pass 1 only.
 - semgrep and secret-scan ran with no findings.
 - eslint reported warnings only.
 - eslint-plugin-security and mutation-gate did not run, because their output was not valid JSON.
+
+## Round 2 — full branch
+
+Command: `/review:review-changes`, automatic scope. Range `4e26f4f..c621208`, the full branch after R1/R7. The panel
+selector resolved diff scope (risk low, no sensitive paths), so Pass 1 only.
+
+- security-assessor: Claude.
+- test-quality-reviewer: Codex.
+- code-reviewer: Codex.
+- `bucket-review-findings` kept nothing on overlap. All ten findings went to `review-finding-verifier` (Claude).
+- `review-round-diff` is turned off by its guard setting in this environment, so the churn check was done by hand.
+  This is the second round on the proxy range guard. Three findings are regressions from the R1/R7 commit. If a third
+  round finds more in `funnelRangeProblem` or `startingAtFirstData`, stop patching and escalate to a design review.
+
+| ID   | Seat         | Location                                            | Finding                                                                           | Grade       | Disposition                      |
+| ---- | ------------ | --------------------------------------------------- | --------------------------------------------------------------------------------- | ----------- | -------------------------------- |
+| SEC1 | security     | `apps/dashboard/src/lib/endpoint-proxy.ts:202`      | A malformed `date_from` before 2010 is moved to the first data day, not refused   | confirmed   | Fixed in ef63ebd                 |
+| TQ1  | test-quality | `apps/dashboard/src/lib/endpoint-proxy.ts:287`      | Same as SEC1                                                                      | downgrade   | Fixed with SEC1                  |
+| F2   | code         | `apps/dashboard/src/lib/endpoint-proxy.ts:204`      | Same as SEC1                                                                      | downgrade   | Fixed with SEC1                  |
+| F1   | code         | `apps/dashboard/src/lib/endpoint-proxy.ts:219`      | A missing `date_from` is measured as `date_to - 6`; the pipe uses `today() - 6`   | confirmed   | Fixed in 8ccdab3                 |
+| TQ2  | test-quality | `apps/dashboard/src/lib/endpoint-proxy.test.ts:538` | A missing `date_to` is measured in the viewer's zone; the pipe uses UTC `today()` | confirmed   | Fixed in 8ccdab3                 |
+| F4   | code         | `apps/dashboard/src/lib/endpoint-proxy.ts:216`      | An open exact window is measured to the end of the hour, but `to_at` is not sent  | confirmed   | Fixed in e8d9c57                 |
+| F5   | code         | `apps/dashboard/src/lib/endpoint-proxy.ts:221`      | A reversed range passes when compare is off; the pipe returns zero counts         | downgrade   | Suggestion, not fixed            |
+| F3   | code         | `apps/dashboard/src/lib/endpoint-proxy.ts:204`      | A short All Time range is forwarded when the first-data lookup fails              | rejected-fp | Intended contract                |
+| TQ3  | test-quality | `acceptance/tinybird/funnel.acceptance.test.ts:939` | The exact-window tests miss overruns shorter than an hour                         | rejected-fp | —                                |
+| TQ4  | test-quality | `apps/tinybird/src/endpoints.ts:2411`               | No test catches a scan of the previous period when compare is off                 | rejected-fp | The pipe already limits the scan |
+
+The round 2 brief said "All Time refused (400) when the first-data lookup fails". That overstated the contract. All Time
+is refused when the range is too long. A failed lookup leaves the range too long only when it started before any data.
+A short range does not depend on the lookup, so F3 is not a defect.
+
+The full Tinybird acceptance suite passed against local Tinybird before these fixes: 914 passed, 8 skipped. The fixes
+change only the dashboard proxy.
