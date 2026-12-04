@@ -43,7 +43,13 @@ export const removeFakeApi = (): void => {
   vi.unstubAllGlobals();
 };
 
-export const failOnce = (endpoint: string, only: (query: URLSearchParams) => boolean = () => true) => {
+type Failure = { readonly status: number; readonly error: string };
+
+export const failOnce = (
+  endpoint: string,
+  only: (query: URLSearchParams) => boolean = () => true,
+  failure: Failure = { status: 500, error: "warehouse down" },
+) => {
   const real = globalThis.fetch;
   const seen: boolean[] = [];
   vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
@@ -52,7 +58,7 @@ export const failOnce = (endpoint: string, only: (query: URLSearchParams) => boo
     const first = target && seen.length === 0;
     if (target) seen.push(true);
     return first
-      ? Promise.resolve(new Response(JSON.stringify({ error: "warehouse down" }), { status: 500 }))
+      ? Promise.resolve(new Response(JSON.stringify({ error: failure.error }), { status: failure.status }))
       : real(input, init);
   });
 };

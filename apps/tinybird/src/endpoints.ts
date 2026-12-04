@@ -2273,7 +2273,7 @@ export const FUNNEL_MAX_STEPS = 8;
 export const FUNNEL_STEPS_MAX_LENGTH = 4000;
 const FUNNEL_STEP_PATH_MAX_LENGTH = 200;
 const FUNNEL_STEP_EVENT_MAX_LENGTH = 100;
-const FUNNEL_MAX_RANGE_DAYS = 366;
+export const FUNNEL_MAX_RANGE_DAYS = 366;
 type FunnelUnit = { readonly keySql: string; readonly presentSql: string; readonly windowSeconds: number };
 
 const SESSION_FUNNEL_UNIT: FunnelUnit = {

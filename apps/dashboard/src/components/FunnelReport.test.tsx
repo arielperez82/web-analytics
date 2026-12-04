@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { DashboardState } from "@/lib/dashboard-state";
-import { type ApiRow, installFakeApi, removeFakeApi } from "@/test/fake-api";
+import { type ApiRow, failOnce, installFakeApi, removeFakeApi } from "@/test/fake-api";
 
 import { FunnelReport } from "./FunnelReport";
 
@@ -130,5 +130,12 @@ describe("FunnelReport", () => {
 
     const empty = await screen.findByText(/No sessions reached the first step/);
     expect(empty.closest("section")?.textContent).toContain("-100% (-40)");
+  });
+  it("shows why a range is too long for a funnel", async () => {
+    installFakeApi({ funnel: rows });
+    failOnce("funnel", () => true, { status: 400, error: "A funnel covers at most 366 days; pick a shorter range" });
+    render(<FunnelReport state={stateWith(STEPS)} params={params} />);
+
+    expect(await screen.findByText(/A funnel covers at most 366 days; pick a shorter range/)).toBeTruthy();
   });
 });

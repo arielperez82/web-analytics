@@ -430,6 +430,63 @@ describe("proxyEndpoint", () => {
     expect(calls).toHaveLength(0);
   });
 
+  describe("a funnel's range", () => {
+    const STEPS = JSON.stringify([{ path: "/pricing" }, { path: "/signup" }]);
+    const TOO_LONG = { status: 400, body: { error: "A funnel covers at most 366 days; pick a shorter range" } };
+    const withFirstData = (firstSeen: readonly string[] | "fails") => {
+      const calls: string[] = [];
+      const deps: ProxyDeps = {
+        tinybird: { host: "http://tb.test", token: "secret-token" },
+        now: () => new Date("2026-11-18T10:20:00Z"),
+        fetch: async (url) => {
+          calls.push(String(url));
+          if (String(url).includes("/domains.json"))
+            return firstSeen === "fails"
+              ? new Response("{}", { status: 500 })
+              : new Response(JSON.stringify({ data: firstSeen.map((first_seen) => ({ domain: "a.com", first_seen })) }), { status: 200 });
+          return new Response(JSON.stringify({ data: [] }), { status: 200 });
+        },
+      };
+      return { deps, calls };
+    };
+    const funnel = (range: string) => request("funnel", `${range}&${new URLSearchParams({ steps: STEPS }).toString()}`);
+    const funnelCalls = (calls: readonly string[]) => calls.filter((url) => url.includes("/funnel.json"));
+
+    it("starts All Time at the first day with data, so a young site's whole history fits", async () => {
+      const { deps, calls } = withFirstData(["2026-02-11 08:30:00"]);
+      const result = await proxyEndpoint(funnel("date_from=1970-01-01&date_to=2026-11-18"), deps);
+      expect(result.status).toBe(200);
+      expect(funnelCalls(calls)).toHaveLength(1);
+      expect(new URL(funnelCalls(calls)[0] ?? "").searchParams.get("date_from")).toBe("2026-02-11");
+    });
+
+    it("refuses a history longer than 366 days with a message the report can show, and never asks for the funnel", async () => {
+      const { deps, calls } = withFirstData(["2024-05-01 08:30:00"]);
+      expect(await proxyEndpoint(funnel("date_from=1970-01-01&date_to=2026-11-18"), deps)).toEqual(TOO_LONG);
+      expect(funnelCalls(calls)).toHaveLength(0);
+    });
+
+    it("refuses All Time when the first day cannot be found", async () => {
+      const { deps, calls } = withFirstData("fails");
+      expect(await proxyEndpoint(funnel("date_from=1970-01-01&date_to=2026-11-18"), deps)).toEqual(TOO_LONG);
+      expect(funnelCalls(calls)).toHaveLength(0);
+    });
+
+    it("takes 366 days and refuses 367", async () => {
+      const { deps } = withFirstData([]);
+      expect((await proxyEndpoint(funnel("date_from=2025-11-18&date_to=2026-11-18"), deps)).status).toBe(200);
+      expect(await proxyEndpoint(funnel("date_from=2025-11-17&date_to=2026-11-18"), deps)).toEqual(TOO_LONG);
+    });
+
+    it("measures an exact window in time, filling a missing end with the end of the current hour", async () => {
+      const { deps } = withFirstData([]);
+      expect((await proxyEndpoint(funnel("from_at=2025-11-17T11:00:00Z&to_at=2026-11-18T11:00:00Z"), deps)).status).toBe(200);
+      expect(await proxyEndpoint(funnel("from_at=2025-11-17T10:00:00Z&to_at=2026-11-18T11:00:00Z"), deps)).toEqual(TOO_LONG);
+      expect((await proxyEndpoint(funnel("from_at=2025-11-17T11:00:00Z"), deps)).status).toBe(200);
+      expect(await proxyEndpoint(funnel("from_at=2025-11-17T10:00:00Z"), deps)).toEqual(TOO_LONG);
+    });
+  });
+
   it("rejects a chosen page longer than 1000 characters and accepts one of exactly 1000", async () => {
     const { deps } = createFakeDeps();
     expect(await proxyEndpoint(request("next_pages", `pathname=/${"a".repeat(1000)}`), deps)).toEqual({
