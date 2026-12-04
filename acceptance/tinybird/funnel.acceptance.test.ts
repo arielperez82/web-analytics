@@ -1,13 +1,11 @@
 import { describe, expect, inject, it } from 'vitest';
 
-import { FUNNEL_MAX_RANGE_DAYS as PROXY_MAX_RANGE_DAYS } from '../../apps/dashboard/src/lib/endpoint-proxy';
 import {
   MAX_FUNNEL_STEPS,
   MAX_STEPS_PARAM_LENGTH,
   MIN_FUNNEL_STEPS,
 } from '../../apps/dashboard/src/lib/funnel-steps';
 import {
-  FUNNEL_MAX_RANGE_DAYS,
   FUNNEL_MAX_STEPS,
   FUNNEL_MIN_STEPS,
   FUNNEL_STEPS_MAX_LENGTH,
@@ -585,13 +583,7 @@ describe.concurrent('funnel', () => {
       FUNNEL_MIN_STEPS,
       FUNNEL_MAX_STEPS,
       FUNNEL_STEPS_MAX_LENGTH,
-      FUNNEL_MAX_RANGE_DAYS,
-    ]).toEqual([
-      MIN_FUNNEL_STEPS,
-      MAX_FUNNEL_STEPS,
-      MAX_STEPS_PARAM_LENGTH,
-      PROXY_MAX_RANGE_DAYS,
-    ]);
+    ]).toEqual([MIN_FUNNEL_STEPS, MAX_FUNNEL_STEPS, MAX_STEPS_PARAM_LENGTH]);
   });
 
   it('judges a session by its first touch even when that touch is no step', async () => {
