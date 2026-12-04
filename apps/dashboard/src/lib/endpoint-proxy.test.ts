@@ -96,14 +96,14 @@ describe("proxyEndpoint", () => {
     expect((await proxyEndpoint(request("kpis"), deps)).status).toBe(404);
   });
 
-  it("forwards the previous-period comparison flag with the window it compares", async () => {
+  it("forwards the previous-period comparison flag with the comparison it names", async () => {
     const { deps, calls } = createFakeDeps();
     await proxyEndpoint(
       request("top_pages", "date_from=2026-11-10&date_to=2026-11-16&include_previous_period=true&compare=previous_period"),
       deps,
     );
     expect(calls[0].url).toBe(
-      "http://tb.test/v0/pipes/top_pages.json?date_from=2026-11-10&date_to=2026-11-16&tenant_id=acme&include_previous_period=true&compare_from=2026-11-03&compare_to=2026-11-09",
+      "http://tb.test/v0/pipes/top_pages.json?date_from=2026-11-10&date_to=2026-11-16&tenant_id=acme&include_previous_period=true&compare=previous_period",
     );
   });
 
@@ -152,60 +152,57 @@ describe("proxyEndpoint", () => {
   describe("the compare choice", () => {
     const sentQuery = (calls: readonly Call[]) => new URL(calls[0].url).searchParams;
 
-    it("turns previous into the explicit days before, and never forwards the choice", async () => {
-      const { deps, calls } = createFakeDeps();
-      const result = await proxyEndpoint(
-        request("top_pages", "date_from=2026-11-10&date_to=2026-11-16&compare=previous_period&include_previous_period=true"),
-        deps,
-      );
-      expect(result.status).toBe(200);
-      expect(Object.fromEntries(sentQuery(calls))).toEqual({
-        date_from: "2026-11-10",
-        date_to: "2026-11-16",
-        tenant_id: TENANT,
-        include_previous_period: "true",
-        compare_from: "2026-11-03",
-        compare_to: "2026-11-09",
-      });
-    });
+    it.each(["previous_period", "previous_week", "previous_month", "previous_year"])(
+      "forwards %s as sent, for the pipe to work out the window it names",
+      async (choice) => {
+        const { deps, calls } = createFakeDeps();
+        const result = await proxyEndpoint(request("visitor_counts", `date_from=2026-11-10&date_to=2026-11-16&compare=${choice}`), deps);
+        expect(result.status).toBe(200);
+        expect(Object.fromEntries(sentQuery(calls))).toEqual({
+          date_from: "2026-11-10",
+          date_to: "2026-11-16",
+          tenant_id: TENANT,
+          compare: choice,
+        });
+      },
+    );
 
-    it("turns previous_week into the same days a week earlier", async () => {
-      const { deps, calls } = createFakeDeps();
-      await proxyEndpoint(request("visitor_counts", "date_from=2026-11-10&date_to=2026-11-16&compare=previous_week"), deps);
-      expect(sentQuery(calls).get("compare_from")).toBe("2026-11-03");
-      expect(sentQuery(calls).get("compare_to")).toBe("2026-11-09");
+    it("leaves an open exact window open, so the pipe closes it on its own clock", async () => {
+      const { deps, calls } = createFakeDeps({ now: () => new Date("2026-11-18T16:20:00Z") });
+      await proxyEndpoint(request("top_pages", "from_at=2026-11-17T17:00:00Z&tz=UTC&compare=previous_week"), deps);
+      expect(Object.fromEntries(sentQuery(calls))).toEqual({ from_at: "2026-11-17T17:00:00Z", tz: "UTC", tenant_id: TENANT, compare: "previous_week" });
     });
 
     it.each([
-      ["previous_month", "2026-10-10", "2026-10-16"],
-      ["previous_year", "2025-11-10", "2025-11-16"],
-    ])("turns %s into the same span a calendar unit earlier", async (choice, from, to) => {
+      ["only a start day", "date_from=2026-11-10"],
+      ["an end before the start", "date_from=2026-11-10&date_to=2026-11-09"],
+      ["an exact end before the exact start", "from_at=2026-11-11T00:00:00Z&to_at=2026-11-10T00:00:00Z"],
+    ])("leaves a window with %s for the pipe to judge", async (_name, window) => {
       const { deps, calls } = createFakeDeps();
-      await proxyEndpoint(request("visitor_counts", `date_from=2026-11-10&date_to=2026-11-16&compare=${choice}`), deps);
-      expect(sentQuery(calls).get("compare_from")).toBe(from);
-      expect(sentQuery(calls).get("compare_to")).toBe(to);
+      expect((await proxyEndpoint(request("top_pages", `${window}&compare=previous_period`), deps)).status).toBe(200);
+      expect(calls).toHaveLength(1);
     });
 
-    it("turns an exact window into an exact compared window in the request zone", async () => {
-      const { deps, calls } = createFakeDeps();
-      await proxyEndpoint(
-        request(
-          "engagement",
-          "from_at=2026-11-08T05:00:00Z&to_at=2026-11-09T05:00:00Z&tz=America/New_York&compare=previous_week",
-        ),
-        deps,
-      );
-      expect(sentQuery(calls).get("compare_from_at")).toBe("2026-11-01T04:00:00Z");
-      expect(sentQuery(calls).get("compare_to_at")).toBe("2026-11-02T04:00:00Z");
-      expect(sentQuery(calls).has("compare_from")).toBe(false);
-    });
+    const refusing = (error: string) =>
+      createFakeDeps({ fetch: async () => new Response(JSON.stringify({ error: `[Error] ${error}: while executing 'FUNCTION throwIf(...)'` }), { status: 400 }) });
 
-    it("ends an open exact window at the end of the current hour, so both windows are explicit and as long", async () => {
-      const { deps, calls } = createFakeDeps({ now: () => new Date("2026-11-18T16:20:00Z") });
-      await proxyEndpoint(request("top_pages", "from_at=2026-11-17T17:00:00Z&compare=previous_period"), deps);
-      expect(sentQuery(calls).get("to_at")).toBe("2026-11-18T17:00:00Z");
-      expect(sentQuery(calls).get("compare_from_at")).toBe("2026-11-16T17:00:00Z");
-      expect(sentQuery(calls).get("compare_to_at")).toBe("2026-11-17T17:00:00Z");
+    it.each(["compare needs a window that ends after it starts", "The compared period would start before 1970"])(
+      "passes on the pipe's refusal of a comparison as a 400 with only its message: %s",
+      async (message) => {
+        const { deps } = refusing(message);
+        expect(await proxyEndpoint(request("top_pages", "date_from=2026-11-10&date_to=2026-11-09&compare=previous_period"), deps)).toEqual({
+          status: 400,
+          body: { error: message },
+        });
+      },
+    );
+
+    it("keeps a comparison refusal from a request that did not compare as a plain upstream error", async () => {
+      const { deps } = refusing("compare needs a window that ends after it starts");
+      expect(await proxyEndpoint(request("top_pages", "date_from=2026-11-10&date_to=2026-11-09"), deps)).toEqual({
+        status: 502,
+        body: { error: "Upstream error" },
+      });
     });
 
     it.each(["", "yesterday", "PREVIOUS", "off", "previous", "last_week", "previous_week,previous_month"])(
@@ -222,21 +219,6 @@ describe("proxyEndpoint", () => {
     );
 
     it.each([
-      ["only a start day", "date_from=2026-11-10"],
-      ["only an end day", "date_to=2026-11-10"],
-      ["no window", ""],
-      ["an end instant without a start", "to_at=2026-11-10T00:00:00Z"],
-      ["an end before the start", "date_from=2026-11-10&date_to=2026-11-09"],
-      ["a day the calendar does not have", "date_from=2026-02-29&date_to=2026-03-02"],
-      ["an exact end before the exact start", "from_at=2026-11-11T00:00:00Z&to_at=2026-11-10T00:00:00Z"],
-    ])("refuses a window with %s, naming the problem", async (_name, window) => {
-      const { deps, calls } = createFakeDeps();
-      const result = await proxyEndpoint(request("top_pages", `${window}&compare=previous_period`), deps);
-      expect(result).toEqual({ status: 400, body: { error: "compare needs a complete, ordered window" } });
-      expect(calls).toHaveLength(0);
-    });
-
-    it.each([
       ["from_at", "from_at=nope&to_at=2026-11-11T00:00:00Z"],
       ["to_at", "from_at=2026-11-10T00:00:00Z&to_at=nope"],
     ])("refuses a %s that is not an exact instant", async (key, window) => {
@@ -251,31 +233,6 @@ describe("proxyEndpoint", () => {
       const result = await proxyEndpoint(request("top_pages", `from_at=${instant}&compare=previous_period`), deps);
       expect(result).toEqual({ status: 400, body: { error: "Invalid from_at" } });
       expect(calls).toHaveLength(0);
-    });
-
-    it("ends an open window an hour later when now is exactly on the hour", async () => {
-      const { deps, calls } = createFakeDeps({ now: () => new Date("2026-11-18T16:00:00Z") });
-      await proxyEndpoint(request("top_pages", "from_at=2026-11-17T17:00:00Z&compare=previous_period"), deps);
-      expect(sentQuery(calls).get("to_at")).toBe("2026-11-18T17:00:00Z");
-      expect(sentQuery(calls).get("compare_from_at")).toBe("2026-11-16T17:00:00Z");
-    });
-
-    it("refuses an open window that starts after the end of the current hour", async () => {
-      const { deps, calls } = createFakeDeps({ now: () => new Date("2026-11-18T16:20:00Z") });
-      const result = await proxyEndpoint(request("top_pages", "from_at=2026-11-18T18:00:00Z&compare=previous_period"), deps);
-      expect(result).toEqual({ status: 400, body: { error: "compare needs a complete, ordered window" } });
-      expect(calls).toHaveLength(0);
-    });
-
-    it("compares an open window with the same local time last week, as long as the window", async () => {
-      const { deps, calls } = createFakeDeps({ now: () => new Date("2026-11-18T16:20:00Z") });
-      await proxyEndpoint(request("top_pages", "from_at=2026-11-17T17:00:00Z&tz=UTC&compare=previous_week"), deps);
-      expect(Object.fromEntries(sentQuery(calls))).toMatchObject({
-        from_at: "2026-11-17T17:00:00Z",
-        to_at: "2026-11-18T17:00:00Z",
-        compare_from_at: "2026-11-10T17:00:00Z",
-        compare_to_at: "2026-11-11T17:00:00Z",
-      });
     });
 
     it.each(["compare_from=2026-11-03", "compare_to=2026-11-09", "compare_from_at=2026-11-03T00:00:00Z", "compare_to_at=2026-11-04T00:00:00Z"])(
@@ -473,7 +430,7 @@ describe("proxyEndpoint", () => {
       const { deps, calls } = recorded();
       expect(await proxyEndpoint(request("daily_series", "date_from=1999-02-31&date_to=2026-11-18&compare=previous_period"), deps)).toEqual({
         status: 400,
-        body: { error: "compare needs a complete, ordered window" },
+        body: { error: "Invalid date_from" },
       });
       expect(calls).toHaveLength(0);
     });
@@ -536,7 +493,7 @@ describe("proxyEndpoint", () => {
     const result = await proxyEndpoint(request(endpoint, "date_from=2026-11-10&date_to=2026-11-16&include_previous_period=true&compare=previous_period&limit=5"), deps);
     expect(result.status).toBe(200);
     expect(calls[0]?.url).toBe(
-      `http://tb.test/v0/pipes/${endpoint}.json?date_from=2026-11-10&date_to=2026-11-16&tenant_id=acme&limit=5&include_previous_period=true&compare_from=2026-11-03&compare_to=2026-11-09`,
+      `http://tb.test/v0/pipes/${endpoint}.json?date_from=2026-11-10&date_to=2026-11-16&tenant_id=acme&limit=5&include_previous_period=true&compare=previous_period`,
     );
   });
 
