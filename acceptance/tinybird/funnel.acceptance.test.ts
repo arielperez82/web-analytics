@@ -671,6 +671,24 @@ describe.concurrent('funnel', () => {
     await expect(range(367)).rejects.toThrow(/366 days/);
   });
 
+  it('measures an exact window in time, so a year and an hour is too long', async () => {
+    const scope = createScope();
+    const end = new Date(
+      `${new Date().toISOString().slice(0, 13)}:00:00Z`
+    ).getTime();
+    const window = (seconds: number) =>
+      pipeRows<StepRow>(env, 'funnel', {
+        tenant_id: scope.tenantId,
+        domain: scope.domain,
+        steps: JSON.stringify(PRICING_SIGNUP_DONE),
+        from_at: new Date(end - seconds * 1000).toISOString(),
+        to_at: new Date(end).toISOString(),
+      });
+
+    await expect(window(366 * 86_400)).resolves.toHaveLength(3);
+    await expect(window(366 * 86_400 + 3600)).rejects.toThrow(/366 days/);
+  });
+
   it('takes a path the dashboard takes, counting characters rather than bytes', async () => {
     const scope = createScope();
     const longest = `/${'é'.repeat(199)}`;

@@ -2274,12 +2274,15 @@ export const FUNNEL_STEPS_MAX_LENGTH = 4000;
 const FUNNEL_STEP_PATH_MAX_LENGTH = 200;
 const FUNNEL_STEP_EVENT_MAX_LENGTH = 100;
 export const FUNNEL_MAX_RANGE_DAYS = 366;
+const SECONDS_PER_DAY = 86_400;
+/** A day longer than the longest range, so a range of whole local days stays inside it across a clock change. */
+const FUNNEL_WINDOW_SECONDS = (FUNNEL_MAX_RANGE_DAYS + 1) * SECONDS_PER_DAY;
 type FunnelUnit = { readonly keySql: string; readonly presentSql: string; readonly windowSeconds: number };
 
 const SESSION_FUNNEL_UNIT: FunnelUnit = {
   keySql: "session_id",
   presentSql: "session_id IS NOT NULL AND session_id != ''",
-  windowSeconds: 366 * 86_400,
+  windowSeconds: FUNNEL_WINDOW_SECONDS,
 };
 
 const FUNNEL_STEPS_RAW = `{{ String(steps, description="JSON list of ${FUNNEL_MIN_STEPS} to ${FUNNEL_MAX_STEPS} steps, each an object with one of path, event or events as goals take them", required=True) }}`;
@@ -2319,7 +2322,8 @@ const funnelStepsGuardSql = `(SELECT throwIf(
             ))`;
 
 const funnelRangeGuardSql = `(SELECT throwIf(
-                dateDiff('day', current_start_at, current_end_at, ${tzSql}) > ${FUNNEL_MAX_RANGE_DAYS},
+                {% if defined(from_at) %} dateDiff('second', current_start_at, current_end_at) > ${FUNNEL_MAX_RANGE_DAYS * SECONDS_PER_DAY}
+                {% else %} dateDiff('day', current_start_at, current_end_at, ${tzSql}) > ${FUNNEL_MAX_RANGE_DAYS} {% end %},
                 'A funnel covers at most ${FUNNEL_MAX_RANGE_DAYS} days'
             ) FROM date_calculations)`;
 
