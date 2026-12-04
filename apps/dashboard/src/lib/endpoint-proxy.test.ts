@@ -518,11 +518,12 @@ describe("proxyEndpoint", () => {
       expect(calls).toHaveLength(0);
     });
 
-    const refusedBy = (status: number, error: string): ProxyDeps => ({
+    const refusedBy = (status: number, body: string): ProxyDeps => ({
       tinybird: { host: "http://tb.test", token: "secret-token" },
       now: () => new Date("2026-11-18T10:20:00Z"),
-      fetch: async () => new Response(JSON.stringify({ error }), { status }),
+      fetch: async () => new Response(body, { status }),
     });
+    const refusedWith = (status: number, error: unknown): ProxyDeps => refusedBy(status, JSON.stringify({ error }));
 
     it.each([
       ["A funnel covers at most 366 days", "[Error] A funnel covers at most 366 days: while executing 'FUNCTION throwIf(greater(dateDiff('day', current_start_at, current_end_at)), 366))'. (FUNCTION_THROW_IF_VALUE_IS_NON_ZERO)"],
@@ -531,14 +532,26 @@ describe("proxyEndpoint", () => {
         "[Error] steps must be a list of 2 to 8 steps, each exactly one of a path, an event or a list of event conditions, with no step repeating the one before: while executing 'FUNCTION throwIf(...)'",
       ],
     ])("passes on the pipe's own refusal as a 400 with only its message: %s", async (message, upstream) => {
-      expect(await proxyEndpoint(funnel("date_from=2025-11-17&date_to=2026-11-18"), refusedBy(400, upstream))).toEqual({ status: 400, body: { error: message } });
+      expect(await proxyEndpoint(funnel("date_from=2025-11-17&date_to=2026-11-18"), refusedWith(400, upstream))).toEqual({ status: 400, body: { error: message } });
     });
 
     it.each([
       ["an unknown refusal", 400, "[Error] Missing columns: 'secret_column' while processing query: SELECT ..."],
       ["a known message in a server failure", 500, "[Error] A funnel covers at most 366 days"],
+      ["a known message that is not a string", 400, ["A funnel covers at most 366 days"]],
     ])("keeps %s from the pipe as a plain upstream error, so no query text reaches the browser", async (_label, status, upstream) => {
-      expect(await proxyEndpoint(funnel("date_from=2026-11-12&date_to=2026-11-18"), refusedBy(status, upstream))).toEqual({ status: 502, body: { error: "Upstream error" } });
+      expect(await proxyEndpoint(funnel("date_from=2026-11-12&date_to=2026-11-18"), refusedWith(status, upstream))).toEqual({ status: 502, body: { error: "Upstream error" } });
+    });
+
+    it("keeps a refusal that is not JSON as a plain upstream error, even when it holds a known message", async () => {
+      expect(await proxyEndpoint(funnel("date_from=2026-11-12&date_to=2026-11-18"), refusedBy(400, "<html>A funnel covers at most 366 days</html>"))).toEqual({ status: 502, body: { error: "Upstream error" } });
+    });
+
+    it("passes on a funnel refusal only from the funnel pipe, so another pipe echoing the words stays a plain upstream error", async () => {
+      expect(await proxyEndpoint(request("top_pages", "search=A funnel covers at most 366 days"), refusedWith(400, "[Error] bad search 'A funnel covers at most 366 days'"))).toEqual({
+        status: 502,
+        body: { error: "Upstream error" },
+      });
     });
   });
 
