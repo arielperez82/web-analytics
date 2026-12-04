@@ -278,13 +278,13 @@ export const proxyEndpoint = async (
 
   const validated = conditions === undefined ? funnel.query : withParam(funnel.query, "goal_event_match", eventMatchParam(conditions));
   const at = (now ?? (() => new Date()))();
-  const compared = comparedQuery(validated, at);
+  const started = await startingAtFirstData(name, validated, { tinybird, tenantId, fetch });
+  const compared = comparedQuery(started, at);
   if ("error" in compared) return { status: 400, body: { error: compared.error } };
 
-  const started = await startingAtFirstData(name, compared.query, { tinybird, tenantId, fetch });
-  const tooLong = funnelRangeError(name, started, at);
+  const tooLong = funnelRangeError(name, compared.query, at);
   if (tooLong !== undefined) return { status: 400, body: { error: tooLong } };
-  const qs = forwardedQuery(started, tenantId);
+  const qs = forwardedQuery(compared.query, tenantId);
   const url = pipeUrl(tinybird.host, name, qs);
 
   try {

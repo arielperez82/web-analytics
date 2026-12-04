@@ -481,6 +481,19 @@ describe("proxyEndpoint", () => {
       expect(new URL(funnelCalls(calls)[0] ?? "").searchParams.get("date_from")).toBe("2026-02-11");
     });
 
+    it("compares All Time with the equal stretch before its first data day, so both periods are as long", async () => {
+      const { deps, calls } = withFirstData(["2026-02-11 08:30:00"]);
+      const result = await proxyEndpoint(funnel("date_from=1970-01-01&date_to=2026-11-18&compare=previous_period&include_previous_period=true"), deps);
+      expect(result.status).toBe(200);
+      const forwarded = new URL(funnelCalls(calls)[0] ?? "").searchParams;
+      expect([forwarded.get("date_from"), forwarded.get("date_to"), forwarded.get("compare_from"), forwarded.get("compare_to")]).toEqual([
+        "2026-02-11",
+        "2026-11-18",
+        "2025-05-06",
+        "2026-02-10",
+      ]);
+    });
+
     it("refuses a history longer than 366 days with a message the report can show, and never asks for the funnel", async () => {
       const { deps, calls } = withFirstData(["2024-05-01 08:30:00"]);
       expect(await proxyEndpoint(funnel("date_from=1970-01-01&date_to=2026-11-18"), deps)).toEqual(TOO_LONG);
