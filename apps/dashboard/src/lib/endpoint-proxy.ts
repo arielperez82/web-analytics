@@ -1,7 +1,8 @@
-import { type CompareChoice, closedWindow, COMPARE_PARAMS, comparedWindow, isCompareChoice, isValidInstant, lengthInDays, windowSeconds } from "./compare-window";
+import { closedWindow, COMPARE_PARAMS, type CompareChoice, comparedWindow, isCompareChoice, isDay, isValidInstant, lengthInDays, windowSeconds } from "./compare-window";
 import { eventMatchParam, parseEventMatchParam } from "./event-match";
 import { funnelStepsParam, parseFunnelSteps } from "./funnel-steps";
 import { isDenominator, isValidGoalEvent, isValidGoalPath } from "./goals";
+import { daysBefore } from "./time-range";
 import { isValidTimeZone, localDay } from "./time-zone";
 
 export const ALLOWED_ENDPOINTS: readonly string[] = [
@@ -205,12 +206,19 @@ const startingAtFirstData = async (
 
 export const FUNNEL_MAX_RANGE_DAYS = 366;
 const SECONDS_PER_DAY = 86_400;
+const TOO_LONG = `A funnel covers at most ${String(FUNNEL_MAX_RANGE_DAYS)} days; pick a shorter range`;
 
-const isFunnelRangeTooLong = (query: URLSearchParams, now: Date): boolean => {
+const DEFAULT_RANGE_DAYS = 7;
+
+const funnelRangeProblem = (query: URLSearchParams, now: Date): string | undefined => {
   const window = closedWindow({ window: windowOf(query), now });
   const seconds = windowSeconds(window);
-  if (seconds !== undefined) return seconds > FUNNEL_MAX_RANGE_DAYS * SECONDS_PER_DAY;
-  return window.date_from !== undefined && window.date_to !== undefined && lengthInDays(window.date_from, window.date_to) > FUNNEL_MAX_RANGE_DAYS;
+  if (seconds !== undefined) return seconds > FUNNEL_MAX_RANGE_DAYS * SECONDS_PER_DAY ? TOO_LONG : undefined;
+  if (window.date_from !== undefined && !isDay(window.date_from)) return "Invalid date_from";
+  if (window.date_to !== undefined && !isDay(window.date_to)) return "Invalid date_to";
+  const date_to = window.date_to ?? localDay(now, query.get("tz") ?? "UTC");
+  const date_from = window.date_from ?? daysBefore(date_to, DEFAULT_RANGE_DAYS - 1);
+  return lengthInDays(date_from, date_to) > FUNNEL_MAX_RANGE_DAYS ? TOO_LONG : undefined;
 };
 
 const withFunnelSteps = (name: string, query: URLSearchParams): Checked => {
@@ -222,9 +230,7 @@ const withFunnelSteps = (name: string, query: URLSearchParams): Checked => {
 };
 
 const funnelRangeError = (name: string, query: URLSearchParams, now: Date): string | undefined =>
-  name === "funnel" && isFunnelRangeTooLong(query, now)
-    ? `A funnel covers at most ${String(FUNNEL_MAX_RANGE_DAYS)} days; pick a shorter range`
-    : undefined;
+  name === "funnel" ? funnelRangeProblem(query, now) : undefined;
 
 const upstreamError: ProxyResult = {
   status: 502,

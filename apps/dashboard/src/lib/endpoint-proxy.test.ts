@@ -512,6 +512,35 @@ describe("proxyEndpoint", () => {
       expect(await proxyEndpoint(funnel("date_from=2025-11-17&date_to=2026-11-18"), deps)).toEqual(TOO_LONG);
     });
 
+    it.each([
+      ["date_from", "date_from=2010-1-1&date_to=2026-11-18"],
+      ["date_from", "date_from=2026-02-30&date_to=2026-11-18"],
+      ["date_to", "date_from=2026-11-01&date_to=tomorrow"],
+    ])("refuses a malformed %s with a 400 and never asks for the funnel (%s)", async (key, range) => {
+      const { deps, calls } = withFirstData([]);
+      expect(await proxyEndpoint(funnel(range), deps)).toEqual({ status: 400, body: { error: `Invalid ${key}` } });
+      expect(funnelCalls(calls)).toHaveLength(0);
+    });
+
+    it("measures a missing date_to as today, so a long one-sided range is refused", async () => {
+      const { deps, calls } = withFirstData([]);
+      expect(await proxyEndpoint(funnel("date_from=2025-11-17"), deps)).toEqual(TOO_LONG);
+      expect(funnelCalls(calls)).toHaveLength(0);
+      expect((await proxyEndpoint(funnel("date_from=2025-11-18"), deps)).status).toBe(200);
+    });
+
+    it("takes a missing date_from as the six days before date_to, so a one-sided range passes", async () => {
+      const { deps, calls } = withFirstData([]);
+      expect((await proxyEndpoint(funnel("date_to=2026-11-18"), deps)).status).toBe(200);
+      expect(funnelCalls(calls)).toHaveLength(1);
+    });
+
+    it("measures a missing date_to in the viewer's time zone", async () => {
+      const { deps } = withFirstData([]);
+      expect((await proxyEndpoint(funnel("date_from=2025-11-19&tz=Pacific/Kiritimati"), deps)).status).toBe(200);
+      expect(await proxyEndpoint(funnel("date_from=2025-11-18&tz=Pacific/Kiritimati"), deps)).toEqual(TOO_LONG);
+    });
+
     it("measures an exact window in time, filling a missing end with the end of the current hour", async () => {
       const { deps } = withFirstData([]);
       expect((await proxyEndpoint(funnel("from_at=2025-11-17T11:00:00Z&to_at=2026-11-18T11:00:00Z"), deps)).status).toBe(200);
