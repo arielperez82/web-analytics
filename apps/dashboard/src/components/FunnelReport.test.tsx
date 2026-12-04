@@ -108,6 +108,16 @@ describe("FunnelReport", () => {
     expect(screen.queryByText("1,200")).toBeNull();
     expect(screen.queryByText("/pricing")).toBeNull();
   });
+  it("drops the last comparison's changes as soon as the compared period changes", async () => {
+    installFakeApi({ funnel: compared });
+    const { rerender } = render(<FunnelReport state={stateWith(STEPS)} params={params} comparison={comparison} />);
+    await screen.findByText(/\+20% \(\+200\)/);
+
+    rerender(<FunnelReport state={stateWith(STEPS)} params={params} comparison={{ compare: "previous_year" }} />);
+
+    expect(screen.queryByText(/\+20% \(\+200\)/)).toBeNull();
+    expect(screen.queryByText("1,200")).toBeNull();
+  });
   it("shows no change and asks for no comparison when compare is off, even if the API sent one", async () => {
     const api = installFakeApi({ funnel: compared });
     render(<FunnelReport state={stateWith(STEPS)} params={params} />);
