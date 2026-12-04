@@ -29,6 +29,14 @@ Roadmap step 4, funnels. Decisions are in memory `funnels-and-conversion-paths`.
   - Tests added: exact length boundary, compare off, a new request after a range change, first touch before any step,
     split sessions, events without a session, an empty scope, and the UTC-midnight flake in the proxy test.
 
+- Final sweep before the PR (2026-12-04). Pass 1 again, diff scope: Codex for code and tests, and Claude for security,
+  code and tests. 27 findings in 20 clusters; each cluster was graded by an adversarial verifier (two lenses for the
+  funnel SQL):
+  - Fix Required, fixed in 9433cdd: an event now counts in every period whose window holds it. A compared week that
+    overlaps the range (previous_week on a 30-day range) no longer loses the overlap from the previous period.
+  - Rejected: an empty `?steps=` showing the example state is intended.
+  - Downgraded to suggestions, not done (see Next Steps 4).
+
 ## Key Anchors
 
 - `apps/tinybird/src/endpoints.ts` :: `funnel`, `SESSION_FUNNEL_UNIT`, `funnelRangeGuardSql`, `funnelStepsGuardSql`.
@@ -47,7 +55,27 @@ Roadmap step 4, funnels. Decisions are in memory `funnels-and-conversion-paths`.
    `event-match.ts`. This existed before the branch, and goals share it. Fixing it with `lengthUTF8` touches goals,
    so it needs the user's approval.
 3. Push and open a PR after the full suites are green.
-4. Later: a builder UI that writes `steps`, saved funnels, visitor funnels with an N-day window, then the "paths to
+4. Suggestions from the final sweep, for the user to pick:
+   - Cost: with compare off, scan only the current range. The previous range is still read and funnelled today.
+   - Correctness:
+     - Key the result on the comparison as well, so a pending or failed refresh never shows the old delta under the
+       new compare label.
+     - Clip step labels to their column on a phone with 8 steps.
+     - Read `steps` only for the funnel in the proxy.
+     - Key event-condition steps by their fields rather than raw JSON, so key order cannot bypass the duplicate guard
+       on a direct pipe call.
+     - Cover exact `from_at`/`to_at` windows up to 366 days 23 hours. Either widen `windowFunnel` to 367 days or check
+       elapsed seconds.
+   - Tests:
+     - an 8-step funnel
+     - an asymmetric `not` fixture
+     - an unknown first touch
+     - the exact period boundaries
+     - fixtures that cannot be derived, so UI arithmetic would show
+     - SQL for an empty current period
+     - a fixed clock anchor
+     - compare off in the browser
+5. Later: a builder UI that writes `steps`, saved funnels, visitor funnels with an N-day window, then the "paths to
    conversion" report.
 
 ## Decision Rationale
