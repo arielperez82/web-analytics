@@ -430,6 +430,16 @@ describe("proxyEndpoint", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it.each([
+    ["valid", JSON.stringify([{ path: "/a" }, { path: "/b" }])],
+    ["malformed", "[{"],
+  ])("leaves %s steps out of a request to any other endpoint", async (_label, steps) => {
+    const { deps, calls } = createFakeDeps();
+    const result = await proxyEndpoint(request("top_pages", new URLSearchParams({ steps, limit: "5" }).toString()), deps);
+    expect(result.status).toBe(200);
+    expect(calls[0]?.url).toBe("http://tb.test/v0/pipes/top_pages.json?tenant_id=acme&limit=5");
+  });
+
   describe("a funnel's range", () => {
     const STEPS = JSON.stringify([{ path: "/pricing" }, { path: "/signup" }]);
     const TOO_LONG = { status: 400, body: { error: "A funnel covers at most 366 days; pick a shorter range" } };
