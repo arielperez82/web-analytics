@@ -385,6 +385,39 @@ describe.concurrent('funnel', () => {
     ]);
   });
 
+  it('counts a session in both periods when the compared window overlaps the range, as comparing with the week before does', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, [{ page: '/pricing' }, { page: '/signup' }], {
+        daysAgo: 10,
+      }),
+    ]);
+
+    const rows = await funnelOf(
+      scope,
+      [{ path: '/pricing' }, { path: '/signup' }],
+      r => startedWith(1)(r) && Number(r[0]?.previous_sessions) >= 1,
+      {
+        date_from: dayString(-13),
+        date_to: dayString(0),
+        include_previous_period: 'true',
+        compare_from: dayString(-20),
+        compare_to: dayString(-7),
+      }
+    );
+
+    expect(
+      rows.map(row => [
+        Number(row.step),
+        Number(row.sessions),
+        Number(row.previous_sessions),
+      ])
+    ).toEqual([
+      [1, 1, 1],
+      [2, 1, 1],
+    ]);
+  });
+
   it('narrows the funnel to sessions that arrived from the filtered country', async () => {
     const scope = createScope();
     await ingestEvents(env, [
