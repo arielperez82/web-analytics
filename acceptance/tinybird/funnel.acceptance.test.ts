@@ -1025,20 +1025,29 @@ describe.concurrent('funnel', () => {
       await expect(refused(steps)).rejects.toThrow(STEPS_REFUSED);
     });
 
-    it('takes adjacent condition steps that differ in a single field', async () => {
-      const condition = {
-        op: 'equals',
-        values: ['signup'],
-        ignore_case: false,
-      };
-      await expect(
-        refused(
-          JSON.stringify([
-            { events: [{ ...condition, not: false }] },
-            { events: [{ ...condition, not: true }] },
-          ])
-        )
-      ).resolves.toHaveLength(2);
-    });
+    it.each([
+      ['op', { op: 'starts_with' }],
+      ['values', { values: ['signup_done'] }],
+      ['not', { not: true }],
+      ['ignore_case', { ignore_case: true }],
+    ])(
+      'takes adjacent condition steps that differ only in %s',
+      async (_field, change) => {
+        const condition = {
+          op: 'equals',
+          values: ['signup'],
+          not: false,
+          ignore_case: false,
+        };
+        await expect(
+          refused(
+            JSON.stringify([
+              { events: [condition] },
+              { events: [{ ...condition, ...change }] },
+            ])
+          )
+        ).resolves.toHaveLength(2);
+      }
+    );
   });
 });
