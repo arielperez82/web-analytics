@@ -99,9 +99,9 @@ const forwardedQuery = (
     ).map((key) => [key, query.get(key) ?? ""] as [string, string]),
   ]).toString();
 
-type Compared = { readonly query: URLSearchParams } | { readonly error: string };
+type Checked = { readonly query: URLSearchParams } | { readonly error: string };
 
-const refused = (error: string): Compared => ({ error });
+const refused = (error: string): Checked => ({ error });
 
 const withParam = (query: URLSearchParams, key: string, value: string): URLSearchParams =>
   new URLSearchParams([...[...query].filter(([name]) => name !== key), [key, value]]);
@@ -115,13 +115,13 @@ const windowOf = (query: URLSearchParams) => ({
   to_at: optional(query, "to_at"),
 });
 
-const legacyCompareGuard = (query: URLSearchParams): Compared | undefined =>
+const legacyCompareGuard = (query: URLSearchParams): Checked | undefined =>
   COMPARE_PARAMS.some((key) => query.has(key)) ? refused("Comparison dates are worked out by the server; send compare") : undefined;
 
-const missingChoiceGuard = (query: URLSearchParams): Compared | undefined =>
+const missingChoiceGuard = (query: URLSearchParams): Checked | undefined =>
   query.get("include_previous_period") === "true" ? refused("include_previous_period needs compare") : undefined;
 
-const resolved = (query: URLSearchParams, choice: CompareChoice, now: Date): Compared => {
+const resolved = (query: URLSearchParams, choice: CompareChoice, now: Date): Checked => {
   const window = windowOf(query);
   const closed = closedWindow({ window, now });
   const compared = comparedWindow({ compare: choice, window: closed, zone: query.get("tz") ?? "UTC" });
@@ -135,7 +135,7 @@ const resolved = (query: URLSearchParams, choice: CompareChoice, now: Date): Com
   };
 };
 
-const comparedQuery = (query: URLSearchParams, now: Date): Compared => {
+const comparedQuery = (query: URLSearchParams, now: Date): Checked => {
   const legacy = legacyCompareGuard(query);
   if (legacy !== undefined) return legacy;
   const choice = query.get("compare");
@@ -208,7 +208,7 @@ const isFunnelRangeTooLong = (query: URLSearchParams, now: Date): boolean => {
   return window.date_from !== undefined && window.date_to !== undefined && lengthInDays(window.date_from, window.date_to) > FUNNEL_MAX_RANGE_DAYS;
 };
 
-const withFunnelSteps = (name: string, query: URLSearchParams): Compared => {
+const withFunnelSteps = (name: string, query: URLSearchParams): Checked => {
   if (name !== "funnel") return { query: new URLSearchParams([...query].filter(([key]) => key !== "steps")) };
   const raw = query.get("steps");
   if (raw === null) return refused("Missing steps");
