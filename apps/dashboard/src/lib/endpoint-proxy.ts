@@ -179,8 +179,13 @@ const earliestDay = async (
       headers: { Authorization: `Bearer ${tinybird.token}` },
     });
     if (!response.ok) return undefined;
-    const { data } = (await response.json()) as { data?: readonly { first_seen?: string }[] };
-    const first = (data ?? []).map((row) => row.first_seen ?? "").filter(Boolean).sort()[0];
+    const { data } = (await response.json()) as { data?: readonly { domain?: string; first_seen?: string }[] };
+    const domain = query.get("domain");
+    const first = (data ?? [])
+      .filter((row) => domain === null || row.domain === domain)
+      .map((row) => row.first_seen ?? "")
+      .filter(Boolean)
+      .toSorted()[0];
     return first ? localDay(new Date(`${first.replace(" ", "T")}Z`), query.get("tz") ?? "UTC") : undefined;
   } catch {
     return undefined;
