@@ -30,14 +30,22 @@ const firstDataDaySql = `(SELECT toDate(minOrNull(first_seen), ${tzSql}) FROM te
 
 export const startAtFirstDataSql = `{% if defined(date_from) %} if(${DATE_FROM} < toDate('${BEFORE_ANY_DATA}'), greatest(${DATE_FROM}, ifNull(${firstDataDaySql}, ${DATE_FROM})), ${DATE_FROM}) {% else %} today() - 6 {% end %} AS current_start`;
 
+export const COMPARE_CHOICES = ["previous_period", "previous_week", "previous_month", "previous_year"] as const;
+
+const COMPARE_DESCRIPTION =
+  "The period to compare with: previous_period (as long, right before), previous_week, previous_month or previous_year (the same local start that much earlier, as long); replaces the compared bounds";
+
+const COMPARE = `{{ String(compare, description="${COMPARE_DESCRIPTION}") }}`;
+
 export const compareWindowParams = {
   compare_from: p.string().optional().describe("First day of the comparison period; give it with compare_to, as long as the current range"),
   compare_to: p.string().optional().describe("Last day of the comparison period, inclusive; give it with compare_from"),
   compare_from_at: p.string().optional().describe("First instant of the comparison window, ISO 8601; give it with compare_to_at, as long as the current window"),
   compare_to_at: p.string().optional().describe("Last instant of the comparison window, exclusive, ISO 8601; give it with compare_from_at"),
+  compare: p.string().optional().describe(COMPARE_DESCRIPTION),
 };
 
-export const isComparingSql = `((defined(include_previous_period) and include_previous_period == 'true') or defined(compare_from) or defined(compare_to) or defined(compare_from_at) or defined(compare_to_at))`;
+export const isComparingSql = `((defined(include_previous_period) and include_previous_period == 'true') or defined(compare) or defined(compare_from) or defined(compare_to) or defined(compare_from_at) or defined(compare_to_at))`;
 
 const compareError = (message: string): string => `{{ custom_error({'error': '${message}'}) }}`;
 
@@ -60,8 +68,39 @@ const compareSpanSql = `
 const compareDaysSql = `
                 + throwIf(dateDiff('day', ${COMPARE_FROM_DAY}, ${COMPARE_TO_DAY}, ${tzSql}) != dateDiff('day', current_start_at, current_end_at, ${tzSql}), 'The compared days must be as many as the current days')`;
 
+const choiceGuardSql = `
+                {% if defined(compare_from) or defined(compare_to) or defined(compare_from_at) or defined(compare_to_at) %} ${compareError("Give compare or the compared bounds, not both")} {% end %}
+                {% if String(compare) not in ${JSON.stringify(COMPARE_CHOICES).replaceAll('"', "'")} %} ${compareError("compare must be one of previous_period, previous_week, previous_month or previous_year")} {% end %}`;
+
+const ORDER_ERROR = "compare needs a window that ends after it starts";
+
+const shiftedSql = (start: string, before: string): string => `multiIf(
+                    ${COMPARE} = 'previous_week', subtractWeeks(${start}, 1),
+                    ${COMPARE} = 'previous_month', subtractMonths(${start}, 1),
+                    ${COMPARE} = 'previous_year', subtractYears(${start}, 1),
+                    ${before})`;
+
+const RANGE_DAYS = "(dateDiff('day', current_start, current_end) + 1)";
+
+const comparedDaySql = shiftedSql("toDate32(current_start)", `subtractDays(toDate32(current_start), ${RANGE_DAYS})`);
+
+const SPAN_SECONDS = "dateDiff('second', current_start_at, current_end_at)";
+
+const namedStartSql = `
+                {% if defined(from_at) %}
+                toTimeZone(${shiftedSql(`toTimeZone(current_start_at, ${tzSql})`, `toTimeZone(subtractSeconds(current_start_at, ${SPAN_SECONDS}), ${tzSql})`)}, 'UTC')
+                    + throwIf(current_end_at <= current_start_at, '${ORDER_ERROR}')
+                {% else %}
+                toDateTime(${comparedDaySql}, ${tzSql})
+                    + throwIf(current_end < current_start, '${ORDER_ERROR}')
+                    + throwIf(${comparedDaySql} < toDate32('1970-01-01'), 'The compared period would start before 1970')
+                {% end %}`;
+
+const namedEndSql = `{% if defined(from_at) %} addSeconds(previous_start_at, ${SPAN_SECONDS}) {% else %} addDays(previous_start_at, ${RANGE_DAYS}) {% end %}`;
+
 export const comparedWindowSql = `${currentWindowSql},
-            {% if ${isComparingSql} %}
+            {% if defined(compare) %} ${choiceGuardSql} ${namedStartSql}
+            {% elif ${isComparingSql} %}
                 {% if defined(from_at) %} ${requireHourlyCompareSql}
                 ${COMPARE_FROM_AT} ${compareSpanSql}
                 {% else %} ${requireDailyCompareSql}
@@ -69,7 +108,8 @@ export const comparedWindowSql = `${currentWindowSql},
                 {% end %}
             {% elif defined(from_at) %} subtractSeconds(current_start_at, dateDiff('second', current_start_at, current_end_at))
             {% else %} toDateTime(previous_start, ${tzSql}) {% end %} AS previous_start_at,
-            {% if ${isComparingSql} %}
+            {% if defined(compare) %} ${namedEndSql}
+            {% elif ${isComparingSql} %}
                 {% if defined(from_at) %} ${COMPARE_TO_AT} {% else %} ${COMPARE_TO_DAY} {% end %}
             {% else %} current_start_at {% end %} AS previous_end_at`;
 
