@@ -17,7 +17,7 @@ import { browserSql, deviceSql } from "./user-agent";
 import { tenantParam, tenantScopeSql } from "./tenant";
 import { dashboardToken } from "./tokens";
 import { tzParam, tzSql } from "./time-zone";
-import { compareWindowParams, comparedWindowSql, currentWindowSql, isComparingSql, windowParams } from "./window";
+import { compareWindowParams, comparedWindowSql, currentWindowSql, isComparingSql, startAtFirstDataSql, windowParams } from "./window";
 
 // ============================================================================
 // Core Endpoints
@@ -391,7 +391,7 @@ export const dailySeries = defineEndpoint("daily_series", {
       description: "The range",
       sql: `
         SELECT
-            {% if defined(date_from) %} toDate({{ String(date_from, description="First UTC day, inclusive") }}) {% else %} today() - 6 {% end %} AS current_start,
+            ${startAtFirstDataSql},
             {% if defined(date_to) %} toDate({{ String(date_to, description="Last UTC day, inclusive") }}) {% else %} today() {% end %} AS current_end,
             toDateTime(current_start, ${tzSql}) AS current_start_at,
             toDateTime(current_end + 1, ${tzSql}) AS current_end_at
@@ -611,7 +611,7 @@ export const dailyEngagementSeries = defineEndpoint("daily_engagement_series", {
       description: "The range, the instant a day before it from which sessions are looked up, and a day after it to which they are followed",
       sql: `
         SELECT
-            {% if defined(date_from) %} toDate({{ String(date_from, description="First UTC day, inclusive") }}) {% else %} today() - 6 {% end %} AS current_start,
+            ${startAtFirstDataSql},
             {% if defined(date_to) %} toDate({{ String(date_to, description="Last UTC day, inclusive") }}) {% else %} today() {% end %} AS current_end,
             toDateTime(current_start, ${tzSql}) AS current_start_at,
             toDateTime(current_end + 1, ${tzSql}) AS current_end_at,
@@ -2374,7 +2374,7 @@ export const funnel = defineEndpoint("funnel", {
         {{ custom_error({'error': 'steps must be at most ${FUNNEL_STEPS_MAX_LENGTH} characters'}) }}
         {% end %}
         SELECT
-            {% if defined(date_from) %} toDate({{ String(date_from, description="First UTC day, inclusive") }}) {% else %} today() - 6 {% end %} AS current_start,
+            ${startAtFirstDataSql},
             {% if defined(date_to) %} toDate({{ String(date_to, description="Last UTC day, inclusive") }}) {% else %} today() {% end %} AS current_end,
             dateDiff('day', current_start, current_end) + 1 AS period_days,
             current_start - period_days AS previous_start,
