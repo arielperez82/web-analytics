@@ -529,16 +529,17 @@ describe("proxyEndpoint", () => {
       expect((await proxyEndpoint(funnel("date_from=2025-11-18"), deps)).status).toBe(200);
     });
 
-    it("takes a missing date_from as the six days before date_to, so a one-sided range passes", async () => {
+    it("measures a missing date_from as six days before today, as the pipe does, so a far-off end is refused", async () => {
       const { deps, calls } = withFirstData([]);
-      expect((await proxyEndpoint(funnel("date_to=2026-11-18"), deps)).status).toBe(200);
-      expect(funnelCalls(calls)).toHaveLength(1);
+      expect(await proxyEndpoint(funnel("date_to=2027-12-01"), deps)).toEqual(TOO_LONG);
+      expect(funnelCalls(calls)).toHaveLength(0);
+      expect((await proxyEndpoint(funnel("date_to=2027-11-12"), deps)).status).toBe(200);
     });
 
-    it("measures a missing date_to in the viewer's time zone", async () => {
+    it("measures a missing date_to as today in UTC, as the pipe does, whatever the viewer's time zone", async () => {
       const { deps } = withFirstData([]);
-      expect((await proxyEndpoint(funnel("date_from=2025-11-19&tz=Pacific/Kiritimati"), deps)).status).toBe(200);
-      expect(await proxyEndpoint(funnel("date_from=2025-11-18&tz=Pacific/Kiritimati"), deps)).toEqual(TOO_LONG);
+      expect((await proxyEndpoint(funnel("date_from=2025-11-18&tz=Pacific/Kiritimati"), deps)).status).toBe(200);
+      expect(await proxyEndpoint(funnel("date_from=2025-11-17&tz=Pacific/Kiritimati"), deps)).toEqual(TOO_LONG);
     });
 
     it("measures an exact window in time, filling a missing end with the end of the current hour", async () => {
