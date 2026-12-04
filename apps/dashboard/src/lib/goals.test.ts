@@ -4,6 +4,11 @@ import { eventMatchParam } from "./event-match";
 import { denominatorOf, describeGoal, isValidGoalEvent, isValidGoalPath, parseGoals } from "./goals";
 
 describe("isValidGoalPath", () => {
+  it("counts characters, so a path of 200 emoji-wide characters fits and 201 do not", () => {
+    expect(isValidGoalPath(`/${"😀".repeat(199)}`)).toBe(true);
+    expect(isValidGoalPath(`/${"😀".repeat(200)}`)).toBe(false);
+  });
+
   it.each(["/", "/book/confirmed", "/it's/done", "/café/done", "/a b"])(
     "accepts %s",
     (path) => expect(isValidGoalPath(path)).toBe(true),
@@ -188,6 +193,7 @@ describe("parseGoals with event matcher goals", () => {
 });
 
 describe("parseGoals with events too long to send", () => {
+
   it("refuses a goal whose conditions exceed the 1000 characters the API takes, and says so", () => {
     const values = Array.from({ length: 10 }, (_, index) => `value_number_${index}`);
     const events = Array.from({ length: 5 }, () => ({ startsWith: values }));

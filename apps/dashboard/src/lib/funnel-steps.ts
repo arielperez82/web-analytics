@@ -1,3 +1,4 @@
+import { characterCount } from "./characters";
 import { describeEventConditions, type EventCondition, eventMatchParam, parseWireConditions } from "./event-match";
 import { isValidGoalEvent, isValidGoalPath } from "./goals";
 
@@ -50,7 +51,7 @@ const repeatsPrevious = (steps: readonly FunnelStep[]): boolean => {
 };
 
 export const parseFunnelSteps = (raw: string): readonly FunnelStep[] | string => {
-  if (raw.length > MAX_STEPS_PARAM_LENGTH) return `steps are limited to ${MAX_STEPS_PARAM_LENGTH} characters`;
+  if (characterCount(raw) > MAX_STEPS_PARAM_LENGTH) return `steps are limited to ${MAX_STEPS_PARAM_LENGTH} characters`;
   const entries = parseJson(raw);
   if (!Array.isArray(entries)) return "steps must be a list";
   if (entries.length < MIN_FUNNEL_STEPS || entries.length > MAX_FUNNEL_STEPS)

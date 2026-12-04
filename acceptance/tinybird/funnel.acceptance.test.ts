@@ -120,6 +120,13 @@ describe.concurrent('funnel', () => {
       isReady
     );
 
+  const funnelWithSteps = (scope: Scope) => (steps: string) =>
+    pipeRows<StepRow>(env, 'funnel', {
+      tenant_id: scope.tenantId,
+      domain: scope.domain,
+      steps,
+    });
+
   const sessionsPerStep = (rows: readonly StepRow[]) =>
     rows.map(row => [Number(row.step), Number(row.sessions)]);
   const startedWith = (count: number) => (rows: readonly StepRow[]) =>
@@ -689,6 +696,25 @@ describe.concurrent('funnel', () => {
     await expect(window(366 * 86_400 + 3600)).rejects.toThrow(/366 days/);
   });
 
+  it('counts an emoji once, as the dashboard does, in a path and in the whole list of steps', async () => {
+    const funnel = funnelWithSteps(createScope());
+    const longest = `/${'😀'.repeat(199)}`;
+    const list = JSON.stringify([{ path: longest }, { path: '/b' }]);
+    const padded = (length: number) =>
+      `${list}${' '.repeat(length - [...list].length)}`;
+
+    await expect(funnel(list)).resolves.toHaveLength(2);
+    await expect(
+      funnel(JSON.stringify([{ path: `${longest}😀` }, { path: '/b' }]))
+    ).rejects.toThrow(/steps/);
+    await expect(funnel(padded(FUNNEL_STEPS_MAX_LENGTH))).resolves.toHaveLength(
+      2
+    );
+    await expect(funnel(padded(FUNNEL_STEPS_MAX_LENGTH + 1))).rejects.toThrow(
+      /steps/
+    );
+  });
+
   it('takes a path the dashboard takes, counting characters rather than bytes', async () => {
     const scope = createScope();
     const longest = `/${'é'.repeat(199)}`;
@@ -703,13 +729,7 @@ describe.concurrent('funnel', () => {
   });
 
   describe('refuses steps it cannot judge', () => {
-    const scope = createScope();
-    const refused = (steps: string) =>
-      pipeRows<StepRow>(env, 'funnel', {
-        tenant_id: scope.tenantId,
-        domain: scope.domain,
-        steps,
-      });
+    const refused = funnelWithSteps(createScope());
 
     it.each([
       ['a single step', JSON.stringify([{ path: '/a' }])],

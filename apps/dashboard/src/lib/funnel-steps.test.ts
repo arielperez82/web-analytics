@@ -41,6 +41,14 @@ describe("parseFunnelSteps", () => {
     expect(parseFunnelSteps(padded(MAX_STEPS_PARAM_LENGTH + 1))).toBe(`steps are limited to ${MAX_STEPS_PARAM_LENGTH} characters`);
   });
 
+  it("counts characters, so an emoji counts once, as the API counts it", () => {
+    const emoji = `/${"😀".repeat(199)}`;
+    const steps = wire([{ path: emoji }, { path: "/b" }]);
+    const padded = (length: number) => `${steps}${" ".repeat(length - [...steps].length)}`;
+    expect(parseFunnelSteps(padded(MAX_STEPS_PARAM_LENGTH))).toEqual([{ path: emoji }, { path: "/b" }]);
+    expect(parseFunnelSteps(padded(MAX_STEPS_PARAM_LENGTH + 1))).toBe(`steps are limited to ${MAX_STEPS_PARAM_LENGTH} characters`);
+  });
+
   it("allows a step to come back later in the funnel", () => {
     expect(parseFunnelSteps(wire([{ path: "/a" }, { path: "/b" }, { path: "/a" }]))).toEqual([{ path: "/a" }, { path: "/b" }, { path: "/a" }]);
   });
