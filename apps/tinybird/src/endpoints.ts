@@ -2398,7 +2398,11 @@ ${comparedWindowSql}
             ]) AS period
             WHERE action != 'web_vital'
                 AND ${SESSION_FUNNEL_UNIT.presentSql}
-                AND ${withinEitherPeriodSql("timestamp")}${tenantScopeSql}
+                {% if ${isComparingSql} %}
+                AND ${withinEitherPeriodSql("timestamp")}
+                {% else %}
+                AND ${withinPeriodSql("timestamp", "current")}
+                {% end %}${tenantScopeSql}
                 {% if defined(domain) %}
                 AND domain = {{ String(domain, description="Filter by domain") }}
                 {% end %}
