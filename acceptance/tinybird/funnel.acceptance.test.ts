@@ -904,6 +904,38 @@ describe.concurrent('funnel', () => {
     await expect(range(367)).rejects.toThrow(/366 days/);
   });
 
+  it('keeps a conversion more than 366 days after its start when the 366 local days gain an hour from the clock going back', async () => {
+    const scope = createScope();
+    const sessionId = crypto.randomUUID();
+    const at = (pathname: string, instant: string) =>
+      createPageHitEvent({
+        ...scope,
+        pathname,
+        sessionId,
+        now: new Date(new Date(instant).getTime() + 60_000),
+      });
+    await ingestEvents(env, [
+      at('/pricing', '2025-11-01T04:00:30Z'),
+      at('/signup', '2026-11-02T04:45:00Z'),
+    ]);
+
+    const rows = await funnelOf(
+      scope,
+      [{ path: '/pricing' }, { path: '/signup' }],
+      startedWith(1),
+      {
+        date_from: '2025-11-01',
+        date_to: '2026-11-01',
+        tz: 'America/New_York',
+      }
+    );
+
+    expect(sessionsPerStep(rows)).toEqual([
+      [1, 1],
+      [2, 1],
+    ]);
+  });
+
   it('measures an exact window in time, so a year and an hour is too long', async () => {
     const scope = createScope();
     const end = new Date(
