@@ -216,17 +216,19 @@ const upstreamError: ProxyResult = {
   body: { error: "Upstream error" },
 };
 
-const PIPE_REFUSALS: readonly string[] = [
-  "A funnel covers at most 366 days",
-  "steps must be a list of 2 to 8 steps, each exactly one of a path, an event or a list of event conditions, with no step repeating the one before",
-];
+const PIPE_REFUSALS: Readonly<Record<string, readonly string[]>> = {
+  funnel: [
+    "A funnel covers at most 366 days",
+    "steps must be a list of 2 to 8 steps, each exactly one of a path, an event or a list of event conditions, with no step repeating the one before",
+  ],
+};
 
 const HTTP_BAD_REQUEST = 400;
 
-const pipeRefusal = async (response: Response): Promise<ProxyResult> => {
+const pipeRefusal = async (name: string, response: Response): Promise<ProxyResult> => {
   if (response.status !== HTTP_BAD_REQUEST) return upstreamError;
   const { error } = (await response.json().catch(() => ({}))) as { error?: unknown };
-  const known = typeof error === "string" ? PIPE_REFUSALS.find((message) => error.includes(message)) : undefined;
+  const known = typeof error === "string" ? (PIPE_REFUSALS[name] ?? []).find((message) => error.includes(message)) : undefined;
   return known === undefined ? upstreamError : { status: HTTP_BAD_REQUEST, body: { error: known } };
 };
 
@@ -290,7 +292,7 @@ export const proxyEndpoint = async (
     });
     return response.ok
       ? { status: 200, body: await response.json() }
-      : await pipeRefusal(response);
+      : await pipeRefusal(name, response);
   } catch {
     return upstreamError;
   }
