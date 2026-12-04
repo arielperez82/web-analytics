@@ -1,5 +1,6 @@
 import { p } from "@tinybirdco/sdk";
 
+import { tenantScopeSql } from "./tenant";
 import { tzSql } from "./time-zone";
 
 const FROM_AT = `{{ String(from_at, description="First instant, inclusive, ISO 8601 such as 2026-11-10T05:00:00Z. Replaces the day range; on the hour so the hourly tables line up") }}`;
@@ -18,6 +19,16 @@ export const windowParams = {
 export const currentWindowSql = `
             {% if defined(from_at) %} parseDateTimeBestEffort(${FROM_AT}, 'UTC') {% else %} toDateTime(current_start, ${tzSql}) {% end %} AS current_start_at,
             {% if defined(from_at) %} {% if defined(to_at) %} parseDateTimeBestEffort(${TO_AT}, 'UTC') {% else %} addHours(toStartOfHour(now('UTC')), 1) {% end %} {% else %} toDateTime(current_end + 1, ${tzSql}) {% end %} AS current_end_at`;
+
+/** A day range that starts before this day starts at the first day with data instead, so All Time covers only the days a site has existed. */
+export const BEFORE_ANY_DATA = "2010-01-01";
+
+const DATE_FROM = `toDate({{ String(date_from, description="First UTC day, inclusive") }})`;
+
+const firstDataDaySql = `(SELECT toDate(minOrNull(first_seen), ${tzSql}) FROM tenant_domains_mv WHERE 1${tenantScopeSql}
+                {% if defined(domain) %} AND domain = {{ String(domain, description="Filter by domain") }} {% end %})`;
+
+export const startAtFirstDataSql = `{% if defined(date_from) %} if(${DATE_FROM} < toDate('${BEFORE_ANY_DATA}'), greatest(${DATE_FROM}, ifNull(${firstDataDaySql}, ${DATE_FROM})), ${DATE_FROM}) {% else %} today() - 6 {% end %} AS current_start`;
 
 export const compareWindowParams = {
   compare_from: p.string().optional().describe("First day of the comparison period; give it with compare_to, as long as the current range"),
