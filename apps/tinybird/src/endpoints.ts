@@ -2288,8 +2288,18 @@ const SESSION_FUNNEL_UNIT: FunnelUnit = {
 const FUNNEL_STEPS_RAW = `{{ String(steps, description="JSON list of ${FUNNEL_MIN_STEPS} to ${FUNNEL_MAX_STEPS} steps, each an object with one of path, event or events as goals take them", required=True) }}`;
 const funnelStepsSql = `JSONExtractArrayRaw(${FUNNEL_STEPS_RAW})`;
 
-const funnelStepKeySql = (step: string): string =>
-  `if(JSONHas(${step}, 'path'), concat('path:', ${pathKey(`JSONExtractString(${step}, 'path')`)}), ${step})`;
+const funnelConditionKeySql = `condition -> (
+                        JSONExtractString(condition, 'op'),
+                        arraySort(JSONExtract(condition, 'values', 'Array(String)')),
+                        JSONExtractBool(condition, 'not'),
+                        JSONExtractBool(condition, 'ignore_case')
+                    )`;
+
+const funnelStepKeySql = (step: string): string => `multiIf(
+                    JSONHas(${step}, 'path'), concat('path:', ${pathKey(`JSONExtractString(${step}, 'path')`)}),
+                    JSONHas(${step}, 'event'), concat('event:', JSONExtractString(${step}, 'event')),
+                    concat('events:', toString(arraySort(arrayMap(${funnelConditionKeySql}, JSONExtractArrayRaw(${step}, 'events')))))
+                )`;
 
 const funnelStepStructureSql = `arrayAll(
                     step -> JSONType(step) = 'Object'
