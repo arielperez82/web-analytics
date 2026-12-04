@@ -216,8 +216,9 @@ const funnelRangeProblem = (query: URLSearchParams, now: Date): string | undefin
   if (seconds !== undefined) return seconds > FUNNEL_MAX_RANGE_DAYS * SECONDS_PER_DAY ? TOO_LONG : undefined;
   if (window.date_from !== undefined && !isDay(window.date_from)) return "Invalid date_from";
   if (window.date_to !== undefined && !isDay(window.date_to)) return "Invalid date_to";
-  const date_to = window.date_to ?? localDay(now, query.get("tz") ?? "UTC");
-  const date_from = window.date_from ?? daysBefore(date_to, DEFAULT_RANGE_DAYS - 1);
+  const pipeToday = localDay(now, "UTC");
+  const date_to = window.date_to ?? pipeToday;
+  const date_from = window.date_from ?? daysBefore(pipeToday, DEFAULT_RANGE_DAYS - 1);
   return lengthInDays(date_from, date_to) > FUNNEL_MAX_RANGE_DAYS ? TOO_LONG : undefined;
 };
 
