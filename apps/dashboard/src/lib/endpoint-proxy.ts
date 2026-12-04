@@ -2,7 +2,7 @@ import { closedWindow, COMPARE_PARAMS, type CompareChoice, comparedWindow, isCom
 import { eventMatchParam, parseEventMatchParam } from "./event-match";
 import { funnelStepsParam, parseFunnelSteps } from "./funnel-steps";
 import { isDenominator, isValidGoalEvent, isValidGoalPath } from "./goals";
-import { isValidTimeZone, localDay } from "./time-zone";
+import { isValidTimeZone } from "./time-zone";
 
 export const ALLOWED_ENDPOINTS: readonly string[] = [
   "current_visitors",
@@ -161,47 +161,8 @@ const pagingError = (query: URLSearchParams): string | undefined => {
   return pathname !== null && pathname.length > MAX_PATHNAME_LENGTH ? "Invalid pathname" : undefined;
 };
 
-const BEFORE_ANY_DATA = "2010-01-01";
-
-const STARTS_AT_FIRST_DATA: readonly string[] = ["daily_series", "daily_engagement_series", "funnel"];
-
 const pipeUrl = (host: string, name: string, qs: string): string =>
   [`${host}/v0/pipes/${name}.json`, qs].filter(Boolean).join("?");
-
-const earliestDay = async (
-  query: URLSearchParams,
-  { tinybird, tenantId, fetch }: ProxyDeps,
-): Promise<string | undefined> => {
-  const tenant = tenantId || query.get("tenant_id");
-  const qs = new URLSearchParams(tenant ? [["tenant_id", tenant]] : []).toString();
-  try {
-    const response = await fetch(pipeUrl(tinybird.host, "domains", qs), {
-      headers: { Authorization: `Bearer ${tinybird.token}` },
-    });
-    if (!response.ok) return undefined;
-    const { data } = (await response.json()) as { data?: readonly { domain?: string; first_seen?: string }[] };
-    const domain = query.get("domain");
-    const first = (data ?? [])
-      .filter((row) => domain === null || row.domain === domain)
-      .map((row) => row.first_seen ?? "")
-      .filter(Boolean)
-      .toSorted()[0];
-    return first ? localDay(new Date(`${first.replace(" ", "T")}Z`), query.get("tz") ?? "UTC") : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
-const startingAtFirstData = async (
-  name: string,
-  query: URLSearchParams,
-  deps: ProxyDeps,
-): Promise<URLSearchParams> => {
-  const from = optional(query, "date_from");
-  if (!STARTS_AT_FIRST_DATA.includes(name) || !isDay(from) || from >= BEFORE_ANY_DATA) return query;
-  const first = await earliestDay(query, deps);
-  return first && first > from ? new URLSearchParams([...query.entries()].map(([k, v]) => [k, k === "date_from" ? first : v])) : query;
-};
 
 const FUNNEL_DAYS = ["date_from", "date_to"] as const;
 
@@ -283,8 +244,7 @@ export const proxyEndpoint = async (
 
   const validated = conditions === undefined ? funnel.query : withParam(funnel.query, "goal_event_match", eventMatchParam(conditions));
   const at = (now ?? (() => new Date()))();
-  const started = await startingAtFirstData(name, validated, { tinybird, tenantId, fetch });
-  const compared = comparedQuery(started, at);
+  const compared = comparedQuery(validated, at);
   if ("error" in compared) return { status: 400, body: { error: compared.error } };
 
   const qs = forwardedQuery(compared.query, tenantId);

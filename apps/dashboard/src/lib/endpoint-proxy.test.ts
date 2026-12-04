@@ -442,18 +442,13 @@ describe("proxyEndpoint", () => {
 
   describe("a funnel's range", () => {
     const STEPS = JSON.stringify([{ path: "/pricing" }, { path: "/signup" }]);
-    type DomainRow = { readonly domain: string; readonly first_seen: string };
-    const withFirstData = (firstSeen: readonly (string | DomainRow)[] | "fails") => {
+    const recorded = () => {
       const calls: string[] = [];
       const deps: ProxyDeps = {
-        tinybird: { host: "http://tb.test", token: "secret-token" },
+        tinybird: { host: "http://tb.test", token: "[REDACTED:API key param]" },
         now: () => new Date("2026-11-18T10:20:00Z"),
         fetch: async (url) => {
           calls.push(String(url));
-          if (String(url).includes("/domains.json"))
-            return firstSeen === "fails"
-              ? new Response("{}", { status: 500 })
-              : new Response(JSON.stringify({ data: firstSeen.map((row) => (typeof row === "string" ? { domain: "a.com", first_seen: row } : row)) }), { status: 200 });
           return new Response(JSON.stringify({ data: [] }), { status: 200 });
         },
       };
@@ -462,57 +457,20 @@ describe("proxyEndpoint", () => {
     const funnel = (range: string) => request("funnel", `${range}&${new URLSearchParams({ steps: STEPS }).toString()}`);
     const funnelCalls = (calls: readonly string[]) => calls.filter((url) => url.includes("/funnel.json"));
 
-    it("starts All Time at the first day with data, so a young site's whole history fits", async () => {
-      const { deps, calls } = withFirstData(["2026-02-11 08:30:00"]);
-      const result = await proxyEndpoint(funnel("date_from=1970-01-01&date_to=2026-11-18"), deps);
-      expect(result.status).toBe(200);
-      expect(funnelCalls(calls)).toHaveLength(1);
-      expect(new URL(funnelCalls(calls)[0] ?? "").searchParams.get("date_from")).toBe("2026-02-11");
-    });
-
-    it("starts All Time at the first data of the domain the funnel is narrowed to, not an older one beside it", async () => {
-      const { deps, calls } = withFirstData([
-        { domain: "old.com", first_seen: "2024-05-01 08:30:00" },
-        { domain: "new.com", first_seen: "2026-02-11 08:30:00" },
-      ]);
-      const result = await proxyEndpoint(funnel("date_from=1970-01-01&date_to=2026-11-18&domain=new.com"), deps);
-      expect(result.status).toBe(200);
-      expect(new URL(funnelCalls(calls)[0] ?? "").searchParams.get("date_from")).toBe("2026-02-11");
-    });
-
-    it("compares All Time with the equal stretch before its first data day, so both periods are as long", async () => {
-      const { deps, calls } = withFirstData(["2026-02-11 08:30:00"]);
-      const result = await proxyEndpoint(funnel("date_from=1970-01-01&date_to=2026-11-18&compare=previous_period&include_previous_period=true"), deps);
-      expect(result.status).toBe(200);
-      const forwarded = new URL(funnelCalls(calls)[0] ?? "").searchParams;
-      expect([forwarded.get("date_from"), forwarded.get("date_to"), forwarded.get("compare_from"), forwarded.get("compare_to")]).toEqual([
-        "2026-02-11",
-        "2026-11-18",
-        "2025-05-06",
-        "2026-02-10",
-      ]);
-    });
-
-    it("leaves All Time as sent when the first day cannot be found, for the pipe to judge", async () => {
-      const { deps, calls } = withFirstData("fails");
-      expect((await proxyEndpoint(funnel("date_from=1970-01-01&date_to=2026-11-18"), deps)).status).toBe(200);
-      expect(new URL(funnelCalls(calls)[0] ?? "").searchParams.get("date_from")).toBe("1970-01-01");
-    });
-
     it.each([
       ["date_from", "date_from=1999-02-31&date_to=2026-11-18"],
       ["date_from", "date_from=&date_to=2026-11-18"],
       ["date_from", "date_from=0x&date_to=2026-11-18"],
       ["date_from", "date_from=2026-02-30&date_to=2026-11-18"],
       ["date_to", "date_from=2026-11-01&date_to=tomorrow"],
-    ])("refuses a funnel with a malformed %s, before looking up the first day or asking the pipe (%s)", async (key, range) => {
-      const { deps, calls } = withFirstData(["2026-02-11 08:30:00"]);
+    ])("refuses a funnel with a malformed %s, before asking the pipe (%s)", async (key, range) => {
+      const { deps, calls } = recorded();
       expect(await proxyEndpoint(funnel(range), deps)).toEqual({ status: 400, body: { error: `Invalid ${key}` } });
       expect(calls).toHaveLength(0);
     });
 
-    it("refuses a compared series whose malformed date_from comes before any data, as it did before All Time moved", async () => {
-      const { deps, calls } = withFirstData(["2026-02-11 08:30:00"]);
+    it("refuses a compared series whose malformed date_from comes before any data, without asking the pipe", async () => {
+      const { deps, calls } = recorded();
       expect(await proxyEndpoint(request("daily_series", "date_from=1999-02-31&date_to=2026-11-18&compare=previous_period"), deps)).toEqual({
         status: 400,
         body: { error: "compare needs a complete, ordered window" },
@@ -547,7 +505,7 @@ describe("proxyEndpoint", () => {
     });
 
     it("leaves an open exact window open, so the pipe closes it on its own clock", async () => {
-      const { deps, calls } = withFirstData([]);
+      const { deps, calls } = recorded();
       expect((await proxyEndpoint(funnel("from_at=2025-11-17T11:00:00Z"), deps)).status).toBe(200);
       expect(new URL(funnelCalls(calls)[0] ?? "").searchParams.has("to_at")).toBe(false);
     });
@@ -732,79 +690,15 @@ describe("proxyEndpoint", () => {
     expect(calls).toHaveLength(0);
   });
 
-  describe("a daily series that starts before the first data", () => {
-    it("asks for the first day with the pinned tenant, whatever the client sent", async () => {
-      const calls: string[] = [];
-      const deps: ProxyDeps = {
-        tinybird: { host: "http://tb.test", token: "x" },
-        tenantId: "my-tenant",
-        fetch: async (url) => {
-          calls.push(String(url));
-          return new Response(JSON.stringify({ data: [] }), { status: 200 });
-        },
-      };
-      await proxyEndpoint(request("daily_series", "date_from=1970-01-01&date_to=2026-11-18&tenant_id=someone-else"), deps);
-      expect(calls[0]).toBe("http://tb.test/v0/pipes/domains.json?tenant_id=my-tenant");
-      expect(calls.every((url) => !url.includes("someone-else"))).toBe(true);
-    });
-
-    const withDomains = (firstSeen: readonly string[]) => {
-      const calls: string[] = [];
-      const deps: ProxyDeps = {
-        tinybird: { host: "http://tb.test", token: "secret-token" },
-        fetch: async (url) => {
-          calls.push(String(url));
-          const body = String(url).includes("/domains.json")
-            ? { data: firstSeen.map((first_seen) => ({ domain: "a.com", first_seen })) }
-            : { data: [] };
-          return new Response(JSON.stringify(body), { status: 200 });
-        },
-      };
-      return { deps, calls };
-    };
-
-    it("starts at the earliest day with data instead of filling the empty years", async () => {
-      const { deps, calls } = withDomains(["2026-03-05 10:00:00", "2026-02-11 08:30:00"]);
-      await proxyEndpoint(request("daily_series", "date_from=1970-01-01&date_to=2026-11-18&tenant_id=t"), deps);
-      expect(calls.at(-1)).toContain("date_from=2026-02-11");
-      expect(calls[0]).toBe("http://tb.test/v0/pipes/domains.json?tenant_id=t");
-    });
-
-    it("starts the daily engagement series at the earliest day with data too", async () => {
-      const { deps, calls } = withDomains(["2026-02-11 08:30:00"]);
-      await proxyEndpoint(request("daily_engagement_series", "date_from=1970-01-01&date_to=2026-11-18"), deps);
-      expect(calls.at(-1)).toContain("daily_engagement_series.json");
-      expect(calls.at(-1)).toContain("date_from=2026-02-11");
-    });
-
-    it("reads the first day on the clock of the viewer's zone", async () => {
-      const { deps, calls } = withDomains(["2026-02-11 02:00:00"]);
-      await proxyEndpoint(
-        request("daily_series", "date_from=1970-01-01&date_to=2026-11-18&tz=America%2FNew_York"),
-        deps,
-      );
-      expect(calls.at(-1)).toContain("date_from=2026-02-10");
-    });
-
-    it("leaves a start that is already after the first data alone, without asking for the domains", async () => {
-      const { deps, calls } = withDomains(["2026-02-11 08:30:00"]);
-      await proxyEndpoint(request("daily_series", "date_from=2026-06-01&date_to=2026-06-30"), deps);
-      expect(calls).toHaveLength(1);
-      expect(calls[0]).toContain("date_from=2026-06-01");
-    });
-
-    it("keeps the requested start when there is no data to find", async () => {
-      const { deps, calls } = withDomains([]);
-      await proxyEndpoint(request("daily_series", "date_from=1970-01-01&date_to=2026-11-18"), deps);
-      expect(calls.at(-1)).toContain("date_from=1970-01-01");
-    });
-
-    it("leaves other endpoints alone", async () => {
-      const { deps, calls } = withDomains(["2026-02-11 08:30:00"]);
-      await proxyEndpoint(request("visitor_counts", "date_from=1970-01-01&date_to=2026-11-18"), deps);
-      expect(calls).toHaveLength(1);
-      expect(calls[0]).toContain("date_from=1970-01-01");
-    });
+  it.each([
+    ["daily_series", ""],
+    ["daily_engagement_series", ""],
+    ["funnel", `&${new URLSearchParams({ steps: JSON.stringify([{ path: "/pricing" }, { path: "/signup" }]) }).toString()}`],
+  ])("forwards an All Time range to %s as sent, so the pipe alone decides where it starts", async (name, extra) => {
+    const { deps, calls } = createFakeDeps();
+    expect((await proxyEndpoint(request(name, `date_from=1970-01-01&date_to=2026-11-18${extra}`), deps)).status).toBe(200);
+    expect(calls.map(({ url }) => new URL(url).pathname)).toEqual([`/v0/pipes/${name}.json`]);
+    expect(new URL(calls[0]?.url ?? "").searchParams.get("date_from")).toBe("1970-01-01");
   });
 
   it("forwards an ISO 8601 window to the hourly series", async () => {
