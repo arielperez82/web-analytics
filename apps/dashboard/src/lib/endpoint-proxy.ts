@@ -230,6 +230,11 @@ const withFunnelSteps = (name: string, query: URLSearchParams): Checked => {
   return typeof steps === "string" ? refused("Invalid steps") : { query: withParam(query, "steps", funnelStepsParam(steps)) };
 };
 
+const withMeasuredEnd = (name: string, query: URLSearchParams, now: Date): URLSearchParams => {
+  const { to_at } = closedWindow({ window: windowOf(query), now });
+  return name !== "funnel" || to_at === undefined || query.has("to_at") ? query : withParam(query, "to_at", to_at);
+};
+
 const funnelRangeError = (name: string, query: URLSearchParams, now: Date): string | undefined =>
   name === "funnel" ? funnelRangeProblem(query, now) : undefined;
 
@@ -289,9 +294,10 @@ export const proxyEndpoint = async (
   const compared = comparedQuery(started, at);
   if ("error" in compared) return { status: 400, body: { error: compared.error } };
 
-  const tooLong = funnelRangeError(name, compared.query, at);
+  const measured = withMeasuredEnd(name, compared.query, at);
+  const tooLong = funnelRangeError(name, measured, at);
   if (tooLong !== undefined) return { status: 400, body: { error: tooLong } };
-  const qs = forwardedQuery(compared.query, tenantId);
+  const qs = forwardedQuery(measured, tenantId);
   const url = pipeUrl(tinybird.host, name, qs);
 
   try {
