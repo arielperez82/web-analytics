@@ -1,4 +1,4 @@
-import { closedWindow, COMPARE_PARAMS, type CompareChoice, comparedWindow, isCompareChoice, isDay, isValidInstant } from "./compare-window";
+import { COMPARE_PARAMS, isCompareChoice, isDay, isValidInstant } from "./compare-window";
 import { eventMatchParam, parseEventMatchParam } from "./event-match";
 import { funnelStepsParam, parseFunnelSteps } from "./funnel-steps";
 import { isDenominator, isValidGoalEvent, isValidGoalPath } from "./goals";
@@ -69,6 +69,7 @@ const FORWARDED_PARAMS: readonly string[] = [
   "compare_to",
   "compare_from_at",
   "compare_to_at",
+  "compare",
   "pathname",
   "steps",
 ];
@@ -108,39 +109,18 @@ const withParam = (query: URLSearchParams, key: string, value: string): URLSearc
 
 const optional = (query: URLSearchParams, key: string): string | undefined => query.get(key) ?? undefined;
 
-const windowOf = (query: URLSearchParams) => ({
-  date_from: optional(query, "date_from"),
-  date_to: optional(query, "date_to"),
-  from_at: optional(query, "from_at"),
-  to_at: optional(query, "to_at"),
-});
-
 const legacyCompareGuard = (query: URLSearchParams): Checked | undefined =>
   COMPARE_PARAMS.some((key) => query.has(key)) ? refused("Comparison dates are worked out by the server; send compare") : undefined;
 
 const missingChoiceGuard = (query: URLSearchParams): Checked | undefined =>
   query.get("include_previous_period") === "true" ? refused("include_previous_period needs compare") : undefined;
 
-const resolved = (query: URLSearchParams, choice: CompareChoice, now: Date): Checked => {
-  const window = windowOf(query);
-  const closed = closedWindow({ window, now });
-  const compared = comparedWindow({ compare: choice, window: closed, zone: query.get("tz") ?? "UTC" });
-  if (compared === undefined) return refused("compare needs a complete, ordered window");
-  const filled = closed.to_at === window.to_at ? {} : { to_at: closed.to_at ?? "" };
-  return {
-    query: new URLSearchParams([
-      ...[...query.entries()].filter(([key]) => key !== "compare" && !(key in filled)),
-      ...Object.entries({ ...filled, ...compared }),
-    ]),
-  };
-};
-
-const comparedQuery = (query: URLSearchParams, now: Date): Checked => {
+const comparedQuery = (query: URLSearchParams): Checked => {
   const legacy = legacyCompareGuard(query);
   if (legacy !== undefined) return legacy;
   const choice = query.get("compare");
   if (choice === null) return missingChoiceGuard(query) ?? { query };
-  return isCompareChoice(choice) ? resolved(query, choice, now) : refused("Invalid compare");
+  return isCompareChoice(choice) ? { query } : refused("Invalid compare");
 };
 
 export const MAX_LIMIT = 1000;
@@ -164,12 +144,15 @@ const pagingError = (query: URLSearchParams): string | undefined => {
 const pipeUrl = (host: string, name: string, qs: string): string =>
   [`${host}/v0/pipes/${name}.json`, qs].filter(Boolean).join("?");
 
-const FUNNEL_DAYS = ["date_from", "date_to"] as const;
+const DAYS = ["date_from", "date_to"] as const;
+
+const dayError = (query: URLSearchParams): string | undefined => {
+  const malformed = DAYS.find((key) => query.has(key) && !isDay(optional(query, key)));
+  return malformed === undefined ? undefined : `Invalid ${malformed}`;
+};
 
 const checkedFunnel = (name: string, query: URLSearchParams): Checked => {
   if (name !== "funnel") return { query: new URLSearchParams([...query].filter(([key]) => key !== "steps")) };
-  const malformedDay = FUNNEL_DAYS.find((key) => query.has(key) && !isDay(optional(query, key)));
-  if (malformedDay !== undefined) return refused(`Invalid ${malformedDay}`);
   const raw = query.get("steps");
   if (raw === null) return refused("Missing steps");
   const steps = parseFunnelSteps(raw);
@@ -188,18 +171,28 @@ const PIPE_REFUSALS: Readonly<Record<string, readonly string[]>> = {
   ],
 };
 
+const COMPARE_REFUSALS: readonly string[] = [
+  "compare needs a window that ends after it starts",
+  "The compared period would start before 1970",
+];
+
+const refusalsFor = (name: string, query: URLSearchParams): readonly string[] => [
+  ...(PIPE_REFUSALS[name] ?? []),
+  ...(query.has("compare") ? COMPARE_REFUSALS : []),
+];
+
 const HTTP_BAD_REQUEST = 400;
 
-const pipeRefusal = async (name: string, response: Response): Promise<ProxyResult> => {
+const pipeRefusal = async (refusals: readonly string[], response: Response): Promise<ProxyResult> => {
   if (response.status !== HTTP_BAD_REQUEST) return upstreamError;
   const { error } = (await response.json().catch(() => ({}))) as { error?: unknown };
-  const known = typeof error === "string" ? (PIPE_REFUSALS[name] ?? []).find((message) => error.includes(message)) : undefined;
+  const known = typeof error === "string" ? refusals.find((message) => error.includes(message)) : undefined;
   return known === undefined ? upstreamError : { status: HTTP_BAD_REQUEST, body: { error: known } };
 };
 
 export const proxyEndpoint = async (
   { name, query, authenticated }: ProxyRequest,
-  { tinybird, tenantId, fetch, now }: ProxyDeps,
+  { tinybird, tenantId, fetch }: ProxyDeps,
 ): Promise<ProxyResult> => {
   if (!authenticated) return { status: 401, body: { error: "Unauthorized" } };
   if (tenantId !== undefined && tenantId.trim() === "")
@@ -209,8 +202,8 @@ export const proxyEndpoint = async (
   if (!UNPINNED_ONLY.includes(name) && !tenantId && !query.get("tenant_id")?.trim())
     return { status: 400, body: { error: "tenant_id is required" } };
 
-  const paging = pagingError(query);
-  if (paging !== undefined) return { status: 400, body: { error: paging } };
+  const malformed = pagingError(query) ?? dayError(query);
+  if (malformed !== undefined) return { status: 400, body: { error: malformed } };
 
   const goalPath = query.get("goal_path");
   if (goalPath !== null && !isValidGoalPath(goalPath))
@@ -243,8 +236,7 @@ export const proxyEndpoint = async (
     return { status: 400, body: { error: "Invalid tz" } };
 
   const validated = conditions === undefined ? funnel.query : withParam(funnel.query, "goal_event_match", eventMatchParam(conditions));
-  const at = (now ?? (() => new Date()))();
-  const compared = comparedQuery(validated, at);
+  const compared = comparedQuery(validated);
   if ("error" in compared) return { status: 400, body: { error: compared.error } };
 
   const qs = forwardedQuery(compared.query, tenantId);
@@ -256,7 +248,7 @@ export const proxyEndpoint = async (
     });
     return response.ok
       ? { status: 200, body: await response.json() }
-      : await pipeRefusal(name, response);
+      : await pipeRefusal(refusalsFor(name, compared.query), response);
   } catch {
     return upstreamError;
   }
