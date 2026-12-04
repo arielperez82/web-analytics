@@ -198,8 +198,8 @@ const startingAtFirstData = async (
   query: URLSearchParams,
   deps: ProxyDeps,
 ): Promise<URLSearchParams> => {
-  const from = query.get("date_from");
-  if (!STARTS_AT_FIRST_DATA.includes(name) || from === null || from >= BEFORE_ANY_DATA) return query;
+  const from = optional(query, "date_from");
+  if (!STARTS_AT_FIRST_DATA.includes(name) || !isDay(from) || from >= BEFORE_ANY_DATA) return query;
   const first = await earliestDay(query, deps);
   return first && first > from ? new URLSearchParams([...query.entries()].map(([k, v]) => [k, k === "date_from" ? first : v])) : query;
 };

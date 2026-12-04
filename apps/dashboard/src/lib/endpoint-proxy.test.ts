@@ -522,6 +522,24 @@ describe("proxyEndpoint", () => {
       expect(funnelCalls(calls)).toHaveLength(0);
     });
 
+    it.each(["1999-02-31", "", "0x"])(
+      "refuses a malformed date_from before any data (%j) instead of moving it to the first data day, and never looks the first day up",
+      async (from) => {
+        const { deps, calls } = withFirstData(["2026-02-11 08:30:00"]);
+        expect(await proxyEndpoint(funnel(`date_from=${from}&date_to=2026-11-18`), deps)).toEqual({ status: 400, body: { error: "Invalid date_from" } });
+        expect(calls).toHaveLength(0);
+      },
+    );
+
+    it("refuses a compared series whose malformed date_from comes before any data, as it did before All Time moved", async () => {
+      const { deps, calls } = withFirstData(["2026-02-11 08:30:00"]);
+      expect(await proxyEndpoint(request("daily_series", "date_from=1999-02-31&date_to=2026-11-18&compare=previous_period"), deps)).toEqual({
+        status: 400,
+        body: { error: "compare needs a complete, ordered window" },
+      });
+      expect(calls).toHaveLength(0);
+    });
+
     it("measures a missing date_to as today, so a long one-sided range is refused", async () => {
       const { deps, calls } = withFirstData([]);
       expect(await proxyEndpoint(funnel("date_from=2025-11-17"), deps)).toEqual(TOO_LONG);
