@@ -1,6 +1,7 @@
 import { describe, expect, inject, it } from 'vitest';
 
 import { proxyEndpoint } from '../../apps/dashboard/src/lib/endpoint-proxy';
+import { FUNNEL_MAX_RANGE_DAYS } from '../../apps/tinybird/src/endpoints';
 import {
   createPageHitEvent,
   createScope,
@@ -85,6 +86,41 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
       );
 
       expect(result.status).toBe(200);
+    }
+  );
+
+  it.each([
+    [
+      'a range one day too long',
+      { date_from: '2025-11-17', date_to: '2026-11-18' },
+    ],
+    [
+      'an end far off with the start left to the pipe',
+      { date_to: '2099-01-01' },
+    ],
+  ])(
+    'passes on the pipe refusing %s as a 400 the report can show',
+    async (_label, range) => {
+      const scope = createScope();
+      const result = await proxyEndpoint(
+        {
+          name: 'funnel',
+          authenticated: true,
+          query: new URLSearchParams({
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            steps: JSON.stringify([{ path: '/pricing' }, { path: '/signup' }]),
+            ...range,
+          }),
+        },
+        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+      );
+      expect(result).toEqual({
+        status: 400,
+        body: {
+          error: `A funnel covers at most ${FUNNEL_MAX_RANGE_DAYS} days`,
+        },
+      });
     }
   );
 
