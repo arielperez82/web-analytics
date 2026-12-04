@@ -208,6 +208,19 @@ const isFunnelRangeTooLong = (query: URLSearchParams, now: Date): boolean => {
   return window.date_from !== undefined && window.date_to !== undefined && lengthInDays(window.date_from, window.date_to) > FUNNEL_MAX_RANGE_DAYS;
 };
 
+const withFunnelSteps = (name: string, query: URLSearchParams): Compared => {
+  if (name !== "funnel") return { query: new URLSearchParams([...query].filter(([key]) => key !== "steps")) };
+  const raw = query.get("steps");
+  if (raw === null) return refused("Missing steps");
+  const steps = parseFunnelSteps(raw);
+  return typeof steps === "string" ? refused("Invalid steps") : { query: withParam(query, "steps", funnelStepsParam(steps)) };
+};
+
+const funnelRangeError = (name: string, query: URLSearchParams, now: Date): string | undefined =>
+  name === "funnel" && isFunnelRangeTooLong(query, now)
+    ? `A funnel covers at most ${String(FUNNEL_MAX_RANGE_DAYS)} days; pick a shorter range`
+    : undefined;
+
 const upstreamError: ProxyResult = {
   status: 502,
   body: { error: "Upstream error" },
@@ -238,11 +251,8 @@ export const proxyEndpoint = async (
   const conditions = goalEventMatch === null ? undefined : parseEventMatchParam(goalEventMatch);
   if (typeof conditions === "string")
     return { status: 400, body: { error: "Invalid goal_event_match" } };
-  const rawSteps = query.get("steps");
-  if (name === "funnel" && rawSteps === null) return { status: 400, body: { error: "Missing steps" } };
-  const steps = rawSteps === null ? undefined : parseFunnelSteps(rawSteps);
-  if (typeof steps === "string")
-    return { status: 400, body: { error: "Invalid steps" } };
+  const funnel = withFunnelSteps(name, query);
+  if ("error" in funnel) return { status: 400, body: { error: funnel.error } };
   const goalDenominator = query.get("goal_denominator");
   if (goalDenominator !== null && !isDenominator(goalDenominator))
     return { status: 400, body: { error: "Invalid goal_denominator" } };
@@ -261,15 +271,14 @@ export const proxyEndpoint = async (
   if (tz !== null && !isValidTimeZone(tz))
     return { status: 400, body: { error: "Invalid tz" } };
 
-  const matched = conditions === undefined ? query : withParam(query, "goal_event_match", eventMatchParam(conditions));
-  const validated = steps === undefined ? matched : withParam(matched, "steps", funnelStepsParam(steps));
+  const validated = conditions === undefined ? funnel.query : withParam(funnel.query, "goal_event_match", eventMatchParam(conditions));
   const at = (now ?? (() => new Date()))();
   const compared = comparedQuery(validated, at);
   if ("error" in compared) return { status: 400, body: { error: compared.error } };
 
   const started = await startingAtFirstData(name, compared.query, { tinybird, tenantId, fetch });
-  if (name === "funnel" && isFunnelRangeTooLong(started, at))
-    return { status: 400, body: { error: `A funnel covers at most ${String(FUNNEL_MAX_RANGE_DAYS)} days; pick a shorter range` } };
+  const tooLong = funnelRangeError(name, started, at);
+  if (tooLong !== undefined) return { status: 400, body: { error: tooLong } };
   const qs = forwardedQuery(started, tenantId);
   const url = pipeUrl(tinybird.host, name, qs);
 
