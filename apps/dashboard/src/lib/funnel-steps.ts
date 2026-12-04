@@ -39,10 +39,13 @@ const toStep = (entry: unknown, index: number): FunnelStep | string => {
 
 const pathKey = (path: string): string => path.replace(/\/+$/, "") || "/";
 
+const conditionKey = ({ operator, values, not, ignoreCase }: EventCondition): string =>
+  JSON.stringify([operator, values.toSorted(), not, ignoreCase]);
+
 const stepKey = (step: FunnelStep): string => {
   if ("path" in step) return `path:${pathKey(step.path)}`;
   if ("event" in step) return `event:${step.event}`;
-  return `events:${eventMatchParam(step.events)}`;
+  return `events:${JSON.stringify(step.events.map(conditionKey).toSorted())}`;
 };
 
 const repeatsPrevious = (steps: readonly FunnelStep[]): boolean => {

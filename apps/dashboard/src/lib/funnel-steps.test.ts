@@ -30,8 +30,28 @@ describe("parseFunnelSteps", () => {
     ["a page that repeats the one before but for a trailing slash", wire([{ path: "/a/" }, { path: "/a" }])],
     ["an event that repeats the one before", wire([{ event: "x" }, { event: "x" }])],
     ["text longer than the limit", wire([{ path: `/${"a".repeat(MAX_STEPS_PARAM_LENGTH)}` }, { path: "/b" }])],
+    [
+      "event conditions that repeat the step before in another order",
+      wire([
+        { events: [paidCondition, { ...paidCondition, op: "ends_with", values: ["_test"] }] },
+        { events: [{ ...paidCondition, op: "ends_with", values: ["_test"] }, paidCondition] },
+      ]),
+    ],
+    [
+      "event values that repeat the step before in another order",
+      wire([{ events: [{ ...paidCondition, values: ["a_", "b_"] }] }, { events: [{ ...paidCondition, values: ["b_", "a_"] }] }]),
+    ],
   ])("refuses %s", (_label, raw) => {
     expect(typeof parseFunnelSteps(raw)).toBe("string");
+  });
+
+  it.each([
+    ["op", { op: "ends_with" }],
+    ["values", { values: ["refund_"] }],
+    ["not", { not: true }],
+    ["ignore_case", { ignore_case: false }],
+  ])("takes adjacent event-pattern steps that differ only in %s", (_field, change) => {
+    expect(parseFunnelSteps(wire([{ events: [paidCondition] }, { events: [{ ...paidCondition, ...change }] }]))).toHaveLength(2);
   });
 
   it("takes valid steps up to exactly the length limit and refuses one character more", () => {
