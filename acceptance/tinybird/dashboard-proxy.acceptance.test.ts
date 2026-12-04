@@ -168,6 +168,96 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
     }
   );
 
+  it.each([
+    [
+      'compare needs a window that ends after it starts',
+      { date_from: '2026-11-10', date_to: '2026-11-09' },
+    ],
+    [
+      'The compared period would start before 1970',
+      { date_from: '1970-01-02', date_to: '1970-01-03' },
+    ],
+  ])(
+    'passes on the pipe refusing a comparison as a 400: %s',
+    async (message, range) => {
+      const scope = createScope();
+      const result = await proxyEndpoint(
+        {
+          name: 'top_pages',
+          authenticated: true,
+          query: new URLSearchParams({
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            include_previous_period: 'true',
+            compare: 'previous_period',
+            ...range,
+          }),
+        },
+        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+      );
+      expect(result).toEqual({ status: 400, body: { error: message } });
+    }
+  );
+
+  it('compares an All Time funnel with the stretch before its first data day', async () => {
+    const scope = createScope();
+    const sessionId = crypto.randomUUID();
+    await ingestEvents(env, [
+      createPageHitEvent({
+        ...scope,
+        pathname: '/pricing',
+        sessionId,
+        now: new Date('2026-11-09T12:00:00Z'),
+      }),
+      createPageHitEvent({
+        ...scope,
+        pathname: '/signup',
+        sessionId,
+        offsetSeconds: 30,
+        now: new Date('2026-11-09T12:00:00Z'),
+      }),
+    ]);
+
+    const read = async () => {
+      const result = await proxyEndpoint(
+        {
+          name: 'funnel',
+          authenticated: true,
+          query: new URLSearchParams({
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            steps: JSON.stringify([{ path: '/pricing' }, { path: '/signup' }]),
+            date_from: '1970-01-01',
+            date_to: '2026-11-12',
+            include_previous_period: 'true',
+            compare: 'previous_period',
+          }),
+        },
+        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+      );
+      expect(result.status).toBe(200);
+      return (
+        result.body as {
+          data: readonly {
+            sessions: number | string;
+            previous_sessions: number | string;
+          }[];
+        }
+      ).data;
+    };
+
+    const steps = await waitForRow(read, rows =>
+      rows.some(row => Number(row.sessions) > 0)
+    );
+
+    expect(
+      steps.map(row => [Number(row.sessions), Number(row.previous_sessions)])
+    ).toEqual([
+      [1, 0],
+      [1, 0],
+    ]);
+  });
+
   it('answers a compared funnel with its steps as the dashboard writes them', async () => {
     const scope = createScope();
     const sessionId = crypto.randomUUID();
