@@ -96,15 +96,15 @@ export const SLOT_KEY = ["day_offset", "bucket", "occurrence"] as const;
 export const sameSlotSql = (left: string, right: string): string =>
   SLOT_KEY.map((column) => `${left}.${column} = ${right}.${column}`).join(" AND ");
 
-const LOCAL_TIME_LENGTH = "2026-01-01 00:00:00".length;
+const LOCAL_DATE_LENGTH = "2026-01-01".length;
 
 /**
- * The label of a slot the range lacks but the compared period has, named by its day and its hour on the local
- * clock: the hour the clocks skip on the day they go forward, or the second of the hours repeated on the compared
- * day the clocks go back, which carries the UTC offset its compared label carries so no label is shown twice.
+ * The label of a slot the range lacks but the compared period has: the range's day with the local time the compared
+ * slot is labelled with, offset included, so the hour the clocks skip on the day they go forward keeps its hour and
+ * the second of the hours repeated only on the compared day, whole or half, is not shown twice.
  */
 export const missingSlotLabelSql = ({ keys, compared }: { readonly keys: string; readonly compared: string }): string =>
-  `concat(toString((SELECT current_start FROM date_calculations) + ${keys}.day_offset), ' ', leftPad(toString(${keys}.bucket * (SELECT checked_bucket_size FROM date_calculations)), 2, '0'), ':00:00'{% if ${isComparingSql} %}, if(${keys}.occurrence > 1, substring(${compared}.label, ${LOCAL_TIME_LENGTH + 1}), ''){% end %})`;
+  `{% if ${isComparingSql} %} concat(toString((SELECT current_start FROM date_calculations) + ${keys}.day_offset), substring(${compared}.label, ${LOCAL_DATE_LENGTH + 1})) {% else %} '' {% end %}`;
 
 /**
  * The window's checks plus the count of the rows the series shows: every slot of either period, so a compared hour

@@ -681,6 +681,29 @@ describe.concurrent('hourly series', () => {
       expect(new Set(rows.map(row => row.label)).size).toBe(rows.length);
     });
 
+    it('labels the half hour repeated only on the compared day by its compared time, apart from the real hour of the range', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        hitOn(scope, '2026-04-05T15:40:00Z'),
+        hitOn(scope, '2026-04-04T15:10:00Z'),
+      ]);
+
+      const rows = await paired(scope, {
+        tz: 'Australia/Lord_Howe',
+        date_from: '2026-04-06',
+        date_to: '2026-04-06',
+        compare: 'previous_period',
+      });
+
+      expect(rows).toHaveLength(25);
+      expect(pairs(rows).slice(1, 4)).toEqual([
+        ['2026-04-06 01:00:00', 0, '2026-04-05 01:00:00', 0],
+        ['2026-04-06 01:30:00', null, '2026-04-05 01:30:00', 1],
+        ['2026-04-06 02:00:00', 1, '2026-04-05 02:30:00', 0],
+      ]);
+      expect(new Set(rows.map(row => row.label)).size).toBe(rows.length);
+    });
+
     it('ends a compared day that starts after a skipped midnight at its own end, not an hour into the range', async () => {
       const scope = createScope();
       await ingestEvents(env, [
