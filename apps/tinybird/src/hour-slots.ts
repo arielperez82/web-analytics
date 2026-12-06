@@ -31,6 +31,12 @@ ${comparedWindowSql},
             bucket_size
                 + throwIf(bucket_count > ${MAX_BUCKETS}, 'An hourly series covers at most ${MAX_BUCKETS} buckets') AS checked_bucket_size`;
 
+/**
+ * True once the window has passed its checks. Every scan of an hourly series ANDs it into its filter, so ClickHouse
+ * evaluates the checks before reading any row and a refused window reads nothing.
+ */
+export const checkedWindowSql = "(SELECT checked_bucket_size FROM date_calculations) > 0";
+
 /** The hour a moment falls in, counted from the start of its period; local hours are whole hours from local midnight. */
 export const stepOfSql = (moment: string, period: Period): string =>
   `toUInt64(intDiv(toUInt32(${moment}) - toUInt32((SELECT ${period}_start_at FROM date_calculations)), ${SECONDS_PER_HOUR}))`;
