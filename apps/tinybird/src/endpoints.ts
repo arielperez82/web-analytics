@@ -132,14 +132,14 @@ const visitorStateSql = (period: "current" | "previous"): string => `
       `;
 
 /**
- * Visitor counts - known, anonymous and legacy visitors and sessions over a UTC date range, with the
+ * Visitor counts - known, anonymous and legacy visitors and sessions over a range of days read in tz, with the
  * period it is compared with (the days or window given by the compare params, else the equal-length period
  * before it), its change and growth, and the consented share. Read from the daily visitor state,
  * or from the hits when a cross filter is set. Bots are left out unless include_bots=1.
  */
 export const visitorCounts = defineEndpoint("visitor_counts", {
   description:
-    "Known visitors, anonymous visitors (person-days), legacy visitors and sessions over a UTC date range, with the previous period (the days or window given by the compare params, else the equal-length period before), the change from it (count), growth and consented share. Bots excluded unless include_bots=1",
+    "Known visitors, anonymous visitors (person-days), legacy visitors and sessions over a range of days read in tz, with the previous period (the days or window given by the compare params, else the equal-length period before), the change from it (count), growth and consented share. Bots excluded unless include_bots=1",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -147,8 +147,8 @@ export const visitorCounts = defineEndpoint("visitor_counts", {
       description: "The range and the period it is compared with: the one asked for, or the equal-length period before it",
       sql: `
         SELECT
-            {% if defined(date_from) %} toDate({{ String(date_from, description="First UTC day, inclusive") }}) {% else %} today() - 6 {% end %} AS current_start,
-            {% if defined(date_to) %} toDate({{ String(date_to, description="Last UTC day, inclusive") }}) {% else %} today() {% end %} AS current_end,
+            {% if defined(date_from) %} toDate({{ String(date_from, description="First day, inclusive, read in tz") }}) {% else %} today() - 6 {% end %} AS current_start,
+            {% if defined(date_to) %} toDate({{ String(date_to, description="Last day, inclusive, read in tz") }}) {% else %} today() {% end %} AS current_end,
             dateDiff('day', current_start, current_end) + 1 AS period_days,
             current_start - period_days AS previous_start,
 ${comparedWindowSql}
@@ -213,8 +213,8 @@ ${comparedWindowSql}
   params: {
     tenant_id: tenantParam,
     domain: p.string().optional().describe("Filter by domain"),
-    date_from: p.string().optional().describe("First UTC day, inclusive"),
-    date_to: p.string().optional().describe("Last UTC day, inclusive"),
+    date_from: p.string().optional().describe("First day, inclusive, read in tz"),
+    date_to: p.string().optional().describe("Last day, inclusive, read in tz"),
     ...crossFilterParams,
     ...tzParam,
     ...windowParams,
@@ -305,14 +305,14 @@ const withinEitherPeriodSql = (value: string): string =>
   `((${withinPeriodSql(value, "current")}) OR (${withinPeriodSql(value, "previous")}))`;
 
 /**
- * Engagement - page views, pages per session, bounce rate and average session length over a UTC date
- * range, weighted by session, with the period it is compared with (the days or window given by the compare
+ * Engagement - page views, pages per session, bounce rate and average session length over a range of days
+ * read in tz, weighted by session, with the period it is compared with (the days or window given by the compare
  * params, else the equal-length period before it), the change from it and growth. Sessions that cross a
- * UTC midnight count once. Bots are left out unless include_bots=1.
+ * local midnight count once. Bots are left out unless include_bots=1.
  */
 export const engagement = defineEndpoint("engagement", {
   description:
-    "Page views, pages per session, bounce rate (percent) and average session seconds over a UTC date range, weighted by session, with the previous period (the days or window given by the compare params, else the equal-length period before), the change from it (pageviews as a count, bounce rate in percentage points, session length in seconds) and growth. Bots excluded unless include_bots=1",
+    "Page views, pages per session, bounce rate (percent) and average session seconds over a range of days read in tz, weighted by session, with the previous period (the days or window given by the compare params, else the equal-length period before), the change from it (pageviews as a count, bounce rate in percentage points, session length in seconds) and growth. Bots excluded unless include_bots=1",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -320,8 +320,8 @@ export const engagement = defineEndpoint("engagement", {
       description: "The range and the period it is compared with: the one asked for, or the equal-length period before it",
       sql: `
         SELECT
-            {% if defined(date_from) %} toDate({{ String(date_from, description="First UTC day, inclusive") }}) {% else %} today() - 6 {% end %} AS current_start,
-            {% if defined(date_to) %} toDate({{ String(date_to, description="Last UTC day, inclusive") }}) {% else %} today() {% end %} AS current_end,
+            {% if defined(date_from) %} toDate({{ String(date_from, description="First day, inclusive, read in tz") }}) {% else %} today() - 6 {% end %} AS current_start,
+            {% if defined(date_to) %} toDate({{ String(date_to, description="Last day, inclusive, read in tz") }}) {% else %} today() {% end %} AS current_end,
             dateDiff('day', current_start, current_end) + 1 AS period_days,
             current_start - period_days AS previous_start,
 ${comparedWindowSql}
@@ -417,8 +417,8 @@ ${comparedWindowSql}
   params: {
     tenant_id: tenantParam,
     domain: p.string().optional().describe("Filter by domain"),
-    date_from: p.string().optional().describe("First UTC day, inclusive"),
-    date_to: p.string().optional().describe("Last UTC day, inclusive"),
+    date_from: p.string().optional().describe("First day, inclusive, read in tz"),
+    date_to: p.string().optional().describe("Last day, inclusive, read in tz"),
     ...crossFilterParams,
     ...tzParam,
     ...windowParams,
@@ -452,7 +452,7 @@ const chosenMetricSql = (alias: string): string => `multiIf(
             )`;
 
 /**
- * Daily series - one value per UTC day of the range for the chosen metric (sessions, known visitors,
+ * Daily series - one value per day of the range, read in tz, for the chosen metric (sessions, known visitors,
  * anonymous visitors or pageviews), with each day's bar as a percentage of the busiest day. Days
  * without traffic are zero. A comparing request pairs each day with the day at the same place in the
  * compared period, worked out as compared_window does after All Time starts at the first data day.
@@ -460,7 +460,7 @@ const chosenMetricSql = (alias: string): string => `multiIf(
  */
 export const dailySeries = defineEndpoint("daily_series", {
   description:
-    "One value per UTC day for metric = sessions, known, anonymous or pageviews, with bar_percent against the busiest day. With compare (or the compared bounds) each day also carries the day at the same place in the compared period, as previous_date and previous_*. Bots excluded unless include_bots=1",
+    "One value per day, read in tz, for metric = sessions, known, anonymous or pageviews, with bar_percent against the busiest day. With compare (or the compared bounds) each day also carries the day at the same place in the compared period, as previous_date and previous_*. Bots excluded unless include_bots=1",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -470,7 +470,7 @@ export const dailySeries = defineEndpoint("daily_series", {
         ${daysOnlySql}
         SELECT
             ${startAtFirstDataSql},
-            {% if defined(date_to) %} toDate({{ String(date_to, description="Last UTC day, inclusive") }}) {% else %} today() {% end %} AS current_end,
+            {% if defined(date_to) %} toDate({{ String(date_to, description="Last day, inclusive, read in tz") }}) {% else %} today() {% end %} AS current_end,
             current_start - (dateDiff('day', current_start, current_end) + 1) AS previous_start,
 ${comparedWindowSql}
       `,
@@ -556,8 +556,8 @@ ${comparedWindowSql}
   params: {
     tenant_id: tenantParam,
     domain: p.string().optional().describe("Filter by domain"),
-    date_from: p.string().optional().describe("First UTC day, inclusive"),
-    date_to: p.string().optional().describe("Last UTC day, inclusive"),
+    date_from: p.string().optional().describe("First day, inclusive, read in tz"),
+    date_to: p.string().optional().describe("Last day, inclusive, read in tz"),
     metric: p.string().optional("sessions").describe("sessions, known, anonymous or pageviews"),
     ...crossFilterParams,
     ...tzParam,
@@ -792,7 +792,7 @@ const avgSessionSql = (alias: string): string =>
  */
 export const dailyEngagementSeries = defineEndpoint("daily_engagement_series", {
   description:
-    "Bounce rate (percent) and average session seconds per day of a UTC date range, from the raw hits, with each session on the day of its first page view. With compare (or the compared bounds) each day also carries the day at the same place in the compared period, as previous_date and previous_*. Bots excluded unless include_bots=1",
+    "Bounce rate (percent) and average session seconds per day of a range read in tz, from the raw hits, with each session on the day of its first page view. With compare (or the compared bounds) each day also carries the day at the same place in the compared period, as previous_date and previous_*. Bots excluded unless include_bots=1",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -802,7 +802,7 @@ export const dailyEngagementSeries = defineEndpoint("daily_engagement_series", {
         ${daysOnlySql}
         SELECT
             ${startAtFirstDataSql},
-            {% if defined(date_to) %} toDate({{ String(date_to, description="Last UTC day, inclusive") }}) {% else %} today() {% end %} AS current_end,
+            {% if defined(date_to) %} toDate({{ String(date_to, description="Last day, inclusive, read in tz") }}) {% else %} today() {% end %} AS current_end,
             current_start - (dateDiff('day', current_start, current_end) + 1) AS previous_start,
 ${comparedWindowSql}
       `,
@@ -868,8 +868,8 @@ ${comparedWindowSql}
   params: {
     tenant_id: tenantParam,
     domain: p.string().optional().describe("Filter by domain"),
-    date_from: p.string().optional().describe("First UTC day, inclusive"),
-    date_to: p.string().optional().describe("Last UTC day, inclusive"),
+    date_from: p.string().optional().describe("First day, inclusive, read in tz"),
+    date_to: p.string().optional().describe("Last day, inclusive, read in tz"),
     ...crossFilterParams,
     ...tzParam,
     ...compareWindowParams,
