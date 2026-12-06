@@ -229,6 +229,175 @@ describe.concurrent('series loader in front of Tinybird', () => {
     );
   });
 
+  describe('in hours', () => {
+    type HourPoint = {
+      label: string;
+      current: number | null;
+      previousLabel: string | null;
+      previous: number | null;
+    };
+
+    const HOUR_MS = 3_600_000;
+
+    const loadHours = async (
+      scope: ReturnType<typeof createScope>,
+      params: Readonly<Record<string, string>>
+    ) => {
+      const result = await loadSeries(
+        {
+          authenticated: true,
+          query: new URLSearchParams({
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            grain: 'hour',
+            ...params,
+          }),
+        },
+        deps
+      );
+      expect(result.status).toBe(200);
+      return (result.body as { series: { pageviews: readonly HourPoint[] } })
+        .series.pageviews;
+    };
+
+    const hitAt = (scope: ReturnType<typeof createScope>, at: Date) =>
+      createPageHitEvent({
+        ...scope,
+        pathname: '/a',
+        visitorId: 'v-1',
+        idMode: 'persistent',
+        now: new Date(at.getTime() + 60_000),
+      });
+
+    const utcLabel = (at: number) =>
+      new Date(at).toISOString().slice(0, 19).replace('T', ' ');
+
+    it('closes an open window at the end of the current hour and compares the window that ends where it starts', async () => {
+      const scope = createScope();
+      const seen = new Date(Date.now() - 60_000);
+      const hour = Math.floor(seen.getTime() / HOUR_MS) * HOUR_MS;
+      const from = hour - 23 * HOUR_MS;
+      await ingestEvents(env, [
+        hitAt(scope, seen),
+        hitAt(scope, new Date(seen.getTime() - 24 * HOUR_MS)),
+      ]);
+
+      const points = await waitForRow(
+        () =>
+          loadHours(scope, {
+            tz: 'UTC',
+            from_at: `${new Date(from).toISOString().slice(0, 19)}Z`,
+            compare: 'previous_period',
+          }),
+        data => data.some(point => (point.current ?? 0) > 0)
+      );
+
+      const hours = Math.ceil((Date.now() - from) / HOUR_MS);
+      expect(points).toHaveLength(hours);
+      expect(points.at(-1)?.previousLabel).toBe(utcLabel(from - HOUR_MS));
+      expect(
+        points.find(point => point.label === utcLabel(hour))
+      ).toMatchObject({
+        current: 1,
+        previousLabel: utcLabel(hour - 24 * HOUR_MS),
+        previous: 1,
+      });
+    });
+
+    it('cuts a day in a half-hour zone into its local hours', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        hitAt(scope, new Date('2026-11-17T00:10:00Z')),
+        hitAt(scope, new Date('2026-11-16T00:10:00Z')),
+      ]);
+
+      const points = await waitForRow(
+        () =>
+          loadHours(scope, {
+            tz: 'Asia/Kolkata',
+            date_from: '2026-11-17',
+            date_to: '2026-11-17',
+            compare: 'previous_period',
+          }),
+        data => data.some(point => (point.current ?? 0) > 0)
+      );
+
+      expect(points).toHaveLength(24);
+      expect(points[0]).toMatchObject({
+        label: '2026-11-17 00:00:00',
+        previousLabel: '2026-11-16 00:00:00',
+      });
+      expect(points[5]).toEqual({
+        label: '2026-11-17 05:00:00',
+        current: 1,
+        previousLabel: '2026-11-16 05:00:00',
+        previous: 1,
+      });
+    });
+
+    it('cuts a longer range into four-hour buckets on the local clock', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [hitAt(scope, new Date('2026-11-10T10:00:00Z'))]);
+
+      const points = await waitForRow(
+        () =>
+          loadHours(scope, {
+            tz: 'America/New_York',
+            date_from: '2026-11-10',
+            date_to: '2026-11-18',
+          }),
+        data => data.some(point => (point.current ?? 0) > 0)
+      );
+
+      expect(points).toHaveLength(54);
+      expect(points.slice(0, 3)).toEqual([
+        {
+          label: '2026-11-10 00:00:00',
+          current: 0,
+          previousLabel: null,
+          previous: null,
+        },
+        {
+          label: '2026-11-10 04:00:00',
+          current: 1,
+          previousLabel: null,
+          previous: null,
+        },
+        {
+          label: '2026-11-10 08:00:00',
+          current: 0,
+          previousLabel: null,
+          previous: null,
+        },
+      ]);
+    });
+  });
+
+  it('passes on the refusal of an exact window on days, in the words of the pipe', async () => {
+    const scope = createScope();
+
+    const result = await loadSeries(
+      {
+        authenticated: true,
+        query: new URLSearchParams({
+          tenant_id: scope.tenantId,
+          grain: 'day',
+          from_at: '2026-11-16T00:00:00Z',
+          to_at: '2026-11-17T00:00:00Z',
+        }),
+      },
+      deps
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: {
+        error:
+          'A daily series is read in whole days: give date_from and date_to, not from_at or to_at',
+      },
+    });
+  });
+
   it('starts all time at the first day with data instead of the epoch', async () => {
     const scope = createScope();
     await ingestEvents(env, [hit(scope, '2026-11-09', 'v-1')]);
