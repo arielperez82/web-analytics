@@ -17,7 +17,17 @@ import { browserSql, deviceSql } from "./user-agent";
 import { tenantParam, tenantScopeSql } from "./tenant";
 import { dashboardToken } from "./tokens";
 import { tzParam, tzSql } from "./time-zone";
-import { compareWindowParams, comparedWindowSql, currentWindowSql, isComparingSql, startAtFirstDataSql, windowParams } from "./window";
+import {
+  compareWindowParams,
+  comparedWindowSql,
+  currentWindowSql,
+  daysOnlySql,
+  isComparingSql,
+  pairedDaysSql,
+  startAtFirstDataSql,
+  whenComparingSql,
+  windowParams,
+} from "./window";
 
 // ============================================================================
 // Core Endpoints
@@ -433,70 +443,91 @@ ${comparedWindowSql}
 export type EngagementParams = InferParams<typeof engagement>;
 export type EngagementOutput = InferOutputRow<typeof engagement>;
 
+const chosenMetricSql = (alias: string): string => `multiIf(
+                {{ String(metric, 'sessions', description="sessions, known, anonymous or pageviews") }} = 'known', ${alias}.known_count,
+                {{ String(metric, 'sessions') }} = 'anonymous', ${alias}.anonymous_count,
+                {{ String(metric, 'sessions') }} = 'pageviews', ${alias}.pageviews_count,
+                ${alias}.sessions_count
+            )`;
+
 /**
  * Daily series - one value per UTC day of the range for the chosen metric (sessions, known visitors,
  * anonymous visitors or pageviews), with each day's bar as a percentage of the busiest day. Days
- * without traffic are zero. Bots are left out unless include_bots=1.
+ * without traffic are zero. A comparing request pairs each day with the day at the same place in the
+ * compared period, worked out as compared_window does after All Time starts at the first data day.
+ * Bots are left out unless include_bots=1.
  */
 export const dailySeries = defineEndpoint("daily_series", {
   description:
-    "One value per UTC day for metric = sessions, known, anonymous or pageviews, with bar_percent against the busiest day. Bots excluded unless include_bots=1",
+    "One value per UTC day for metric = sessions, known, anonymous or pageviews, with bar_percent against the busiest day. With compare (or the compared bounds) each day also carries the day at the same place in the compared period, as previous_date and previous_*. Bots excluded unless include_bots=1",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
       name: "date_calculations",
-      description: "The range",
+      description: "The range and the period it is compared with",
       sql: `
+        ${daysOnlySql}
         SELECT
             ${startAtFirstDataSql},
             {% if defined(date_to) %} toDate({{ String(date_to, description="Last UTC day, inclusive") }}) {% else %} today() {% end %} AS current_end,
-            toDateTime(current_start, ${tzSql}) AS current_start_at,
-            toDateTime(current_end + 1, ${tzSql}) AS current_end_at
+            current_start - (dateDiff('day', current_start, current_end) + 1) AS previous_start,
+${comparedWindowSql}
       `,
     }),
     node({
-      name: "state_in_range",
+      name: "current_state",
       description: "Per-day visitor states inside the range",
       sql: visitorStateSql("current"),
     }),
     node({
+      name: "previous_state",
+      description: "Per-day visitor states inside the period the range is compared with",
+      sql: visitorStateSql("previous"),
+    }),
+    node({
       name: "per_day",
-      description: "Every metric per day",
+      description: "Every metric per day of each period, each period scanned on its own so they may overlap",
       sql: `
         SELECT
+            period,
             date,
             uniqCombined64Merge(sessions_state) AS sessions_count,
             uniqCombined64MergeIf(visitors_state, visitor_class = 'known') AS known_count,
             uniqCombined64MergeIf(visitors_state, visitor_class = 'daily') AS anonymous_count,
             countMerge(hits_state) AS pageviews_count
-        FROM state_in_range
-        GROUP BY date
+        FROM (
+            SELECT * FROM current_state
+            {% if ${isComparingSql} %} UNION ALL SELECT * FROM previous_state {% end %}
+        )
+        GROUP BY period, date
       `,
     }),
     node({
       name: "days",
-      description: "Every day of the range, so quiet days show zero",
-      sql: `
-        SELECT arrayJoin(arrayMap(x -> toDate(x), range(toUInt32((SELECT current_start FROM date_calculations)), toUInt32((SELECT current_end FROM date_calculations)) + 1))) AS date
-      `,
+      description: "Every day of the range, so quiet days show zero, with the day it is compared with",
+      sql: pairedDaysSql,
     }),
     node({
       name: "values",
       sql: `
         SELECT
             d.date AS date,
-            multiIf(
-                {{ String(metric, 'sessions', description="sessions, known, anonymous or pageviews") }} = 'known', p.known_count,
-                {{ String(metric, 'sessions') }} = 'anonymous', p.anonymous_count,
-                {{ String(metric, 'sessions') }} = 'pageviews', p.pageviews_count,
-                p.sessions_count
-            ) AS value,
-            p.sessions_count AS sessions,
-            p.known_count AS known,
-            p.anonymous_count AS anonymous,
-            p.pageviews_count AS pageviews
+            d.previous_date AS previous_date,
+            ${chosenMetricSql("c")} AS value,
+            c.sessions_count AS sessions,
+            c.known_count AS known,
+            c.anonymous_count AS anonymous,
+            c.pageviews_count AS pageviews,
+            ${whenComparingSql(chosenMetricSql("p"), "UInt64")} AS previous_value,
+            ${whenComparingSql("p.sessions_count", "UInt64")} AS previous_sessions,
+            ${whenComparingSql("p.known_count", "UInt64")} AS previous_known,
+            ${whenComparingSql("p.anonymous_count", "UInt64")} AS previous_anonymous,
+            ${whenComparingSql("p.pageviews_count", "UInt64")} AS previous_pageviews
         FROM days d
-        LEFT JOIN per_day p ON d.date = p.date
+        LEFT JOIN (SELECT * FROM per_day WHERE period = 'current') c ON d.date = c.date
+        {% if ${isComparingSql} %}
+        LEFT JOIN (SELECT * FROM per_day WHERE period = 'previous') p ON d.previous_date = p.date
+        {% end %}
       `,
     }),
     node({
@@ -509,7 +540,13 @@ export const dailySeries = defineEndpoint("daily_series", {
             sessions,
             known,
             anonymous,
-            pageviews
+            pageviews,
+            previous_date,
+            previous_value,
+            previous_sessions,
+            previous_known,
+            previous_anonymous,
+            previous_pageviews
         FROM values
         ORDER BY date
       `,
@@ -523,6 +560,7 @@ export const dailySeries = defineEndpoint("daily_series", {
     metric: p.string().optional("sessions").describe("sessions, known, anonymous or pageviews"),
     ...crossFilterParams,
     ...tzParam,
+    ...compareWindowParams,
   },
   output: {
     date: t.date(),
@@ -532,6 +570,12 @@ export const dailySeries = defineEndpoint("daily_series", {
     known: t.uint64(),
     anonymous: t.uint64(),
     pageviews: t.uint64(),
+    previous_date: t.date().nullable(),
+    previous_value: t.uint64().nullable(),
+    previous_sessions: t.uint64().nullable(),
+    previous_known: t.uint64().nullable(),
+    previous_anonymous: t.uint64().nullable(),
+    previous_pageviews: t.uint64().nullable(),
   },
 });
 

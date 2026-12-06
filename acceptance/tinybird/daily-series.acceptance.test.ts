@@ -214,6 +214,160 @@ describe.concurrent('daily series', () => {
     expect(values(rows)).toEqual([0, 0, 1, 0]);
   });
 
+  describe('compared with another period', () => {
+    type Paired = Row & {
+      previous_date: string | null;
+      previous_value: number | string | null;
+      previous_sessions: number | string | null;
+      previous_known: number | string | null;
+      previous_anonymous: number | string | null;
+      previous_pageviews: number | string | null;
+    };
+
+    const hitOn = (scope: Scope, visitorId: string, day: string) =>
+      createPageHitEvent({
+        ...scope,
+        pathname: '/a',
+        visitorId,
+        idMode: 'persistent',
+        now: new Date(`${day}T12:00:00Z`),
+      });
+
+    const paired = (scope: Scope, params: Readonly<Record<string, string>>) =>
+      waitForRow(
+        () =>
+          pipeRows<Paired>(env, 'daily_series', {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            metric: 'pageviews',
+            ...params,
+          }),
+        rows => rows.some(row => Number(row.value) > 0)
+      );
+
+    const pairs = (rows: readonly Paired[]) =>
+      rows.map(row => [
+        row.date,
+        Number(row.value),
+        row.previous_date,
+        row.previous_value === null ? null : Number(row.previous_value),
+      ]);
+
+    it('pairs each day with the day at the same place in the compared period', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        hitOn(scope, 'v-1', '2026-11-16'),
+        hitOn(scope, 'v-2', '2026-11-16'),
+        hitOn(scope, 'v-3', '2026-11-09'),
+      ]);
+
+      const rows = await paired(scope, {
+        date_from: '2026-11-16',
+        date_to: '2026-11-17',
+        compare: 'previous_week',
+      });
+
+      expect(pairs(rows)).toEqual([
+        ['2026-11-16', 2, '2026-11-09', 1],
+        ['2026-11-17', 0, '2026-11-10', 0],
+      ]);
+    });
+
+    it('carries every metric of the compared day', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        hitOn(scope, 'v-1', '2026-11-15'),
+        hitOn(scope, 'v-1', '2026-11-15'),
+        hitOn(scope, 'v-2', '2026-11-15'),
+        createPageHitEvent({
+          ...scope,
+          pathname: '/a',
+          visitorId: 'd-1',
+          idMode: 'daily_direct',
+          now: new Date('2026-11-15T12:00:00Z'),
+        }),
+        hitOn(scope, 'v-9', '2026-11-16'),
+      ]);
+
+      const [row] = await paired(scope, {
+        date_from: '2026-11-16',
+        date_to: '2026-11-16',
+        compare: 'previous_period',
+      });
+
+      expect(
+        [
+          row?.previous_sessions,
+          row?.previous_known,
+          row?.previous_anonymous,
+          row?.previous_pageviews,
+        ].map(Number)
+      ).toEqual([4, 2, 1, 4]);
+    });
+
+    it('leaves the compared columns empty when nothing is compared', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [hitOn(scope, 'v-1', '2026-11-16')]);
+
+      const [row] = await paired(scope, {
+        date_from: '2026-11-16',
+        date_to: '2026-11-16',
+      });
+
+      expect([row?.previous_date, row?.previous_value]).toEqual([null, null]);
+    });
+
+    it('counts a day in both periods when the compared period overlaps the range', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [hitOn(scope, 'v-1', '2026-11-02')]);
+
+      const rows = await paired(scope, {
+        date_from: '2026-11-01',
+        date_to: '2026-11-10',
+        compare: 'previous_week',
+      });
+
+      expect(
+        pairs(rows).filter(
+          ([date, value, previousDate, previous]) =>
+            [date, previousDate].includes('2026-11-02') &&
+            (value !== 0 || previous !== 0)
+        )
+      ).toEqual([
+        ['2026-11-02', 1, '2026-10-26', 0],
+        ['2026-11-09', 0, '2026-11-02', 1],
+      ]);
+    });
+
+    it('compares all time from the first day with data', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [hitOn(scope, 'v-1', '2026-11-09')]);
+
+      const rows = await paired(scope, {
+        date_from: '1970-01-01',
+        date_to: '2026-11-10',
+        compare: 'previous_period',
+      });
+
+      expect(pairs(rows)).toEqual([
+        ['2026-11-09', 1, '2026-11-07', 0],
+        ['2026-11-10', 0, '2026-11-08', 0],
+      ]);
+    });
+
+    it('refuses an exact window, which a day series cannot read', async () => {
+      const scope = createScope();
+
+      await expect(
+        pipeRows(env, 'daily_series', {
+          tenant_id: scope.tenantId,
+          from_at: '2026-11-16T00:00:00Z',
+          to_at: '2026-11-17T00:00:00Z',
+        })
+      ).rejects.toThrow(/A daily series is read in whole days/);
+    });
+  });
+
   it('never shows the numbers of another tenant, even on the same domain', async () => {
     const mine = createScope();
     const rival = createRivalTenant(mine);
