@@ -46,15 +46,70 @@ const valueOf = (row: SeriesRow, field: string, nullable: boolean): SeriesRow["v
 
 const rowsOf = (body: unknown): readonly SeriesRow[] => (body as { data?: readonly SeriesRow[] }).data ?? [];
 
+type Trends = readonly (readonly [Trend, unknown])[];
+
+const span = (trend: unknown): number => (Array.isArray(trend) ? trend.length : 0);
+
+const answer = (grain: "day" | "hour", counts: Trends, engagement: () => Trends): Loaded => {
+  if (counts.length === 0) return MISSING_METRIC;
+  const countSpan = span(counts[0][1]);
+  const engagementTrends = (() => {
+    try {
+      return engagement().filter(([, trend]) => span(trend) === countSpan);
+    } catch {
+      return [];
+    }
+  })();
+  return { status: 200, body: { grain, series: Object.fromEntries([...counts, ...engagementTrends]) } };
+};
+
+const asNumber = (value: SeriesRow["value"] | undefined): number | null =>
+  value === null || value === undefined ? null : Number(value);
+
+const pairedTrends = (source: Source, body: unknown, comparing: boolean): Trends => {
+  const rows = rowsOf(body);
+  return source
+    .filter(([, field, nullable]) =>
+      rows.every(
+        (row) =>
+          countOf(row, field, nullable) !== undefined && (!comparing || countOf(row, `previous_${field}`, nullable) !== undefined),
+      ),
+    )
+    .map(([trend, field, nullable]) => [
+      trend,
+      rows.map((row) => ({
+        label: String(row.date),
+        current: asNumber(countOf(row, field, nullable)),
+        previousLabel: typeof row.previous_date === "string" ? row.previous_date : null,
+        previous: asNumber(countOf(row, `previous_${field}`, true)),
+      })),
+    ]);
+};
+
+const loadDays = async (
+  { query, authenticated }: LoadRequest,
+  deps: ProxyDeps,
+): Promise<Loaded> => {
+  const forwarded = new URLSearchParams([...query.entries()].filter(([key]) => key !== "grain"));
+  const call = (name: string) => proxyEndpoint({ name, query: forwarded, authenticated }, deps);
+  const [counts, engagement] = await Promise.all([call(SERIES.day.endpoint), call(SERIES.day.engagement)]);
+  if (counts.status !== 200) return counts;
+  const comparing = query.has("compare");
+  return answer("day", pairedTrends(COUNTS, counts.body, comparing), () =>
+    engagement.status === 200 ? pairedTrends(ENGAGEMENT, engagement.body, comparing) : [],
+  );
+};
+
 export const loadSeries = async (
   { query, authenticated }: LoadRequest,
   deps: ProxyDeps,
 ): Promise<Loaded> => {
   const grain = query.get("grain") === "hour" ? "hour" : "day";
-  const { endpoint, engagement, key } = SERIES[grain];
+  const { endpoint, engagement, key } = SERIES.hour;
   const zone = query.get("tz") ?? "UTC";
   const choice = query.get("compare");
   if (COMPARE_PARAMS.some((key) => query.has(key)) || (choice !== null && !isCompareChoice(choice))) return REFUSED;
+  if (grain === "day") return loadDays({ query, authenticated }, deps);
   const closed = closedWindow({
     window: {
       date_from: query.get("date_from") ?? undefined,
@@ -80,7 +135,7 @@ export const loadSeries = async (
       {
         name,
         query: new URLSearchParams(
-          Object.entries(grain === "hour" ? hourlyRequest(params) : params).flatMap(([field, value]) =>
+          Object.entries(hourlyRequest(params)).flatMap(([field, value]) =>
             value === undefined ? [] : [[field, value] as [string, string]],
           ),
         ),
@@ -98,12 +153,12 @@ export const loadSeries = async (
   if (failed) return failed;
 
   const labelled = (rows: readonly SeriesRow[]): readonly SeriesRow[] =>
-    grain === "hour" ? rows.map((row) => ({ ...row, hour: zonedHour(String(row.hour), zone) })) : rows;
+    rows.map((row) => ({ ...row, hour: zonedHour(String(row.hour), zone) }));
 
   const trendsOf = (
     source: Source,
     answers: readonly [Loaded, Loaded | undefined],
-  ): readonly (readonly [Trend, unknown])[] => {
+  ): Trends => {
     const [now, before] = answers;
     const currentRows = labelled(rowsOf(now.body));
     const previousRows = before ? labelled(rowsOf(before.body)) : undefined;
@@ -121,24 +176,8 @@ export const loadSeries = async (
       ]);
   };
 
-  const counts = trendsOf(COUNTS, [current, previous]);
-  if (counts.length === 0) return MISSING_METRIC;
   const readable = [currentEngagement, previousEngagement].every((result) => result === undefined || result.status === 200);
-  const span = (trend: unknown): number => (Array.isArray(trend) ? trend.length : 0);
-  const countSpan = span(counts[0][1]);
-  const engagementTrends = (() => {
-    if (!readable || currentEngagement.status !== 200) return [];
-    try {
-      return trendsOf(ENGAGEMENT, [currentEngagement, previousEngagement]).filter(
-        ([, trend]) => span(trend) === countSpan,
-      );
-    } catch {
-      return [];
-    }
-  })();
-
-  return {
-    status: 200,
-    body: { grain, series: Object.fromEntries([...counts, ...engagementTrends]) },
-  };
+  return answer("hour", trendsOf(COUNTS, [current, previous]), () =>
+    readable ? trendsOf(ENGAGEMENT, [currentEngagement, previousEngagement]) : [],
+  );
 };

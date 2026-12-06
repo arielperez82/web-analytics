@@ -164,7 +164,11 @@ const upstreamError: ProxyResult = {
   body: { error: "Upstream error" },
 };
 
+const DAYS_ONLY = "A daily series is read in whole days: give date_from and date_to, not from_at or to_at";
+
 const PIPE_REFUSALS: Readonly<Record<string, readonly string[]>> = {
+  daily_series: [DAYS_ONLY],
+  daily_engagement_series: [DAYS_ONLY],
   funnel: [
     "A funnel covers at most 366 days",
     "steps must be a list of 2 to 8 steps, each exactly one of a path, an event or a list of event conditions, with no step repeating the one before",
