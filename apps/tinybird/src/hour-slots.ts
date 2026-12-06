@@ -33,21 +33,40 @@ ${comparedWindowSql},
                 + throwIf(bucket_count > ${MAX_BUCKETS}, '${TOO_MANY_BUCKETS}') AS checked_bucket_size`;
 
 
-/** The hour a moment falls in, counted from the start of its period; local hours are whole hours from local midnight. */
-export const stepOfSql = (moment: string, period: Period): string =>
-  `toUInt64(intDiv(toUInt32(${moment}) - toUInt32((SELECT ${period}_start_at FROM date_calculations)), ${SECONDS_PER_HOUR}))`;
+const localMidnightSql = (day: string): string => `toDateTime(${day}, ${tzSql})`;
+
+/**
+ * The step a moment falls in, as its day and its hour from the start of that day: for whole days the local day
+ * counted from the period's first and the whole hours since that day's local midnight, so the hours restart at
+ * every midnight; for exact instants the hours since the start of the period.
+ */
+export const stepOfSql = (moment: string, period: Period): string => `
+                {% if defined(from_at) %} (toInt64(0), toUInt64(intDiv(toUInt32(${moment}) - toUInt32((SELECT ${period}_start_at FROM date_calculations)), ${SECONDS_PER_HOUR})))
+                {% else %} (toInt64(dateDiff('day', (SELECT toDate(${period}_start_at, ${tzSql}) FROM date_calculations), toDate(${moment}, ${tzSql}))),
+                    toUInt64(intDiv(toUInt32(${moment}) - toUInt32(${localMidnightSql(`toDate(${moment}, ${tzSql})`)}), ${SECONDS_PER_HOUR})))
+                {% end %}`;
+
+const hoursFromSql = (from: string, to: string): string =>
+  `range(toUInt64(ceil(dateDiff('second', ${from}, ${to}) / ${SECONDS_PER_HOUR})))`;
 
 const periodStepsSql = (period: Period): string => `
             SELECT
                 '${period}' AS period,
                 k,
-                addSeconds(${period}_start_at, k * ${SECONDS_PER_HOUR}) AS step_at,
+                k.1 AS day_offset,
+                {% if defined(from_at) %} addSeconds(${period}_start_at, k.2 * ${SECONDS_PER_HOUR})
+                {% else %} addSeconds(${localMidnightSql(`toDate(${period}_start_at, ${tzSql}) + day_offset`)}, k.2 * ${SECONDS_PER_HOUR})
+                {% end %} AS step_at,
                 toHour(toTimeZone(step_at, ${tzSql})) AS local_hour,
-                {% if defined(from_at) %} toInt64(0) {% else %} toInt64(dateDiff('day', toDate(${period}_start_at, ${tzSql}), toDate(step_at, ${tzSql}))) {% end %} AS day_offset,
-                {% if defined(from_at) %} toUInt64(intDiv(k, checked_bucket_size)) {% else %} toUInt64(intDiv(local_hour, checked_bucket_size)) {% end %} AS bucket,
+                {% if defined(from_at) %} toUInt64(intDiv(k.2, checked_bucket_size)) {% else %} toUInt64(intDiv(local_hour, checked_bucket_size)) {% end %} AS bucket,
                 checked_bucket_size AS size
             FROM date_calculations
-            ARRAY JOIN range(toUInt64(ceil(dateDiff('second', ${period}_start_at, ${period}_end_at) / ${SECONDS_PER_HOUR}))) AS k`;
+            ARRAY JOIN
+                {% if defined(from_at) %} arrayMap(h -> (toInt64(0), toUInt64(h)), ${hoursFromSql(`${period}_start_at`, `${period}_end_at`)})
+                {% else %} arrayFlatten(arrayMap(d -> arrayMap(h -> (toInt64(d), toUInt64(h)),
+                    ${hoursFromSql(localMidnightSql(`toDate(${period}_start_at, ${tzSql}) + d`), localMidnightSql(`toDate(${period}_start_at, ${tzSql}) + d + 1`))}),
+                    range(toUInt64(dateDiff('day', current_start, current_end) + 1))))
+                {% end %} AS k`;
 
 /**
  * Every hour of each period, with the slot it belongs to: for whole days its local day, its bucket of local hours

@@ -89,6 +89,45 @@ describe.concurrent('the hourly series and its engagement', () => {
     expect(engagement).toEqual(counts);
   });
 
+  describe.each([
+    ['hourly_series', 'pageviews'],
+    ['hourly_engagement_series', 'session_count'],
+  ])('%s over two days after a half-hour clock change', (pipe, column) => {
+    it('starts the next day at its own local midnight and counts its first half hour there', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        createPageHitEvent({
+          ...scope,
+          pathname: '/a',
+          now: new Date('2026-10-04T13:10:00Z'),
+        }),
+      ]);
+
+      const rows = await waitForRow(
+        () =>
+          pipeRows<Readonly<Record<string, Count>> & Slot>(env, pipe, {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            tz: 'Australia/Lord_Howe',
+            date_from: '2026-10-04',
+            date_to: '2026-10-05',
+          }),
+        found => found.some(row => Number(row[column]) > 0)
+      );
+
+      expect(rows).toHaveLength(48);
+      expect(
+        rows
+          .slice(23, 26)
+          .map(row => [row.label, row.hour, Number(row[column])])
+      ).toEqual([
+        ['2026-10-04 23:30:00', '2026-10-04 12:30:00', 0],
+        ['2026-10-05 00:00:00', '2026-10-04 13:00:00', 1],
+        ['2026-10-05 01:00:00', '2026-10-04 14:00:00', 0],
+      ]);
+    });
+  });
+
   describe.each(['hourly_series', 'hourly_engagement_series'])(
     '%s caps the rows it shows at 744',
     pipe => {
