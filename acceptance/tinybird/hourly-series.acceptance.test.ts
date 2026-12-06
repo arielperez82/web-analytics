@@ -549,6 +549,9 @@ describe.concurrent('hourly series', () => {
       previous_hour: string | null;
       previous_label: string | null;
       previous_value: number | string | null;
+      previous_sessions: number | string | null;
+      previous_known: number | string | null;
+      previous_anonymous: number | string | null;
       previous_pageviews: number | string | null;
     };
 
@@ -723,6 +726,54 @@ describe.concurrent('hourly series', () => {
         ['2026-03-29 05:00:00', 0, '2026-03-22 04:00:00', 0],
         ['2026-03-29 06:00:00', 0, '2026-03-22 05:00:00', 0],
       ]);
+    });
+
+    it('carries every metric of the compared hour', async () => {
+      const scope = createScope();
+      const twoPages = crypto.randomUUID();
+      const previousHit = (
+        visitorId: string,
+        options: { idMode?: string; sessionId?: string } = {}
+      ) =>
+        createPageHitEvent({
+          ...scope,
+          pathname: '/a',
+          visitorId,
+          idMode: options.idMode ?? 'persistent',
+          now: new Date('2026-11-16T11:11:00Z'),
+          ...(options.sessionId === undefined
+            ? {}
+            : { sessionId: options.sessionId }),
+        });
+      await ingestEvents(env, [
+        previousHit('v-1', { sessionId: twoPages }),
+        previousHit('v-1', { sessionId: twoPages }),
+        previousHit('v-2'),
+        previousHit('d-1', { idMode: 'daily_direct' }),
+        hitOn(scope, '2026-11-16T12:10:00Z'),
+      ]);
+
+      const [row] = await waitForRow(
+        () =>
+          pipeRows<Paired>(env, 'hourly_series', {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            metric: 'pageviews',
+            from_at: '2026-11-16T12:00:00Z',
+            to_at: '2026-11-16T13:00:00Z',
+            compare: 'previous_period',
+          }),
+        rows => Number(rows[0]?.previous_value) === 4
+      );
+
+      expect(
+        [
+          row?.previous_sessions,
+          row?.previous_known,
+          row?.previous_anonymous,
+          row?.previous_pageviews,
+        ].map(Number)
+      ).toEqual([3, 2, 1, 4]);
     });
 
     it('leaves the compared columns empty when nothing is compared', async () => {

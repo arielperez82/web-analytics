@@ -224,11 +224,17 @@ describe.concurrent('daily series', () => {
       previous_pageviews: number | string | null;
     };
 
-    const hitOn = (scope: Scope, visitorId: string, day: string) =>
+    const hitOn = (
+      scope: Scope,
+      visitorId: string,
+      day: string,
+      sessionId: string = crypto.randomUUID()
+    ) =>
       createPageHitEvent({
         ...scope,
         pathname: '/a',
         visitorId,
+        sessionId,
         idMode: 'persistent',
         now: new Date(`${day}T12:00:00Z`),
       });
@@ -275,9 +281,10 @@ describe.concurrent('daily series', () => {
 
     it('carries every metric of the compared day', async () => {
       const scope = createScope();
+      const twoPages = crypto.randomUUID();
       await ingestEvents(env, [
-        hitOn(scope, 'v-1', '2026-11-15'),
-        hitOn(scope, 'v-1', '2026-11-15'),
+        hitOn(scope, 'v-1', '2026-11-15', twoPages),
+        hitOn(scope, 'v-1', '2026-11-15', twoPages),
         hitOn(scope, 'v-2', '2026-11-15'),
         createPageHitEvent({
           ...scope,
@@ -302,7 +309,7 @@ describe.concurrent('daily series', () => {
           row?.previous_anonymous,
           row?.previous_pageviews,
         ].map(Number)
-      ).toEqual([4, 2, 1, 4]);
+      ).toEqual([3, 2, 1, 4]);
     });
 
     it('leaves the compared columns empty when nothing is compared', async () => {
