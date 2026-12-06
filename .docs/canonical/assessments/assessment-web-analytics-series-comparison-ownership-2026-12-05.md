@@ -290,7 +290,7 @@ The corrected tests are in the recommendations below.
 - Stage 3 deleted `comparedWindow`, `closedWindow`, `hourWindow`, `zonedHour` and `alignSeries`. `hourBucket` stays in `apps/dashboard/src/lib/grain.ts`. The UI uses it only to offer the hour grain and to word the "per N hours" label, and it sends no `bucket_hours`. The pipe picks the bucket by the same rule on its own, so the two copies can drift. The owner has not ruled on it yet.
 - The 744-bucket refusal is relayed as a 400 for both hourly pipes (F12).
 - An open window closes on one `as_of` that the loader sends to both hourly pipes, so the counts and the engagement end on the same hour (F16, option B). `as_of` is a new pipe parameter.
-- Known limits are noted in the pipe descriptions, not fixed. After a half-hour clock change (Lord Howe), the rest of that day's hours start on the half hour (F1). A compared period that would start on a skipped day (Apia, 2011-12-30) starts the day after (F19).
+- Known limits are noted in the pipe descriptions, not fixed. After a half-hour clock change (Lord Howe), the rest of that day's hours start on the half hour (F1). A compared period that would start on a skipped day (Apia, 2011-12-30) starts the day after but ends where it would have, so it is a day shorter and its last day reads nothing (F19).
 
 ## Recommendations
 

@@ -770,6 +770,31 @@ describe.concurrent('hourly series', () => {
       ]);
     });
 
+    it('starts compared days that would begin on a day the zone skipped on the day after but ends them where they would have ended, so each hour pairs a day later and the last compared day reads nothing', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        hitOn(scope, '2012-01-29T22:00:00Z'),
+        hitOn(scope, '2011-12-30T22:00:00Z'),
+        hitOn(scope, '2011-12-30T22:10:00Z'),
+        hitOn(scope, '2011-12-31T22:00:00Z'),
+        hitOn(scope, '2011-12-31T22:10:00Z'),
+        hitOn(scope, '2011-12-31T22:20:00Z'),
+      ]);
+
+      const rows = await paired(scope, {
+        tz: 'Pacific/Apia',
+        date_from: '2012-01-30',
+        date_to: '2012-01-31',
+        compare: 'previous_month',
+      });
+
+      expect(rows).toHaveLength(48);
+      expect([pairs(rows)[12], pairs(rows)[36]]).toEqual([
+        ['2012-01-30 12:00:00', 1, '2011-12-31 12:00:00', 2],
+        ['2012-01-31 12:00:00', 0, '2012-01-01 12:00:00', 0],
+      ]);
+    });
+
     it('pairs exact instants by the time elapsed since the start', async () => {
       const scope = createScope();
       await ingestEvents(env, [
