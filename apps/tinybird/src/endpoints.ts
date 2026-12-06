@@ -16,7 +16,7 @@ import { pageLimitSql, searchTextSql } from "./paging";
 import { browserSql, deviceSql } from "./user-agent";
 import { tenantParam, tenantScopeSql } from "./tenant";
 import { dashboardToken } from "./tokens";
-import { type Period, hourSlotsSql, hourStepsSql, hourWindowSql, missingSlotLabelSql, sameSlotSql, stepOfSql } from "./hour-slots";
+import { type Period, checkedWindowSql, hourSlotsSql, hourStepsSql, hourWindowSql, missingSlotLabelSql, sameSlotSql, stepOfSql } from "./hour-slots";
 import { tzParam, tzSql } from "./time-zone";
 import {
   compareWindowParams,
@@ -600,7 +600,7 @@ const hourHitsSql = (period: Period): string => `
             uniqCombined64StateIf(visitor_key, ${visitorClassSql} = 'daily') AS anonymous_state,
             countState() AS hits_state
         FROM analytics_hits
-        WHERE ${withinPeriodSql("timestamp", period)}
+        WHERE ${checkedWindowSql} AND ${withinPeriodSql("timestamp", period)}
             {% if Int32(include_bots, 0) != 1 and String(device, '') != 'bot' %}
             AND is_bot = 0
             {% end %}${tenantScopeSql}
@@ -772,7 +772,7 @@ const periodSessionsSql = (period: Period, placement: "date" | "k"): string => `
             toUInt32(max(timestamp)) - toUInt32(min(timestamp)) AS duration_sec,
             toUInt8(count() = 1 AND (tenant_id, session_id) NOT IN (SELECT tenant_id, session_id FROM engaged_sessions)) AS is_bounce
         FROM analytics_hits
-        WHERE ${aroundPeriodSql(period)}
+        WHERE ${placement === "k" ? `${checkedWindowSql} AND ` : ""}${aroundPeriodSql(period)}
             {% if Int32(include_bots, 0) != 1 and String(device, '') != 'bot' %}
             AND is_bot = 0
             {% end %}${tenantScopeSql}
@@ -937,7 +937,8 @@ export const hourlyEngagementSeries = defineEndpoint("hourly_engagement_series",
       sql: `
         SELECT DISTINCT tenant_id, session_id
         FROM analytics_events
-        WHERE action NOT IN ('page_hit', 'web_vital')
+        WHERE ${checkedWindowSql}
+            AND action NOT IN ('page_hit', 'web_vital')
             AND (${aroundPeriodSql("current")}
                 {% if ${isComparingSql} %} OR ${aroundPeriodSql("previous")} {% end %})${tenantScopeSql}
             {% if defined(domain) %}
