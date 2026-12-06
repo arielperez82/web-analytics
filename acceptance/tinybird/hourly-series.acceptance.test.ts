@@ -616,6 +616,31 @@ describe.concurrent('hourly series', () => {
       expect(rows[3]?.previous_hour).toBeNull();
     });
 
+    it('labels the hour repeated only on the compared day apart from the real hour of the range', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        hitOn(scope, '2026-10-26T01:10:00Z'),
+        hitOn(scope, '2026-10-25T01:10:00Z'),
+      ]);
+
+      const rows = await paired(scope, {
+        tz: 'Europe/Madrid',
+        date_from: '2026-10-26',
+        date_to: '2026-10-26',
+        compare: 'previous_period',
+      });
+
+      expect(rows).toHaveLength(25);
+      expect(pairs(rows).slice(1, 5)).toEqual([
+        ['2026-10-26 01:00:00', 0, '2026-10-25 01:00:00', 0],
+        ['2026-10-26 02:00:00', 1, '2026-10-25 02:00:00+02:00', 0],
+        ['2026-10-26 02:00:00+01:00', null, '2026-10-25 02:00:00+01:00', 1],
+        ['2026-10-26 03:00:00', 0, '2026-10-25 03:00:00', 0],
+      ]);
+      expect(rows[3]?.hour).toBeNull();
+      expect(new Set(rows.map(row => row.label)).size).toBe(rows.length);
+    });
+
     it('pairs exact instants by the time elapsed since the start', async () => {
       const scope = createScope();
       await ingestEvents(env, [
