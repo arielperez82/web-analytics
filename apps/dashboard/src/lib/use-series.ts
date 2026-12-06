@@ -5,20 +5,16 @@ import { useEffect, useState } from "react";
 import { type Metric, METRICS, type Trend } from "./metrics";
 import { redirectToSignIn } from "./sign-in-redirect";
 
-export type SeriesPoint = {
+export type TrendPoint = {
   readonly label: string;
-  readonly current: number;
+  readonly current: number | null;
   readonly previousLabel: string | null;
   readonly previous: number | null;
 };
 
-export type TrendPoint = Omit<SeriesPoint, "current"> & { readonly current: number | null };
-
 export type { Metric, Trend };
 
-export type MetricSeries = Readonly<
-  Partial<Record<Metric, readonly SeriesPoint[]> & Record<Exclude<Trend, Metric>, readonly TrendPoint[]>>
->;
+export type MetricSeries = Readonly<Partial<Record<Trend, readonly TrendPoint[]>>>;
 
 const isMetricSeries = (value: unknown): value is MetricSeries =>
   typeof value === "object" && value !== null && METRICS.some((metric) => Array.isArray((value as Record<string, unknown>)[metric]));
