@@ -271,6 +271,154 @@ describe.concurrent('daily engagement series', () => {
     expect(bounce(withBots)).toEqual([null, 50, null, null]);
   });
 
+  describe('compared with another period', () => {
+    type Paired = Row & {
+      previous_date: string | null;
+      previous_session_count: number | string | null;
+      previous_bounce_rate_percent: number | string | null;
+      previous_avg_session_sec: number | string | null;
+    };
+
+    const visitAt = (scope: Scope, pages: readonly number[], at: string) => {
+      const sessionId = crypto.randomUUID();
+      return pages.map(offsetSeconds =>
+        createPageHitEvent({
+          ...scope,
+          pathname: `/page-${String(offsetSeconds)}`,
+          sessionId,
+          offsetSeconds,
+          now: new Date(at),
+        })
+      );
+    };
+
+    const orNull = (value: number | string | null) =>
+      value === null ? null : Number(value);
+
+    const paired = (
+      scope: Scope,
+      params: Readonly<Record<string, string>>,
+      ready: (rows: readonly Paired[]) => boolean
+    ) =>
+      waitForRow(
+        () =>
+          pipeRows<Paired>(env, 'daily_engagement_series', {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            ...params,
+          }),
+        ready
+      );
+
+    const pairs = (rows: readonly Paired[]) =>
+      rows.map(row => [
+        row.date,
+        Number(row.session_count),
+        orNull(row.bounce_rate_percent),
+        orNull(row.avg_session_sec),
+        row.previous_date,
+        orNull(row.previous_session_count),
+        orNull(row.previous_bounce_rate_percent),
+        orNull(row.previous_avg_session_sec),
+      ]);
+
+    it('pairs each day with the day at the same place in the compared period', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        ...visitAt(scope, [0, 30], '2026-11-16T12:00:00Z'),
+        ...visitAt(scope, [0], '2026-11-09T12:00:00Z'),
+      ]);
+
+      const rows = await paired(
+        scope,
+        {
+          date_from: '2026-11-16',
+          date_to: '2026-11-17',
+          compare: 'previous_week',
+        },
+        data => data.some(row => Number(row.previous_session_count) > 0)
+      );
+
+      expect(pairs(rows)).toEqual([
+        ['2026-11-16', 1, 0, 30, '2026-11-09', 1, 100, 0],
+        ['2026-11-17', 0, null, null, '2026-11-10', 0, null, null],
+      ]);
+    });
+
+    it('leaves the compared columns empty when nothing is compared', async () => {
+      const scope = createScope();
+      await ingestEvents(env, visitAt(scope, [0], '2026-11-16T12:00:00Z'));
+
+      const rows = await paired(
+        scope,
+        { date_from: '2026-11-16', date_to: '2026-11-16' },
+        data => data.some(row => Number(row.session_count) > 0)
+      );
+
+      expect(pairs(rows)).toEqual([
+        ['2026-11-16', 1, 100, 0, null, null, null, null],
+      ]);
+    });
+
+    it('counts a session in both periods when the compared period overlaps the range', async () => {
+      const scope = createScope();
+      await ingestEvents(env, visitAt(scope, [0, 20], '2026-11-02T12:00:00Z'));
+
+      const rows = await paired(
+        scope,
+        {
+          date_from: '2026-11-01',
+          date_to: '2026-11-10',
+          compare: 'previous_week',
+        },
+        data => data.some(row => Number(row.previous_session_count) > 0)
+      );
+
+      expect(
+        pairs(rows).filter(
+          ([, sessions, , , , previous]) => sessions !== 0 || previous !== 0
+        )
+      ).toEqual([
+        ['2026-11-02', 1, 0, 20, '2026-10-26', 0, null, null],
+        ['2026-11-09', 0, null, null, '2026-11-02', 1, 0, 20],
+      ]);
+    });
+
+    it('reads the compared period as the range is read: no tail of an earlier session, all of a late one', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        ...visitAt(scope, [0, 120], '2026-11-15T00:00:00Z'),
+        ...visitAt(scope, [0, 120], '2026-11-16T00:00:00Z'),
+      ]);
+
+      const rows = await paired(
+        scope,
+        {
+          date_from: '2026-11-16',
+          date_to: '2026-11-16',
+          compare: 'previous_period',
+        },
+        data => data.some(row => Number(row.previous_session_count) > 0)
+      );
+
+      expect(pairs(rows)).toEqual([
+        ['2026-11-16', 0, null, null, '2026-11-15', 1, 0, 120],
+      ]);
+    });
+
+    it('refuses an exact window, which a day series cannot read', async () => {
+      const scope = createScope();
+
+      await expect(
+        pipeRows(env, 'daily_engagement_series', {
+          tenant_id: scope.tenantId,
+          from_at: '2026-11-16T00:00:00Z',
+          to_at: '2026-11-17T00:00:00Z',
+        })
+      ).rejects.toThrow(/A daily series is read in whole days/);
+    });
+  });
+
   it('keeps tenants apart', async () => {
     const scope = createScope();
     const rival = createRivalTenant(scope);
