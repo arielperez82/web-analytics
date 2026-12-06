@@ -115,3 +115,20 @@ export const comparedWindowSql = `${currentWindowSql},
 
 export const exactRangeSql = `timestamp >= parseDateTimeBestEffort(${FROM_AT}, 'UTC')
                 AND timestamp < {% if defined(to_at) %} parseDateTimeBestEffort(${TO_AT}, 'UTC') {% else %} addHours(toStartOfHour(now('UTC')), 1) {% end %}`;
+
+export const DAYS_ONLY_ERROR = "A daily series is read in whole days: give date_from and date_to, not from_at or to_at";
+
+/** A day series reads whole days only; an exact window would move the scan off the days it lists, so it is refused. */
+export const daysOnlySql = `{% if defined(from_at) or defined(to_at) %} ${compareError(DAYS_ONLY_ERROR)} {% end %}`;
+
+/** The value when the request compares, else a null of the given type, so the columns are the same either way. */
+export const whenComparingSql = (value: string, type: string): string =>
+  `{% if ${isComparingSql} %} toNullable(${value}) {% else %} CAST(NULL AS Nullable(${type})) {% end %}`;
+
+/** Every day of the range, paired with the day at the same place in the period it is compared with. */
+export const pairedDaysSql = `
+        SELECT
+            current_start + day_offset AS date,
+            ${whenComparingSql(`toDate(previous_start_at, ${tzSql}) + day_offset`, "Date")} AS previous_date
+        FROM date_calculations
+        ARRAY JOIN range(toUInt32(greatest(dateDiff('day', current_start, current_end) + 1, 0))) AS day_offset`;
