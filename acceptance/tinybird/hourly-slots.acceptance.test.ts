@@ -146,6 +146,27 @@ describe.concurrent('the hourly series and its engagement', () => {
     }
   );
 
+  it.each(['hourly_series', 'hourly_engagement_series'])(
+    '%s lists the hours in the order they happen when the clocks go back two hours',
+    async pipe => {
+      const rows = await slots(pipe, {
+        tz: 'Antarctica/Troll',
+        date_from: '2026-10-25',
+        date_to: '2026-10-25',
+      });
+
+      expect(rows.slice(0, 6).map(row => [row.hour, row.label])).toEqual([
+        ['2026-10-24 22:00:00', '2026-10-25 00:00:00'],
+        ['2026-10-24 23:00:00', '2026-10-25 01:00:00+02:00'],
+        ['2026-10-25 00:00:00', '2026-10-25 02:00:00+02:00'],
+        ['2026-10-25 01:00:00', '2026-10-25 01:00:00+00:00'],
+        ['2026-10-25 02:00:00', '2026-10-25 02:00:00+00:00'],
+        ['2026-10-25 03:00:00', '2026-10-25 03:00:00'],
+      ]);
+      expect(rows).toHaveLength(26);
+    }
+  );
+
   describe.each(['hourly_series', 'hourly_engagement_series'])(
     '%s caps the rows it shows at 744',
     pipe => {
