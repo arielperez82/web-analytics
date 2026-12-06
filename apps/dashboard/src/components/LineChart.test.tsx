@@ -3,13 +3,13 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { SeriesPoint } from "@/lib/use-series";
+import type { TrendPoint } from "@/lib/use-series";
 
 import { LineChart } from "./LineChart";
 
 afterEach(cleanup);
 
-const points: readonly SeriesPoint[] = [
+const points: readonly TrendPoint[] = [
   { label: "2026-11-10", current: 40, previousLabel: "2026-11-03", previous: 20 },
   { label: "2026-11-11", current: 12, previousLabel: "2026-11-04", previous: null },
   { label: "2026-11-12", current: 30, previousLabel: "2026-11-05", previous: 25 },
