@@ -34,9 +34,16 @@ const ENGAGEMENT: Source = [
 
 type Trends = readonly (readonly [Trend, unknown])[];
 
+const MALFORMED = { status: 502, body: { error: "The series feed is malformed" } } as const;
+
+const isNumeric = (value: unknown): value is Value =>
+  value === null ||
+  (typeof value === "number" && Number.isFinite(value)) ||
+  (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value)));
+
 const valueOf = (row: Row, field: string): Value | undefined => {
   const value = row[field];
-  return value === null || typeof value === "number" || typeof value === "string" ? value : undefined;
+  return isNumeric(value) ? value : undefined;
 };
 
 const asNumber = (value: Value | undefined): number | null =>
@@ -47,10 +54,22 @@ const labelOf = (row: Row, field: string): string | null => {
   return typeof value === "string" ? value : null;
 };
 
-const rowsOf = (body: unknown): readonly Row[] => (body as { data?: readonly Row[] }).data ?? [];
+const isRow = (value: unknown): value is Row => typeof value === "object" && value !== null && !Array.isArray(value);
+
+const rowsOf = (body: unknown): readonly Row[] | undefined => {
+  const data: unknown = isRow(body) ? body.data : undefined;
+  return Array.isArray(data) && data.every(isRow) ? data : undefined;
+};
+
+const isLabelled = (row: Row, grain: Grain, comparing: boolean): boolean => {
+  const { label, previousLabel } = SERIES[grain];
+  const previous = row[previousLabel];
+  return typeof row[label] === "string" && (!comparing || previous === null || typeof previous === "string");
+};
 
 const span = (trend: unknown): number => (Array.isArray(trend) ? trend.length : 0);
 
+/** The trends a feed holds, each metric that every row can give; none at all when the feed is not rows of labelled records. */
 const pairedTrends = ({
   source,
   body,
@@ -61,8 +80,9 @@ const pairedTrends = ({
   readonly body: unknown;
   readonly grain: Grain;
   readonly comparing: boolean;
-}): Trends => {
+}): Trends | undefined => {
   const rows = rowsOf(body);
+  if (rows === undefined || !rows.every((row) => isLabelled(row, grain, comparing))) return undefined;
   const { label, previousLabel } = SERIES[grain];
   return source
     .filter(([, field]) =>
@@ -102,12 +122,13 @@ export const loadSeries = async ({ query, authenticated }: LoadRequest, deps: Se
 
   const comparing = choice !== null;
   const countTrends = pairedTrends({ source: COUNTS, body: counts.body, grain, comparing });
+  if (countTrends === undefined) return MALFORMED;
   if (countTrends.length === 0) return MISSING_METRIC;
   const countSpan = span(countTrends[0][1]);
   const engagementTrends = (() => {
     if (engaged.status !== 200) return [];
     try {
-      return pairedTrends({ source: ENGAGEMENT, body: engaged.body, grain, comparing }).filter(
+      return (pairedTrends({ source: ENGAGEMENT, body: engaged.body, grain, comparing }) ?? []).filter(
         ([, trend]) => span(trend) === countSpan,
       );
     } catch {
