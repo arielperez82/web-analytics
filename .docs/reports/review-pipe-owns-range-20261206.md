@@ -73,3 +73,23 @@ Orchestrator check:
 Overall: ❌ **Fail**, with 10 Fix Required after merging overlaps.
 
 Panel family composition: Codex (2 seats) and Claude (1 seat), so 2 distinct families.
+
+## Round 1 dispositions
+
+Each finding was fixed in its own commit.
+
+| ID  | Disposition                                                                                              | Commit    |
+| --- | -------------------------------------------------------------------------------------------------------- | --------- |
+| F1  | Documented as a limitation by the owner's choice: pinned on both Lord Howe changes, noted in both pipes. | `80f67f4` |
+| F2  | Fixed: the hour repeated only on the compared day carries its own offset label.                          | `64cb6cc` |
+| F3  | Fixed: the compared day ends at its own local end.                                                       | `28f9be8` |
+| F4  | Fixed: an exact window whose compared period starts before 1970 is refused.                              | `ee45943` |
+| F5  | Fixed: a lone `to_at` is refused, and the proxy relays the refusal.                                      | `6a73233` |
+| F6  | Fixed: the cap counts buckets as each local day cuts them.                                               | `6f60f42` |
+| F7  | Fixed: both hits are seeded in the current hour.                                                         | `3ea0c7f` |
+| F8  | Fixed: the exact-window pairing is pinned across a Madrid clock change.                                  | `4ed48ef` |
+| F9  | Fixed: explicit pairs, counts and edges per pipe. Mutating the bucket step turns them red.               | `4a60723` |
+| F10 | Fixed: daily and hourly compared metrics now read 3, 2, 1, 4. Swapping the columns turns them red.       | `dbfaf66` |
+| S1  | Fixed: the missing hour's `bar_percent` is null on a quiet day.                                          | `cd028ae` |
+| S2  | Fixed: the relay needs the message itself or `[Error] <message>` at the start of the error.              | `4794f18` |
+| S3  | Fixed: each hourly scan ANDs `checkedWindowSql`, so over-cap refusals end `ExceptionBeforeStart`.        | `4afa9dc` |
