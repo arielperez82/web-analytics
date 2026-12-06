@@ -384,6 +384,22 @@ describe.concurrent('hourly series', () => {
       ).rejects.toThrow(/744/);
     });
 
+    it('counts the buckets of whole days as each local day cuts them, so days of five-hour buckets stop at 744', async () => {
+      const scope = createScope();
+      const days = (date_to: string) =>
+        pipeRows<Row>(env, 'hourly_series', {
+          tenant_id: scope.tenantId,
+          domain: scope.domain,
+          bucket_hours: 5,
+          tz: 'UTC',
+          date_from: '2026-01-01',
+          date_to,
+        });
+
+      expect(await days('2026-05-28')).toHaveLength(740);
+      await expect(days('2026-05-29')).rejects.toThrow(/744/);
+    });
+
     it.each([0, 25])('refuses a bucket of %s hours', async bucket => {
       const scope = createScope();
 
