@@ -117,12 +117,12 @@ export const hourSlotsSql = `
  * has it, else in the compared period. Rows are ordered by it, so hours repeated when the clocks go back are listed
  * in the order they happen.
  */
-export const slotPositionSql = ({ current, compared }: { readonly current: string; readonly compared: string }): string =>
+const slotPositionSql = ({ current, compared }: { readonly current: string; readonly compared: string }): string =>
   `{% if ${isComparingSql} %} if(${current}.present = 1, ${current}.position, ${compared}.position) {% else %} ${current}.position {% end %}`;
 
-export const SLOT_KEY = ["day_offset", "bucket", "occurrence"] as const;
+const SLOT_KEY = ["day_offset", "bucket", "occurrence"] as const;
 
-export const sameSlotSql = (left: string, right: string): string =>
+const sameSlotSql = (left: string, right: string): string =>
   SLOT_KEY.map((column) => `${left}.${column} = ${right}.${column}`).join(" AND ");
 
 const LOCAL_DATE_LENGTH = "2026-01-01".length;
@@ -132,7 +132,7 @@ const LOCAL_DATE_LENGTH = "2026-01-01".length;
  * slot is labelled with, offset included, so the hour the clocks skip on the day they go forward keeps its hour and
  * the second of the hours repeated only on the compared day, whole or half, is not shown twice.
  */
-export const missingSlotLabelSql = ({ keys, compared }: { readonly keys: string; readonly compared: string }): string =>
+const missingSlotLabelSql = ({ keys, compared }: { readonly keys: string; readonly compared: string }): string =>
   `{% if ${isComparingSql} %} concat(toString((SELECT current_start FROM date_calculations) + ${keys}.day_offset), substring(${compared}.label, ${LOCAL_DATE_LENGTH + 1})) {% else %} '' {% end %}`;
 
 /**
@@ -148,3 +148,44 @@ export const checkedSlotsSql = `
  * evaluates the checks before reading any row and a refused window reads nothing.
  */
 export const checkedWindowSql = "(SELECT within_cap FROM checked_slots) = 1";
+
+/** A figure each paired row carries for its slot in the range and, as previous_<name>, in the compared period. */
+export type SlotColumn = {
+  readonly name: string;
+  readonly type: string;
+  readonly sql: (perSlot: string) => string;
+};
+
+/**
+ * Every slot of either period as one row: its key and position, the range's hour and label (or a label of its own
+ * when only the compared period has it), the given figures from the range, then the compared hour, label and
+ * figures, empty when nothing is compared or the compared period lacks the slot. Read it in SLOT_ORDER_SQL.
+ */
+export const pairedSlotsSql = (columns: readonly SlotColumn[]): string => `
+        SELECT
+            keys.day_offset AS day_offset,
+            keys.bucket AS bucket,
+            keys.occurrence AS occurrence,
+            ${slotPositionSql({ current: "c", compared: "p" })} AS position,
+            if(c.present = 1, toTimeZone(c.start_at, 'UTC'), NULL) AS hour,
+            if(c.present = 1, c.label, ${missingSlotLabelSql({ keys: "keys", compared: "p" })}) AS label,
+            ${columns.map(({ name, sql }) => `if(c.present = 1, ${sql("cv")}, NULL) AS ${name}`).join(",\n            ")},
+            {% if ${isComparingSql} %}
+            if(p.present = 1, toTimeZone(p.start_at, 'UTC'), NULL) AS previous_hour,
+            if(p.present = 1, p.label, NULL) AS previous_label,
+            ${columns.map(({ name, sql }) => `if(p.present = 1, ${sql("pv")}, NULL) AS previous_${name}`).join(",\n            ")}
+            {% else %}
+            CAST(NULL AS Nullable(DateTime('UTC'))) AS previous_hour,
+            CAST(NULL AS Nullable(String)) AS previous_label,
+            ${columns.map(({ name, type }) => `CAST(NULL AS Nullable(${type})) AS previous_${name}`).join(",\n            ")}
+            {% end %}
+        FROM (SELECT DISTINCT day_offset, bucket, occurrence FROM hour_slots) keys
+        LEFT JOIN (SELECT *, toUInt8(1) AS present FROM hour_slots WHERE period = 'current') c ON ${sameSlotSql("keys", "c")}
+        LEFT JOIN (SELECT * FROM per_slot WHERE period = 'current') cv ON ${sameSlotSql("keys", "cv")}
+        {% if ${isComparingSql} %}
+        LEFT JOIN (SELECT *, toUInt8(1) AS present FROM hour_slots WHERE period = 'previous') p ON ${sameSlotSql("keys", "p")}
+        LEFT JOIN (SELECT * FROM per_slot WHERE period = 'previous') pv ON ${sameSlotSql("keys", "pv")}
+        {% end %}`;
+
+/** Paired rows in the order the slots happen: by day, then where the slot starts in it, then bucket and occurrence. */
+export const SLOT_ORDER_SQL = "ORDER BY day_offset, position, bucket, occurrence";

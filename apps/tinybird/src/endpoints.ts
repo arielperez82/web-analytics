@@ -16,7 +16,7 @@ import { pageLimitSql, searchTextSql } from "./paging";
 import { browserSql, deviceSql } from "./user-agent";
 import { tenantParam, tenantScopeSql } from "./tenant";
 import { dashboardToken } from "./tokens";
-import { type Period, checkedSlotsSql, checkedWindowSql, hourSlotsSql, hourStepsSql, hourWindowSql, missingSlotLabelSql, sameSlotSql, slotPositionSql, stepOfSql } from "./hour-slots";
+import { type Period, SLOT_ORDER_SQL, type SlotColumn, checkedSlotsSql, checkedWindowSql, hourSlotsSql, hourStepsSql, hourWindowSql, pairedSlotsSql, stepOfSql } from "./hour-slots";
 import { tzParam, tzSql } from "./time-zone";
 import {
   compareWindowParams,
@@ -609,6 +609,14 @@ const hourHitsSql = (period: Period): string => `
             {% end %}${crossFilters}
         GROUP BY k`;
 
+const COUNT_COLUMNS: readonly SlotColumn[] = [
+  { name: "value", type: "UInt64", sql: chosenMetricSql },
+  { name: "sessions", type: "UInt64", sql: (perSlot) => `${perSlot}.sessions_count` },
+  { name: "known", type: "UInt64", sql: (perSlot) => `${perSlot}.known_count` },
+  { name: "anonymous", type: "UInt64", sql: (perSlot) => `${perSlot}.anonymous_count` },
+  { name: "pageviews", type: "UInt64", sql: (perSlot) => `${perSlot}.pageviews_count` },
+];
+
 export const hourlySeries = defineEndpoint("hourly_series", {
   description:
     "One value per bucket of hours for metric = sessions, known, anonymous or pageviews, with bar_percent against the busiest bucket. Whole days (date_from, date_to) are read on the local clock of tz, labelled in local time, with buckets of bucket_hours from local midnight (one hour up to 200 bars, else four); exact instants (from_at inclusive, to_at exclusive, ISO 8601) win when given and are cut from from_at. Local hours are whole hours from local midnight, so after a clock change of half an hour (Australia/Lord_Howe) the rest of that day's hours start on the half hour. At most 744 buckets. Each session or visitor counts once per bucket. Bots excluded unless include_bots=1",
@@ -667,44 +675,7 @@ export const hourlySeries = defineEndpoint("hourly_series", {
     }),
     node({
       name: "values",
-      sql: `
-        SELECT
-            keys.day_offset AS day_offset,
-            keys.bucket AS bucket,
-            keys.occurrence AS occurrence,
-            ${slotPositionSql({ current: "c", compared: "p" })} AS position,
-            if(c.present = 1, toTimeZone(c.start_at, 'UTC'), NULL) AS hour,
-            if(c.present = 1, c.label, ${missingSlotLabelSql({ keys: "keys", compared: "p" })}) AS label,
-            if(c.present = 1, ${chosenMetricSql("cv")}, NULL) AS value,
-            if(c.present = 1, cv.sessions_count, NULL) AS sessions,
-            if(c.present = 1, cv.known_count, NULL) AS known,
-            if(c.present = 1, cv.anonymous_count, NULL) AS anonymous,
-            if(c.present = 1, cv.pageviews_count, NULL) AS pageviews,
-            {% if ${isComparingSql} %}
-            if(p.present = 1, toTimeZone(p.start_at, 'UTC'), NULL) AS previous_hour,
-            if(p.present = 1, p.label, NULL) AS previous_label,
-            if(p.present = 1, ${chosenMetricSql("pv")}, NULL) AS previous_value,
-            if(p.present = 1, pv.sessions_count, NULL) AS previous_sessions,
-            if(p.present = 1, pv.known_count, NULL) AS previous_known,
-            if(p.present = 1, pv.anonymous_count, NULL) AS previous_anonymous,
-            if(p.present = 1, pv.pageviews_count, NULL) AS previous_pageviews
-            {% else %}
-            CAST(NULL AS Nullable(DateTime('UTC'))) AS previous_hour,
-            CAST(NULL AS Nullable(String)) AS previous_label,
-            CAST(NULL AS Nullable(UInt64)) AS previous_value,
-            CAST(NULL AS Nullable(UInt64)) AS previous_sessions,
-            CAST(NULL AS Nullable(UInt64)) AS previous_known,
-            CAST(NULL AS Nullable(UInt64)) AS previous_anonymous,
-            CAST(NULL AS Nullable(UInt64)) AS previous_pageviews
-            {% end %}
-        FROM (SELECT DISTINCT day_offset, bucket, occurrence FROM hour_slots) keys
-        LEFT JOIN (SELECT *, toUInt8(1) AS present FROM hour_slots WHERE period = 'current') c ON ${sameSlotSql("keys", "c")}
-        LEFT JOIN (SELECT * FROM per_slot WHERE period = 'current') cv ON ${sameSlotSql("keys", "cv")}
-        {% if ${isComparingSql} %}
-        LEFT JOIN (SELECT *, toUInt8(1) AS present FROM hour_slots WHERE period = 'previous') p ON ${sameSlotSql("keys", "p")}
-        LEFT JOIN (SELECT * FROM per_slot WHERE period = 'previous') pv ON ${sameSlotSql("keys", "pv")}
-        {% end %}
-      `,
+      sql: pairedSlotsSql(COUNT_COLUMNS),
     }),
     node({
       name: "endpoint",
@@ -726,7 +697,7 @@ export const hourlySeries = defineEndpoint("hourly_series", {
             previous_anonymous,
             previous_pageviews
         FROM values
-        ORDER BY day_offset, position, bucket, occurrence
+        ${SLOT_ORDER_SQL}
       `,
     }),
   ],
@@ -918,6 +889,12 @@ ${comparedWindowSql}
 export type DailyEngagementSeriesParams = InferParams<typeof dailyEngagementSeries>;
 export type DailyEngagementSeriesOutput = InferOutputRow<typeof dailyEngagementSeries>;
 
+const ENGAGEMENT_COLUMNS: readonly SlotColumn[] = [
+  { name: "session_count", type: "UInt64", sql: (perSlot) => `${perSlot}.session_count` },
+  { name: "bounce_rate_percent", type: "Float64", sql: bounceRateSql },
+  { name: "avg_session_sec", type: "Float64", sql: avgSessionSql },
+];
+
 /**
  * Hourly engagement series - bounce rate and average session length per bucket of hours, over the same windows,
  * buckets and labels as hourly_series, from the raw hits and events. A session belongs to the bucket of its first
@@ -984,35 +961,25 @@ export const hourlyEngagementSeries = defineEndpoint("hourly_engagement_series",
       `,
     }),
     node({
+      name: "values",
+      sql: pairedSlotsSql(ENGAGEMENT_COLUMNS),
+    }),
+    node({
       name: "endpoint",
       sql: `
         SELECT
-            if(c.present = 1, toTimeZone(c.start_at, 'UTC'), NULL) AS hour,
-            if(c.present = 1, c.label, ${missingSlotLabelSql({ keys: "keys", compared: "p" })}) AS label,
-            if(c.present = 1, cv.session_count, NULL) AS session_count,
-            if(c.present = 1, ${bounceRateSql("cv")}, NULL) AS bounce_rate_percent,
-            if(c.present = 1, ${avgSessionSql("cv")}, NULL) AS avg_session_sec,
-            {% if ${isComparingSql} %}
-            if(p.present = 1, toTimeZone(p.start_at, 'UTC'), NULL) AS previous_hour,
-            if(p.present = 1, p.label, NULL) AS previous_label,
-            if(p.present = 1, pv.session_count, NULL) AS previous_session_count,
-            if(p.present = 1, ${bounceRateSql("pv")}, NULL) AS previous_bounce_rate_percent,
-            if(p.present = 1, ${avgSessionSql("pv")}, NULL) AS previous_avg_session_sec
-            {% else %}
-            CAST(NULL AS Nullable(DateTime('UTC'))) AS previous_hour,
-            CAST(NULL AS Nullable(String)) AS previous_label,
-            CAST(NULL AS Nullable(UInt64)) AS previous_session_count,
-            CAST(NULL AS Nullable(Float64)) AS previous_bounce_rate_percent,
-            CAST(NULL AS Nullable(Float64)) AS previous_avg_session_sec
-            {% end %}
-        FROM (SELECT DISTINCT day_offset, bucket, occurrence FROM hour_slots) keys
-        LEFT JOIN (SELECT *, toUInt8(1) AS present FROM hour_slots WHERE period = 'current') c ON ${sameSlotSql("keys", "c")}
-        LEFT JOIN (SELECT * FROM per_slot WHERE period = 'current') cv ON ${sameSlotSql("keys", "cv")}
-        {% if ${isComparingSql} %}
-        LEFT JOIN (SELECT *, toUInt8(1) AS present FROM hour_slots WHERE period = 'previous') p ON ${sameSlotSql("keys", "p")}
-        LEFT JOIN (SELECT * FROM per_slot WHERE period = 'previous') pv ON ${sameSlotSql("keys", "pv")}
-        {% end %}
-        ORDER BY keys.day_offset, ${slotPositionSql({ current: "c", compared: "p" })}, keys.bucket, keys.occurrence
+            hour,
+            label,
+            session_count,
+            bounce_rate_percent,
+            avg_session_sec,
+            previous_hour,
+            previous_label,
+            previous_session_count,
+            previous_bounce_rate_percent,
+            previous_avg_session_sec
+        FROM values
+        ${SLOT_ORDER_SQL}
       `,
     }),
   ],
