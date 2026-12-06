@@ -668,7 +668,7 @@ export const hourlySeries = defineEndpoint("hourly_series", {
             keys.bucket AS bucket,
             keys.occurrence AS occurrence,
             if(c.present = 1, toTimeZone(c.start_at, 'UTC'), NULL) AS hour,
-            if(c.present = 1, c.label, ${missingSlotLabelSql("keys")}) AS label,
+            if(c.present = 1, c.label, ${missingSlotLabelSql({ keys: "keys", compared: "p" })}) AS label,
             if(c.present = 1, ${chosenMetricSql("cv")}, NULL) AS value,
             if(c.present = 1, cv.sessions_count, NULL) AS sessions,
             if(c.present = 1, cv.known_count, NULL) AS known,
@@ -979,7 +979,7 @@ export const hourlyEngagementSeries = defineEndpoint("hourly_engagement_series",
       sql: `
         SELECT
             if(c.present = 1, toTimeZone(c.start_at, 'UTC'), NULL) AS hour,
-            if(c.present = 1, c.label, ${missingSlotLabelSql("keys")}) AS label,
+            if(c.present = 1, c.label, ${missingSlotLabelSql({ keys: "keys", compared: "p" })}) AS label,
             if(c.present = 1, cv.session_count, NULL) AS session_count,
             if(c.present = 1, ${bounceRateSql("cv")}, NULL) AS bounce_rate_percent,
             if(c.present = 1, ${avgSessionSql("cv")}, NULL) AS avg_session_sec,
