@@ -118,18 +118,25 @@ counted twice. D7 fixed that: the `kpis` pipe is gone and the cards come from `v
 
 ## 6. Date filters and time zone
 
-- The range is inclusive whole days, `date_from` to `date_to`, in the zone given by `tz` (an IANA name, default `UTC`;
-  an
+- The range is inclusive whole days, `date_from` to `date_to`, in the zone given by `tz` (an IANA name, default `UTC`; an
   unknown name makes the query fail instead of falling back). The query reads the instants from local midnight of the
   first day to local midnight after the last. A single-day range switches the chart to hourly buckets; the headline is
   still one distinct count for the whole day, not the sum of hours.
-- **Only endpoints that cut whole days or more take `tz`.** Below a day the client sends ISO 8601 instants
-  (`hourly_series` takes `from_at`, `to_at` and `bucket_hours`, at most 744 buckets) and converts the UTC hours it gets
-  back to the viewer's zone for labels. Buckets start at `from_at`, so they follow the viewer's local day, and each
-  session or visitor counts once per bucket. The dashboard keeps the chart to 200 bars: one-hour buckets up to 8 days,
-  four-hour buckets up to 33 days, and the hour grain is not offered beyond that. Around a clock change a day holds 23
-  or 25 hours, so the four-hour bars shift by an hour against the wall clock for that day, and the last bar of a range
-  may be shorter.
+- **The hourly pipes read days on the local clock too.** `hourly_series` and `hourly_engagement_series` take the same
+  `date_from`, `date_to` and `tz` and do the date maths themselves:
+  - Buckets of `bucket_hours` start at local midnight, and each is labelled with its local time.
+  - A day holds 23 or 25 hours when the clocks change.
+  - Each session or visitor counts once per bucket.
+  - Without `bucket_hours` the pipe takes one-hour buckets up to 200 bars, else four-hour ones. The dashboard offers
+    the hour grain while that stays within 200 bars: up to 8 days in one-hour buckets, up to 33 days in four-hour ones.
+  - At most 744 buckets, counting both periods when comparing. A longer window is refused, and the proxy relays the
+    refusal as a 400.
+  - Local hours are whole hours from local midnight. After a half-hour clock change (Australia/Lord_Howe), the rest of
+    that day's hours start on the half hour.
+- **Exact instants.** A window given as ISO 8601 instants (`from_at` inclusive, `to_at` exclusive) wins over the days
+  and is cut into buckets from `from_at`. Without `to_at` the window closes at the end of the current hour, read from
+  `as_of` when it is given, else from the pipe's clock. The dashboard sends one `as_of` to both hourly pipes, so the
+  counts and the engagement close on the same hour. The daily pipes refuse instants.
 - **The zone the dashboard uses:** the one in the URL (`tz=`), else the browser's. The header has a picker. The same
   zone shapes the preset ranges ("Today", "Last 7 days") and the date picker's "today".
 - **Why local time.** Viewers read their dashboards in their own day; ids that expire at each visitor's midnight need no
@@ -153,11 +160,24 @@ counted twice. D7 fixed that: the `kpis` pipe is gone and the cards come from `v
   materialized granularity; revisit if a finer one is added. History older than the window cannot come through the
   landing and has to be seeded into the stored table directly.
 - **Ingestion lag** is read from Tinybird's ingestion log (`organization.datasource_ops_log`), not from a column.
-- **Previous-period comparison** uses the same number of days immediately before (`date_calculations` in
-  `visitor_counts` and `engagement`), per metric. Each returns the absolute change (`*_change`: counts as a signed
-  number, bounce rate in percentage points, session length in seconds) beside the growth percent. Show "n/a" when
-  the previous period starts before identity rollout.
-  Normalise per day when window lengths differ (28 vs 31 days).
+- **Comparison is worked out in the pipes.** `compare` picks the compared period:
+  - `previous_period` is as long and right before.
+  - `previous_week`, `previous_month` and `previous_year` start at the same local start that much earlier and are as
+    long.
+  - Without `compare` (or the compared bounds) the period is the equal-length one right before.
+  - In the daily series, a range that starts before 2010 (All Time) starts at the first day with data, and the
+    comparison is worked out from there (`startAtFirstDataSql`).
+  - `visitor_counts` and `engagement` return the absolute change beside the growth percent (`*_change`: counts as a
+    signed number, bounce rate in percentage points, session length in seconds). Show "n/a" when the previous period
+    starts before identity rollout. Normalise per day when window lengths differ (28 vs 31 days).
+- **The series pair each point with its compared point** in one request per pipe. Each row carries `previous_date` or
+  `previous_label` and the `previous_*` values; the dashboard passes them on and does no date maths.
+  - Days pair with the day at the same place in the compared period.
+  - Hours of whole days pair with the same local hour on the compared days. An hour that exists on one side only, at a
+    clock change, has a null partner.
+  - Exact instants pair the same elapsed hour from the start of each window.
+  - A compared period that would start on a day the zone skipped (Pacific/Apia, 2011-12-30) starts the day after, so
+    each day pairs one day later.
 - **Longer ranges lose accuracy for daily traffic.** A returning non-consenting browser counts up to N times in an
   N-day range; a consenting one counts once. Hence the consented share beside the cards.
 - **Small numbers:** show absolute change ("+3") instead of percent when either period is under about 20. Poisson noise
