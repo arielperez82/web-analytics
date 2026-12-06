@@ -279,6 +279,38 @@ describe.concurrent('daily series', () => {
       ]);
     });
 
+    it('starts a compared period that would begin on a day the zone skipped on the day after but ends it where it would have ended, so each day pairs a day later and the last compared day reads nothing', async () => {
+      const scope = createScope();
+      const hitAt = (at: string) =>
+        createPageHitEvent({
+          ...scope,
+          pathname: '/a',
+          visitorId: 'v-1',
+          idMode: 'persistent',
+          now: new Date(at),
+        });
+      await ingestEvents(env, [
+        hitAt('2012-01-29T22:00:00Z'),
+        hitAt('2011-12-30T22:00:00Z'),
+        hitAt('2011-12-30T22:10:00Z'),
+        hitAt('2011-12-31T22:00:00Z'),
+        hitAt('2011-12-31T22:10:00Z'),
+        hitAt('2011-12-31T22:20:00Z'),
+      ]);
+
+      const rows = await paired(scope, {
+        tz: 'Pacific/Apia',
+        date_from: '2012-01-30',
+        date_to: '2012-01-31',
+        compare: 'previous_month',
+      });
+
+      expect(pairs(rows)).toEqual([
+        ['2012-01-30', 1, '2011-12-31', 2],
+        ['2012-01-31', 0, '2012-01-01', 0],
+      ]);
+    });
+
     it('carries every metric of the compared day', async () => {
       const scope = createScope();
       const twoPages = crypto.randomUUID();

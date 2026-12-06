@@ -176,8 +176,8 @@ counted twice. D7 fixed that: the `kpis` pipe is gone and the cards come from `v
   - Hours of whole days pair with the same local hour on the compared days. An hour that exists on one side only, at a
     clock change, has a null partner.
   - Exact instants pair the same elapsed hour from the start of each window.
-  - A compared period that would start on a day the zone skipped (Pacific/Apia, 2011-12-30) starts the day after, so
-    each day pairs one day later.
+  - A compared period that would start on a day the zone skipped (Pacific/Apia, 2011-12-30) starts the day after but
+    ends where it would have, so each day pairs one day later and the last compared day reads nothing.
 - **Longer ranges lose accuracy for daily traffic.** A returning non-consenting browser counts up to N times in an
   N-day range; a consenting one counts once. Hence the consented share beside the cards.
 - **Small numbers:** show absolute change ("+3") instead of percent when either period is under about 20. Poisson noise
