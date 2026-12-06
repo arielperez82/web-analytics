@@ -61,7 +61,7 @@ Plan: 1 characterization tests against current BFF (month end, leap, spring/fall
 
 ## Data Platform Architect
 
-**Choose B as the destination and C as the rollout.** Ship daily comparison first, then hourly. Keep separate counts and engagement pipes so the BFF can preserve the chart when engagement fails. Each pipe returns both periods in one request. The BFF pins the tenant, validates inputs, routes by grain, relays refusals, and maps the returned fields into `/api/series`. The UI renders the supplied points. Option A leaves alignment semantics in Next.js, and `compared_window` skips the tenant/domain first-data lookup required for All Time. [Series loader](/Users/ariel/projects/web-analytics/.claude/worktrees/funnels/apps/dashboard/src/lib/series-loader.ts:49) · [Window endpoint](/Users/ariel/projects/web-analytics/.claude/worktrees/funnels/apps/tinybird/src/endpoints.ts:239)
+**Choose B as the destination and C as the rollout.** Ship daily comparison first, then hourly. Keep separate counts and engagement pipes so the BFF can preserve the chart when engagement fails. Each pipe returns both periods in one request. The BFF pins the tenant, validates inputs, routes by grain, relays refusals, and maps the returned fields into `/api/series`. The UI renders the supplied points. Option A leaves alignment semantics in Next.js, and `compared_window` skips the tenant/domain first-data lookup required for All Time. [Series loader](../../../apps/dashboard/src/lib/series-loader.ts) · [Window endpoint](../../../apps/tinybird/src/endpoints.ts)
 
 **Give both pipe families one SQL contract.** Share named shifts, All Time resolution, day-to-instant conversion, open-window closure, bucket sizing, and label generation. Resolve All Time on the current side before deriving the previous range. Use one request timestamp across both feeds. Generate a shared bucket grid and return stable keys, actual start instants, local labels with UTC offsets, and nullable previous values. A quiet count bucket is zero. A missing counterpart or undefined engagement rate is null.
 
@@ -71,7 +71,7 @@ Plan: 1 characterization tests against current BFF (month end, leap, spring/fall
 
 **Start with two bounded scans per comparing aggregation.** Keep tenant and time predicates on each branch and omit the previous branch when comparison is absent. Preserve engagement’s per-period lookback and lookahead so overlapping ranges cannot change session attribution. Benchmark a single scan with period tagging before adopting it. A pipe call reduces network fan-out, and ClickHouse can inline and rerun ordinary CTEs. Keep Tinybird templates to typed parameters, refusals, and optional branches. Check rendered queries on the deployed engine and measure bytes read, memory, and p95 latency per chart load. [ClickHouse CTEs](https://clickhouse.com/docs/reference/statements/select/with) · [Tinybird templates](https://www.tinybird.co/docs/forward/core-concepts/templating-language) · [Endpoint performance](https://www.tinybird.co/docs/forward/monitoring/analyze-endpoints-performance)
 
-1. **Daily rollout.** Add versioned paired endpoints and preserve `/api/series` through a field-mapping adapter. Test all four compare choices, March 31 and leap-day clamping, All Time with empty and populated tenants, filter isolation, and quiet-bucket zeros versus null rates. Test a fractional-offset zone at midnight because the existing daily fast path merges UTC-hour states. [Visitor state SQL](/Users/ariel/projects/web-analytics/.claude/worktrees/funnels/apps/tinybird/src/endpoints.ts:83)
+1. **Daily rollout.** Add versioned paired endpoints and preserve `/api/series` through a field-mapping adapter. Test all four compare choices, March 31 and leap-day clamping, All Time with empty and populated tenants, filter isolation, and quiet-bucket zeros versus null rates. Test a fractional-offset zone at midnight because the existing daily fast path merges UTC-hour states. [Visitor state SQL](../../../apps/tinybird/src/endpoints.ts)
 2. **Hourly rollout.** With frozen time, assert Madrid’s 23/25-hour days against ordinary days, repeated-hour identities, partial final buckets, open-hour closure, and the 744-bucket limit. Verify counts and engagement share bucket keys and that an engagement failure still leaves counts renderable.
 3. **Cutover.** Compare old and new results on representative traffic, verify the intended DST differences with fixtures, and gate rollout on the per-chart cost and latency baseline. Then remove TypeScript window and pairing logic. [Tinybird fixture tests](https://www.tinybird.co/docs/forward/guides/test-your-project)
 
@@ -284,6 +284,13 @@ The corrected tests are in the recommendations below.
 - **Decide:** the owner, on the destination (B) and the staging.
 
 **Decision (2026-12-06):** the owner approved option B with the staging as recommended, and chose not to add `compared_window` to the proxy for now. The series pipes already return the compared day or hour on each row.
+
+**As built (2026-12-06, `feat/pipe-owns-range`).** The build departs from the recommendations below as follows. Review IDs refer to `.docs/reports/review-pipe-owns-range-20261206.md`.
+
+- Stage 3 deleted `comparedWindow`, `closedWindow`, `hourWindow`, `zonedHour` and `alignSeries`. `hourBucket` stays in `apps/dashboard/src/lib/grain.ts`. The UI uses it only to offer the hour grain and to word the "per N hours" label, and it sends no `bucket_hours`. The pipe picks the bucket by the same rule on its own, so the two copies can drift. The owner has not ruled on it yet.
+- The 744-bucket refusal is relayed as a 400 for both hourly pipes (F12).
+- An open window closes on one `as_of` that the loader sends to both hourly pipes, so the counts and the engagement end on the same hour (F16, option B). `as_of` is a new pipe parameter.
+- Known limits are noted in the pipe descriptions, not fixed. After a half-hour clock change (Lord Howe), the rest of that day's hours start on the half hour (F1). A compared period that would start on a skipped day (Apia, 2011-12-30) starts the day after (F19).
 
 ## Recommendations
 
