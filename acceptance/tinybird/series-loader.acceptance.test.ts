@@ -274,12 +274,11 @@ describe.concurrent('series loader in front of Tinybird', () => {
 
     it('closes an open window at the end of the current hour and compares the window that ends where it starts', async () => {
       const scope = createScope();
-      const seen = new Date(Date.now() - 60_000);
-      const hour = Math.floor(seen.getTime() / HOUR_MS) * HOUR_MS;
+      const hour = Math.floor(Date.now() / HOUR_MS) * HOUR_MS;
       const from = hour - 23 * HOUR_MS;
       await ingestEvents(env, [
-        hitAt(scope, seen),
-        hitAt(scope, new Date(seen.getTime() - 24 * HOUR_MS)),
+        hitAt(scope, new Date(hour)),
+        hitAt(scope, new Date(hour - 24 * HOUR_MS)),
       ]);
 
       const points = await waitForRow(
