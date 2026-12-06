@@ -228,12 +228,12 @@ Owner rulings of 2026-12-06 are marked "Owner". The SHAs are from before the pla
 | F16 | Fixed (owner, option B): the pipes take `as_of` and the loader sends one to both calls. Fixes the F7 race too.     | `04246ad` |
 | F17 | Not fixed (owner): no pre-1970 edge cases.                                                                         | —         |
 | F18 | Not fixed (owner): `compared_window` is not exposed through the proxy, and the wrap is pre-1970.                   | —         |
-| F19 | Documented (owner, like Lord Howe): the Apia note is in all four series descriptions and the visitor-counting doc. | `8d2e08d` |
+| F19 | Documented (owner, like Lord Howe) and pinned on both series. Pinning showed the period is also a day short.       | `6ebb677` |
 | F20 | Kept (owner): an exact window compared by calendar reads the first occurrence of a repeated wall time.             | —         |
 | F21 | Fixed: hourly rows run in the order they happen, even on a two-hour change.                                        | `d992233` |
 | F22 | Fixed: a feed that is not rows of labelled records is a 502, and a non-numeric metric is left out.                 | `165b890` |
 | F23 | Not fixed (owner): the duplicated refusal strings and choices stay on each side of the package boundary.           | —         |
-| F24 | Fixed: the comparing endpoints and their date params say days are read in tz.                                      | `f5a896e` |
+| F24 | Fixed: every endpoint that reads days in tz says so, funnel and entry and exit pages included (`b840c7e`).         | `f5a896e` |
 | F25 | Fixed: `docs/visitor-counting.md` describes the local-clock hourly pipes and the pipe-side pairing.                | `6d64c19` |
 | F26 | Fixed: repo-relative links, and an "As built" note for `hourBucket`, the relay, `as_of` and the known limits.      | `e62b7cc` |
 | S4  | Fixed: the relay needs a Tinybird delimiter or end of string after the message. The 1970 part was skipped (owner). | `a4472d4` |
