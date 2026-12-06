@@ -16,7 +16,7 @@ import { pageLimitSql, searchTextSql } from "./paging";
 import { browserSql, deviceSql } from "./user-agent";
 import { tenantParam, tenantScopeSql } from "./tenant";
 import { dashboardToken } from "./tokens";
-import { type Period, checkedSlotsSql, checkedWindowSql, hourSlotsSql, hourStepsSql, hourWindowSql, missingSlotLabelSql, sameSlotSql, stepOfSql } from "./hour-slots";
+import { type Period, checkedSlotsSql, checkedWindowSql, hourSlotsSql, hourStepsSql, hourWindowSql, missingSlotLabelSql, sameSlotSql, slotPositionSql, stepOfSql } from "./hour-slots";
 import { tzParam, tzSql } from "./time-zone";
 import {
   compareWindowParams,
@@ -672,6 +672,7 @@ export const hourlySeries = defineEndpoint("hourly_series", {
             keys.day_offset AS day_offset,
             keys.bucket AS bucket,
             keys.occurrence AS occurrence,
+            ${slotPositionSql({ current: "c", compared: "p" })} AS position,
             if(c.present = 1, toTimeZone(c.start_at, 'UTC'), NULL) AS hour,
             if(c.present = 1, c.label, ${missingSlotLabelSql({ keys: "keys", compared: "p" })}) AS label,
             if(c.present = 1, ${chosenMetricSql("cv")}, NULL) AS value,
@@ -725,7 +726,7 @@ export const hourlySeries = defineEndpoint("hourly_series", {
             previous_anonymous,
             previous_pageviews
         FROM values
-        ORDER BY day_offset, bucket, occurrence
+        ORDER BY day_offset, position, bucket, occurrence
       `,
     }),
   ],
@@ -1011,7 +1012,7 @@ export const hourlyEngagementSeries = defineEndpoint("hourly_engagement_series",
         LEFT JOIN (SELECT *, toUInt8(1) AS present FROM hour_slots WHERE period = 'previous') p ON ${sameSlotSql("keys", "p")}
         LEFT JOIN (SELECT * FROM per_slot WHERE period = 'previous') pv ON ${sameSlotSql("keys", "pv")}
         {% end %}
-        ORDER BY keys.day_offset, keys.bucket, keys.occurrence
+        ORDER BY keys.day_offset, ${slotPositionSql({ current: "c", compared: "p" })}, keys.bucket, keys.occurrence
       `,
     }),
   ],

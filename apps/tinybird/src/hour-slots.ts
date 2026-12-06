@@ -96,6 +96,7 @@ export const hourSlotsSql = `
             bucket,
             occurrence,
             start_at,
+            position,
             if(count() OVER (PARTITION BY period, base_label) > 1, concat(base_label, ${offsetTextSql("offset_seconds")}), base_label) AS label
         FROM (
             SELECT
@@ -104,11 +105,20 @@ export const hourSlotsSql = `
                 bucket,
                 occurrence,
                 min(step_at) AS start_at,
+                min(k.2) AS position,
                 formatDateTime(start_at, '%Y-%m-%d %H:%i:%S', ${tzSql}) AS base_label,
                 timeZoneOffset(toTimeZone(start_at, ${tzSql})) AS offset_seconds
             FROM hour_steps
             GROUP BY period, day_offset, bucket, occurrence
         )`;
+
+/**
+ * Where a slot falls within its day: the hour it starts at, counted from the day's start, in the range when the range
+ * has it, else in the compared period. Rows are ordered by it, so hours repeated when the clocks go back are listed
+ * in the order they happen.
+ */
+export const slotPositionSql = ({ current, compared }: { readonly current: string; readonly compared: string }): string =>
+  `{% if ${isComparingSql} %} if(${current}.present = 1, ${current}.position, ${compared}.position) {% else %} ${current}.position {% end %}`;
 
 export const SLOT_KEY = ["day_offset", "bucket", "occurrence"] as const;
 
