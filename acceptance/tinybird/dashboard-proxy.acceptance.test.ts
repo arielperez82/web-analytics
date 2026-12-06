@@ -56,6 +56,26 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
     expect(rows.map(row => Number(row.value))).toEqual([1, 2, 0, 0, 0, 0]);
   });
 
+  it('carries as_of through, so hourly_series closes an open window at the end of its hour', async () => {
+    const scope = createScope();
+    const result = await proxyEndpoint(
+      {
+        name: 'hourly_series',
+        authenticated: true,
+        query: new URLSearchParams({
+          tenant_id: scope.tenantId,
+          domain: scope.domain,
+          from_at: FROM,
+          as_of: '2026-11-10T10:30:00Z',
+        }),
+      },
+      { tinybird: env, fetch: (url, init) => fetch(url, init) }
+    );
+
+    expect(result.status).toBe(200);
+    expect((result.body as { data: readonly Row[] }).data).toHaveLength(6);
+  });
+
   it.each([
     ['previous_period', 'date_from=2026-11-10&date_to=2026-11-12'],
     ['previous_week', 'date_from=2026-11-10&date_to=2026-11-12'],

@@ -6,6 +6,14 @@ import { tzSql } from "./time-zone";
 const FROM_AT = `{{ String(from_at, description="First instant, inclusive, ISO 8601 such as 2026-11-10T05:00:00Z. Replaces the day range; on the hour so the hourly tables line up") }}`;
 const TO_AT = `{{ String(to_at, description="Last instant, exclusive, ISO 8601; defaults to the end of the current hour when from_at is set") }}`;
 
+const AS_OF_DESCRIPTION =
+  "The instant taken as now, ISO 8601: an open window (from_at without to_at) ends at the end of its hour. Now when missing; give calls that must agree the same one";
+
+/** Now, or the instant the request gives as now, so separate calls can close an open window on the same hour. */
+const nowSql = `{% if defined(as_of) %} parseDateTimeBestEffort({{ String(as_of, description="${AS_OF_DESCRIPTION}") }}, 'UTC') {% else %} now('UTC') {% end %}`;
+
+const openWindowEndSql = `addHours(toStartOfHour(${nowSql}), 1)`;
+
 /**
  * A request may give its range as exact instants instead of whole days. Then `from_at` starts the
  * range, `to_at` ends it (the end of the current hour when missing, so the length is whole hours) and the period before it is the same length, ending where
@@ -14,6 +22,7 @@ const TO_AT = `{{ String(to_at, description="Last instant, exclusive, ISO 8601; 
 export const windowParams = {
   from_at: p.string().optional().describe("First instant, inclusive, ISO 8601; replaces date_from and date_to"),
   to_at: p.string().optional().describe("Last instant, exclusive, ISO 8601; the end of the current hour when missing"),
+  as_of: p.string().optional().describe(AS_OF_DESCRIPTION),
 };
 
 export const TO_AT_ALONE_ERROR = "to_at ends an exact window, so it needs from_at";
@@ -21,7 +30,7 @@ export const TO_AT_ALONE_ERROR = "to_at ends an exact window, so it needs from_a
 export const currentWindowSql = `
             {% if defined(to_at) and not defined(from_at) %} {{ custom_error({'error': '${TO_AT_ALONE_ERROR}'}) }} {% end %}
             {% if defined(from_at) %} parseDateTimeBestEffort(${FROM_AT}, 'UTC') {% else %} toDateTime(current_start, ${tzSql}) {% end %} AS current_start_at,
-            {% if defined(from_at) %} {% if defined(to_at) %} parseDateTimeBestEffort(${TO_AT}, 'UTC') {% else %} addHours(toStartOfHour(now('UTC')), 1) {% end %} {% else %} toDateTime(current_end + 1, ${tzSql}) {% end %} AS current_end_at`;
+            {% if defined(from_at) %} {% if defined(to_at) %} parseDateTimeBestEffort(${TO_AT}, 'UTC') {% else %} ${openWindowEndSql} {% end %} {% else %} toDateTime(current_end + 1, ${tzSql}) {% end %} AS current_end_at`;
 
 /** A day range that starts before this day starts at the first day with data instead, so All Time covers only the days a site has existed. */
 export const BEFORE_ANY_DATA = "2010-01-01";
@@ -120,7 +129,7 @@ export const comparedWindowSql = `${currentWindowSql},
             {% else %} current_start_at {% end %} AS previous_end_at`;
 
 export const exactRangeSql = `timestamp >= parseDateTimeBestEffort(${FROM_AT}, 'UTC')
-                AND timestamp < {% if defined(to_at) %} parseDateTimeBestEffort(${TO_AT}, 'UTC') {% else %} addHours(toStartOfHour(now('UTC')), 1) {% end %}`;
+                AND timestamp < {% if defined(to_at) %} parseDateTimeBestEffort(${TO_AT}, 'UTC') {% else %} ${openWindowEndSql} {% end %}`;
 
 export const DAYS_ONLY_ERROR = "A daily series is read in whole days: give date_from and date_to, not from_at or to_at";
 

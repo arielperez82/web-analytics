@@ -4,6 +4,8 @@ import { METRICS, type Trend } from "./metrics";
 
 type LoadRequest = { readonly query: URLSearchParams; readonly authenticated: boolean };
 
+export type SeriesDeps = ProxyDeps & { readonly now: () => Date };
+
 type Loaded = { readonly status: number; readonly body: unknown };
 
 type Row = Readonly<Record<string, unknown>>;
@@ -79,15 +81,20 @@ const pairedTrends = ({
     ]);
 };
 
-export const loadSeries = async (
-  { query, authenticated }: LoadRequest,
-  deps: ProxyDeps,
-): Promise<Loaded> => {
+const isOpen = (query: URLSearchParams): boolean => query.has("from_at") && !query.has("to_at") && !query.has("as_of");
+
+const instantOf = (moment: Date): string => moment.toISOString().replace(/\.\d{3}Z$/, "Z");
+
+/** The counts and the engagement are two calls; an open window gets one instant as now so both close it on the same hour. */
+const sharedNow = (query: URLSearchParams, now: () => Date): URLSearchParams =>
+  isOpen(query) ? new URLSearchParams([...query, ["as_of", instantOf(now())]]) : query;
+
+export const loadSeries = async ({ query, authenticated }: LoadRequest, deps: SeriesDeps): Promise<Loaded> => {
   const grain: Grain = query.get("grain") === "hour" ? "hour" : "day";
   const choice = query.get("compare");
   if (COMPARE_PARAMS.some((key) => query.has(key)) || (choice !== null && !isCompareChoice(choice))) return REFUSED;
 
-  const forwarded = new URLSearchParams([...query.entries()].filter(([key]) => key !== "grain"));
+  const forwarded = sharedNow(new URLSearchParams([...query.entries()].filter(([key]) => key !== "grain")), deps.now);
   const call = (name: string) => proxyEndpoint({ name, query: forwarded, authenticated }, deps);
   const { endpoint, engagement } = SERIES[grain];
   const [counts, engaged] = await Promise.all([call(endpoint), call(engagement)]);
