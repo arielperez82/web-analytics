@@ -125,16 +125,9 @@ export const loadSeries = async ({ query, authenticated }: LoadRequest, deps: Se
   if (countTrends === undefined) return MALFORMED;
   if (countTrends.length === 0) return MISSING_METRIC;
   const countSpan = span(countTrends[0][1]);
-  const engagementTrends = (() => {
-    if (engaged.status !== 200) return [];
-    try {
-      return (pairedTrends({ source: ENGAGEMENT, body: engaged.body, grain, comparing }) ?? []).filter(
-        ([, trend]) => span(trend) === countSpan,
-      );
-    } catch {
-      return [];
-    }
-  })();
+  const engagementTrends = (
+    (engaged.status === 200 ? pairedTrends({ source: ENGAGEMENT, body: engaged.body, grain, comparing }) : undefined) ?? []
+  ).filter(([, trend]) => span(trend) === countSpan);
 
   return { status: 200, body: { grain, series: Object.fromEntries([...countTrends, ...engagementTrends]) } };
 };
