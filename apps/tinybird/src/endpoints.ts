@@ -611,7 +611,7 @@ const hourHitsSql = (period: Period): string => `
 
 export const hourlySeries = defineEndpoint("hourly_series", {
   description:
-    "One value per bucket of hours for metric = sessions, known, anonymous or pageviews, with bar_percent against the busiest bucket. Whole days (date_from, date_to) are read on the local clock of tz, labelled in local time, with buckets of bucket_hours from local midnight (one hour up to 200 bars, else four); exact instants (from_at inclusive, to_at exclusive, ISO 8601) win when given and are cut from from_at. At most 744 buckets. Each session or visitor counts once per bucket. Bots excluded unless include_bots=1",
+    "One value per bucket of hours for metric = sessions, known, anonymous or pageviews, with bar_percent against the busiest bucket. Whole days (date_from, date_to) are read on the local clock of tz, labelled in local time, with buckets of bucket_hours from local midnight (one hour up to 200 bars, else four); exact instants (from_at inclusive, to_at exclusive, ISO 8601) win when given and are cut from from_at. Local hours are whole hours from local midnight, so after a clock change of half an hour (Australia/Lord_Howe) the rest of that day's hours start on the half hour. At most 744 buckets. Each session or visitor counts once per bucket. Bots excluded unless include_bots=1",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -913,7 +913,7 @@ export type DailyEngagementSeriesOutput = InferOutputRow<typeof dailyEngagementS
  */
 export const hourlyEngagementSeries = defineEndpoint("hourly_engagement_series", {
   description:
-    "Bounce rate (percent) and average session seconds per bucket of hours, over the same windows, buckets and labels as hourly_series, from the raw hits, with each session in the bucket of its first page view. With compare (or the compared bounds) each bucket also carries the same slot of the compared period, as previous_*. Bots excluded unless include_bots=1",
+    "Bounce rate (percent) and average session seconds per bucket of hours, over the same windows, buckets and labels as hourly_series (whole hours from local midnight, even across a half-hour clock change), from the raw hits, with each session in the bucket of its first page view. With compare (or the compared bounds) each bucket also carries the same slot of the compared period, as previous_*. Bots excluded unless include_bots=1",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
