@@ -192,7 +192,10 @@ const HTTP_BAD_REQUEST = 400;
 const pipeRefusal = async (refusals: readonly string[], response: Response): Promise<ProxyResult> => {
   if (response.status !== HTTP_BAD_REQUEST) return upstreamError;
   const { error } = (await response.json().catch(() => ({}))) as { error?: unknown };
-  const known = typeof error === "string" ? refusals.find((message) => error.includes(message)) : undefined;
+  const known =
+    typeof error === "string"
+      ? refusals.find((message) => error === message || error.startsWith(`[Error] ${message}`))
+      : undefined;
   return known === undefined ? upstreamError : { status: HTTP_BAD_REQUEST, body: { error: known } };
 };
 
