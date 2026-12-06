@@ -78,7 +78,6 @@ export type ProxyDeps = {
   readonly tinybird: { readonly host: string; readonly token: string };
   readonly tenantId?: string;
   readonly fetch: (url: string, init?: RequestInit) => Promise<Response>;
-  readonly now?: () => Date;
 };
 
 type ProxyRequest = {
