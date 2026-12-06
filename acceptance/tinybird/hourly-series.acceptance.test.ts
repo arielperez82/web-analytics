@@ -700,6 +700,31 @@ describe.concurrent('hourly series', () => {
       expect(rows[1]?.previous_hour).toBe('2026-11-10 17:00:00');
     });
 
+    it('pairs an exact window across a clock change by elapsed hours, so the hour after the skipped one meets the skipped hour of the week before', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        hitOn(scope, '2026-03-29T01:10:00Z'),
+        hitOn(scope, '2026-03-29T01:20:00Z'),
+        hitOn(scope, '2026-03-22T01:10:00Z'),
+      ]);
+
+      const rows = await paired(scope, {
+        tz: 'Europe/Madrid',
+        from_at: '2026-03-28T23:00:00Z',
+        to_at: '2026-03-29T05:00:00Z',
+        compare: 'previous_week',
+      });
+
+      expect(pairs(rows)).toEqual([
+        ['2026-03-29 00:00:00', 0, '2026-03-22 00:00:00', 0],
+        ['2026-03-29 01:00:00', 0, '2026-03-22 01:00:00', 0],
+        ['2026-03-29 03:00:00', 2, '2026-03-22 02:00:00', 1],
+        ['2026-03-29 04:00:00', 0, '2026-03-22 03:00:00', 0],
+        ['2026-03-29 05:00:00', 0, '2026-03-22 04:00:00', 0],
+        ['2026-03-29 06:00:00', 0, '2026-03-22 05:00:00', 0],
+      ]);
+    });
+
     it('leaves the compared columns empty when nothing is compared', async () => {
       const scope = createScope();
       await ingestEvents(env, [hitOn(scope, '2026-11-17T17:10:00Z')]);
