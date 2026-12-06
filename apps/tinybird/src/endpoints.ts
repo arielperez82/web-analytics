@@ -2281,8 +2281,8 @@ const edgePages = (spec: EdgeSpec) =>
         description: "The range and the period it is compared with: the one asked for, or the equal-length period before it",
         sql: `
         SELECT
-            {% if defined(date_from) %} toDate({{ String(date_from, description="First UTC day, inclusive") }}) {% else %} today() - 6 {% end %} AS current_start,
-            {% if defined(date_to) %} toDate({{ String(date_to, description="Last UTC day, inclusive") }}) {% else %} today() {% end %} AS current_end,
+            {% if defined(date_from) %} toDate({{ String(date_from, description="First day, inclusive, read in tz") }}) {% else %} today() - 6 {% end %} AS current_start,
+            {% if defined(date_to) %} toDate({{ String(date_to, description="Last day, inclusive, read in tz") }}) {% else %} today() {% end %} AS current_end,
             dateDiff('day', current_start, current_end) + 1 AS period_days,
             current_start - period_days AS previous_start,
 ${comparedWindowSql}
@@ -2566,7 +2566,7 @@ export const funnel = defineEndpoint("funnel", {
         {% end %}
         SELECT
             ${startAtFirstDataSql},
-            {% if defined(date_to) %} toDate({{ String(date_to, description="Last UTC day, inclusive") }}) {% else %} today() {% end %} AS current_end,
+            {% if defined(date_to) %} toDate({{ String(date_to, description="Last day, inclusive, read in tz") }}) {% else %} today() {% end %} AS current_end,
             dateDiff('day', current_start, current_end) + 1 AS period_days,
             current_start - period_days AS previous_start,
 ${comparedWindowSql}
