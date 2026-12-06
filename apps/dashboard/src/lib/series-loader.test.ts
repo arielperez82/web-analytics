@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import type { ProxyDeps } from "./endpoint-proxy";
-import { loadSeries } from "./series-loader";
+import { type SeriesDeps, loadSeries } from "./series-loader";
 
 type Rows = readonly Record<string, unknown>[] | undefined;
 
 const fakeDeps = (
   rowsFor: (url: URL) => Rows,
   engagementFor: (url: URL) => Rows = () => undefined,
-): { readonly deps: ProxyDeps; readonly urls: URL[] } => {
+): { readonly deps: SeriesDeps; readonly urls: URL[] } => {
   const urls: URL[] = [];
-  const deps: ProxyDeps = {
+  const deps: SeriesDeps = {
     tinybird: { host: "http://tb.test", token: "t" },
     tenantId: "acme",
+    now: () => new Date("2026-11-17T18:30:12.345Z"),
     fetch: async (url) => {
       const parsed = new URL(String(url));
       urls.push(parsed);
@@ -27,7 +27,7 @@ const fakeDeps = (
 
 const seriesCalls = (urls: readonly URL[]) => urls.filter((url) => !url.pathname.includes("engagement_series"));
 
-const load = (query: string, deps: ProxyDeps, authenticated = true) =>
+const load = (query: string, deps: SeriesDeps, authenticated = true) =>
   loadSeries({ query: new URLSearchParams(query), authenticated }, deps);
 
 const counts = { sessions: 0, known: 0, anonymous: 0, pageviews: 0 };
@@ -170,13 +170,24 @@ describe("loadSeries", () => {
     });
   });
 
-  it("forwards exact instants as given, open or closed, for the pipe to close and compare", async () => {
+  it("leaves an open window for the pipes to close, giving both one instant as now so they close it on the same hour", async () => {
     const { deps, urls } = fakeDeps(() => [hourRow("2026-11-17 16:00:00", 2, "2026-11-16 16:00:00", 1)]);
     await load("grain=hour&tz=UTC&from_at=2026-11-17T16:00:00Z&compare=previous_week", deps);
-    expect(urls.map((u) => [u.searchParams.get("from_at"), u.searchParams.has("to_at"), u.searchParams.get("compare")])).toEqual([
-      ["2026-11-17T16:00:00Z", false, "previous_week"],
-      ["2026-11-17T16:00:00Z", false, "previous_week"],
+    expect(
+      urls.map((u) => [u.searchParams.get("from_at"), u.searchParams.has("to_at"), u.searchParams.get("as_of"), u.searchParams.get("compare")]),
+    ).toEqual([
+      ["2026-11-17T16:00:00Z", false, "2026-11-17T18:30:12Z", "previous_week"],
+      ["2026-11-17T16:00:00Z", false, "2026-11-17T18:30:12Z", "previous_week"],
     ]);
+  });
+
+  it.each([
+    ["a closed window", "grain=hour&tz=UTC&from_at=2026-11-17T16:00:00Z&to_at=2026-11-18T16:00:00Z"],
+    ["a day range", "grain=hour&tz=UTC&date_from=2026-11-17&date_to=2026-11-17"],
+  ])("gives no instant as now for %s, which has nothing to close", async (_name, query) => {
+    const { deps, urls } = fakeDeps(() => [hourRow("2026-11-17 16:00:00", 2, null, null)]);
+    await load(query, deps);
+    expect(urls.map((u) => u.searchParams.has("as_of"))).toEqual([false, false]);
   });
 
   it.each([
@@ -201,7 +212,7 @@ describe("loadSeries", () => {
 
   it("passes on the day pipe's refusal of an exact window", async () => {
     const { deps } = fakeDeps(byCompare);
-    const refusing: ProxyDeps = {
+    const refusing: SeriesDeps = {
       ...deps,
       fetch: async () =>
         new Response(
@@ -405,7 +416,7 @@ describe("loadSeries", () => {
 
     it("still answers the counts when the engagement pipe answers with a body it cannot read", async () => {
       const { deps } = fakeDeps(byCompare);
-      const readable: ProxyDeps = {
+      const readable: SeriesDeps = {
         ...deps,
         fetch: async (url, init) =>
           String(url).includes("engagement_series") ? new Response("null", { status: 200 }) : deps.fetch(url, init),

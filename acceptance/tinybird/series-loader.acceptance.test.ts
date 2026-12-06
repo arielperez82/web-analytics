@@ -24,6 +24,7 @@ describe.concurrent('series loader in front of Tinybird', () => {
   const deps = {
     tinybird: env,
     fetch: (url: string, init?: RequestInit) => fetch(url, init),
+    now: () => new Date(),
   };
 
   const hit = (
@@ -241,7 +242,8 @@ describe.concurrent('series loader in front of Tinybird', () => {
 
     const loadHours = async (
       scope: ReturnType<typeof createScope>,
-      params: Readonly<Record<string, string>>
+      params: Readonly<Record<string, string>>,
+      clock: () => Date = deps.now
     ) => {
       const result = await loadSeries(
         {
@@ -253,7 +255,7 @@ describe.concurrent('series loader in front of Tinybird', () => {
             ...params,
           }),
         },
-        deps
+        { ...deps, now: clock }
       );
       expect(result.status).toBe(200);
       return (result.body as { series: { pageviews: readonly HourPoint[] } })
@@ -276,6 +278,7 @@ describe.concurrent('series loader in front of Tinybird', () => {
       const scope = createScope();
       const hour = Math.floor(Date.now() / HOUR_MS) * HOUR_MS;
       const from = hour - 23 * HOUR_MS;
+      const halfPast = () => new Date(hour + HOUR_MS / 2);
       await ingestEvents(env, [
         hitAt(scope, new Date(hour)),
         hitAt(scope, new Date(hour - 24 * HOUR_MS)),
@@ -283,16 +286,19 @@ describe.concurrent('series loader in front of Tinybird', () => {
 
       const points = await waitForRow(
         () =>
-          loadHours(scope, {
-            tz: 'UTC',
-            from_at: `${new Date(from).toISOString().slice(0, 19)}Z`,
-            compare: 'previous_period',
-          }),
+          loadHours(
+            scope,
+            {
+              tz: 'UTC',
+              from_at: `${new Date(from).toISOString().slice(0, 19)}Z`,
+              compare: 'previous_period',
+            },
+            halfPast
+          ),
         data => data.some(point => (point.current ?? 0) > 0)
       );
 
-      const hours = Math.ceil((Date.now() - from) / HOUR_MS);
-      expect(points).toHaveLength(hours);
+      expect(points).toHaveLength(24);
       expect(points.at(-1)?.previousLabel).toBe(utcLabel(from - HOUR_MS));
       expect(
         points.find(point => point.label === utcLabel(hour))

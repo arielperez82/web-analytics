@@ -65,6 +65,7 @@ const FORWARDED_PARAMS: readonly string[] = [
   "from_at",
   "bucket_hours",
   "to_at",
+  "as_of",
   "compare_from",
   "compare_to",
   "compare_from_at",
@@ -234,7 +235,7 @@ export const proxyEndpoint = async (
   if (goalDenominator !== null && !isDenominator(goalDenominator))
     return { status: 400, body: { error: "Invalid goal_denominator" } };
 
-  for (const key of ["from_at", "to_at"]) {
+  for (const key of ["from_at", "to_at", "as_of"]) {
     const instant = query.get(key);
     if (instant !== null && !isValidInstant(instant))
       return { status: 400, body: { error: `Invalid ${key}` } };

@@ -128,6 +128,24 @@ describe.concurrent('the hourly series and its engagement', () => {
     });
   });
 
+  it.each(['hourly_series', 'hourly_engagement_series'])(
+    '%s closes an open window at the end of the hour of the instant it is given, so two calls can agree',
+    async pipe => {
+      const rows = await slots(pipe, {
+        tz: 'UTC',
+        from_at: '2026-11-10T00:00:00Z',
+        as_of: '2026-11-10T05:30:00Z',
+        compare: 'previous_period',
+      });
+
+      expect(rows.map(row => [row.label, row.previous_label]).at(-1)).toEqual([
+        '2026-11-10 05:00:00',
+        '2026-11-09 23:00:00',
+      ]);
+      expect(rows).toHaveLength(6);
+    }
+  );
+
   describe.each(['hourly_series', 'hourly_engagement_series'])(
     '%s caps the rows it shows at 744',
     pipe => {

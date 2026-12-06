@@ -173,6 +173,12 @@ describe("proxyEndpoint", () => {
       expect(Object.fromEntries(sentQuery(calls))).toEqual({ from_at: "2026-11-17T17:00:00Z", tz: "UTC", tenant_id: TENANT, compare: "previous_week" });
     });
 
+    it("carries the instant taken as now, so the pipe closes an open window on it", async () => {
+      const { deps, calls } = createFakeDeps();
+      await proxyEndpoint(request("hourly_series", "from_at=2026-11-17T17:00:00Z&as_of=2026-11-17T20:30:00Z"), deps);
+      expect(Object.fromEntries(sentQuery(calls))).toEqual({ from_at: "2026-11-17T17:00:00Z", as_of: "2026-11-17T20:30:00Z", tenant_id: TENANT });
+    });
+
     it.each([
       ["only a start day", "date_from=2026-11-10"],
       ["an end before the start", "date_from=2026-11-10&date_to=2026-11-09"],
@@ -240,6 +246,7 @@ describe("proxyEndpoint", () => {
     it.each([
       ["from_at", "from_at=nope&to_at=2026-11-11T00:00:00Z"],
       ["to_at", "from_at=2026-11-10T00:00:00Z&to_at=nope"],
+      ["as_of", "from_at=2026-11-10T00:00:00Z&as_of=nope"],
     ])("refuses a %s that is not an exact instant", async (key, window) => {
       const { deps, calls } = createFakeDeps();
       const result = await proxyEndpoint(request("top_pages", `${window}&compare=previous_period`), deps);
