@@ -62,6 +62,21 @@ const byCompare = (url: URL) =>
         { date: "2026-11-17", ...counts, sessions: 7, value: 7, ...noPrevious },
       ];
 
+const hourRow = (label: string, value: number | null, previousLabel: string | null, previous: number | null) => ({
+  hour: null,
+  label,
+  ...counts,
+  value,
+  sessions: value,
+  previous_hour: null,
+  previous_label: previousLabel,
+  previous_value: previous,
+  previous_sessions: previous,
+  previous_known: previous === null ? null : 0,
+  previous_anonymous: previous === null ? null : 0,
+  previous_pageviews: previous === null ? null : 0,
+});
+
 describe("loadSeries", () => {
   it("asks the day pipe once for the range and the comparison it names, and passes its pairs on", async () => {
     const { deps, urls } = fakeDeps(byCompare);
@@ -120,45 +135,49 @@ describe("loadSeries", () => {
     ]);
   });
 
-  it("loads hourly buckets for both ranges and reads their labels on the clock of the zone", async () => {
-    const { deps, urls } = fakeDeps((url) => [
-      { hour: url.searchParams.get("from_at")?.startsWith("2026-11-17") ? "2026-11-17 05:00:00" : "2026-11-16 05:00:00", ...counts, value: 2 },
+  it("asks each hourly pipe once with the days, the zone and the choice, and passes its labels on", async () => {
+    const { deps, urls } = fakeDeps(() => [
+      hourRow("2026-03-29 01:00:00", 0, "2026-03-28 01:00:00", 0),
+      hourRow("2026-03-29 02:00:00", null, "2026-03-28 02:00:00", 1),
     ]);
     const result = await load(
-      "grain=hour&tz=America%2FNew_York&date_from=2026-11-17&date_to=2026-11-17&compare=previous_period",
-      deps,
-    );
-    expect(seriesCalls(urls).map((u) => [u.pathname, u.searchParams.get("from_at"), u.searchParams.has("date_from")])).toEqual([
-      ["/v0/pipes/hourly_series.json", "2026-11-17T05:00:00Z", false],
-      ["/v0/pipes/hourly_series.json", "2026-11-16T05:00:00Z", false],
-    ]);
-    expect(result.body).toMatchObject({
-      grain: "hour",
-      series: { sessions: [{ label: "2026-11-17 00:00:00", previousLabel: "2026-11-16 00:00:00" }] },
-    });
-  });
-
-  it("loads 24 hours from an exact start and the 24 hours it is compared with", async () => {
-    const { deps, urls } = fakeDeps(() => [{ hour: "2026-11-17 16:00:00", ...counts, value: 2 }]);
-    await load(
-      "grain=hour&date_from=2026-11-17&date_to=2026-11-18&from_at=2026-11-17T16:00:00Z&compare=previous_period",
+      "grain=hour&tz=Europe%2FMadrid&date_from=2026-03-29&date_to=2026-03-29&compare=previous_period",
       deps,
     );
     expect(
-      seriesCalls(urls).map((u) => [u.searchParams.get("from_at"), u.searchParams.get("to_at"), u.searchParams.has("date_from")]),
+      urls.map((u) => [u.pathname, u.searchParams.get("date_from"), u.searchParams.get("tz"), u.searchParams.get("compare"), u.searchParams.has("from_at"), u.searchParams.has("bucket_hours")]),
     ).toEqual([
-      ["2026-11-17T16:00:00Z", "2026-11-18T16:00:00Z", false],
-      ["2026-11-16T16:00:00Z", "2026-11-17T16:00:00Z", false],
+      ["/v0/pipes/hourly_series.json", "2026-03-29", "Europe/Madrid", "previous_period", false, false],
+      ["/v0/pipes/hourly_engagement_series.json", "2026-03-29", "Europe/Madrid", "previous_period", false, false],
     ]);
-    for (const url of urls) expect([...url.searchParams.keys()].filter((key) => key.startsWith("compare"))).toEqual([]);
+    expect(result.body).toMatchObject({
+      grain: "hour",
+      series: {
+        sessions: [
+          { label: "2026-03-29 01:00:00", current: 0, previousLabel: "2026-03-28 01:00:00", previous: 0 },
+          { label: "2026-03-29 02:00:00", current: null, previousLabel: "2026-03-28 02:00:00", previous: 1 },
+        ],
+      },
+    });
   });
 
-  it("compares an exact 24 hours with the same local hour a week earlier for last week", async () => {
-    const { deps, urls } = fakeDeps(() => [{ hour: "2026-11-17 16:00:00", ...counts, value: 2 }]);
-    await load("grain=hour&tz=UTC&date_from=2026-11-17&date_to=2026-11-18&from_at=2026-11-17T16:00:00Z&compare=previous_week", deps);
-    expect(seriesCalls(urls).map((u) => [u.searchParams.get("from_at"), u.searchParams.get("to_at")])).toEqual([
-      ["2026-11-17T16:00:00Z", "2026-11-18T16:00:00Z"],
-      ["2026-11-10T16:00:00Z", "2026-11-11T16:00:00Z"],
+  it("passes an hour without a counterpart on as empty, not zero", async () => {
+    const { deps } = fakeDeps(() => [hourRow("2026-10-25 02:00:00+01:00", 3, null, null)]);
+    const result = await load(
+      "grain=hour&tz=Europe%2FMadrid&date_from=2026-10-25&date_to=2026-10-25&compare=previous_period",
+      deps,
+    );
+    expect(result.body).toMatchObject({
+      series: { sessions: [{ label: "2026-10-25 02:00:00+01:00", current: 3, previousLabel: null, previous: null }] },
+    });
+  });
+
+  it("forwards exact instants as given, open or closed, for the pipe to close and compare", async () => {
+    const { deps, urls } = fakeDeps(() => [hourRow("2026-11-17 16:00:00", 2, "2026-11-16 16:00:00", 1)]);
+    await load("grain=hour&tz=UTC&from_at=2026-11-17T16:00:00Z&compare=previous_week", deps);
+    expect(urls.map((u) => [u.searchParams.get("from_at"), u.searchParams.has("to_at"), u.searchParams.get("compare")])).toEqual([
+      ["2026-11-17T16:00:00Z", false, "previous_week"],
+      ["2026-11-17T16:00:00Z", false, "previous_week"],
     ]);
   });
 
@@ -166,7 +185,6 @@ describe("loadSeries", () => {
     ["an unknown choice", "date_from=2026-11-16&date_to=2026-11-17&compare=yesterday"],
     ["the old choice previous", "date_from=2026-11-16&date_to=2026-11-17&compare=previous"],
     ["the old choice last_week", "date_from=2026-11-16&date_to=2026-11-17&compare=last_week"],
-    ["a half-given hour window", "grain=hour&date_from=2026-11-16&compare=previous_period"],
     ["a client-made compare_from", "date_from=2026-11-16&date_to=2026-11-17&compare_from=2026-11-09&compare_to=2026-11-10"],
     ["a client-made compare_from_at", "grain=hour&from_at=2026-11-17T16:00:00Z&compare_from_at=2026-11-16T16:00:00Z"],
     ["a choice next to client-made dates", "date_from=2026-11-16&date_to=2026-11-17&compare=previous_period&compare_to=2026-11-10"],
@@ -177,43 +195,9 @@ describe("loadSeries", () => {
     expect(urls).toHaveLength(0);
   });
 
-  it("compares hours across the fall clock change with the same local start and the same length", async () => {
-    const { deps, urls } = fakeDeps(() => [{ hour: "2026-11-08 05:00:00", ...counts, value: 2 }]);
-    await load(
-      "grain=hour&tz=America%2FNew_York&from_at=2026-11-08T05:00:00Z&to_at=2026-11-09T05:00:00Z&compare=previous_week",
-      deps,
-    );
-    expect(seriesCalls(urls).map((u) => [u.searchParams.get("from_at"), u.searchParams.get("to_at")])).toEqual([
-      ["2026-11-08T05:00:00Z", "2026-11-09T05:00:00Z"],
-      ["2026-11-01T04:00:00Z", "2026-11-02T04:00:00Z"],
-    ]);
-  });
-
-  it("closes an open exact window at the end of the current hour for both periods", async () => {
-    const { deps, urls } = fakeDeps(() => [{ hour: "2026-11-17 16:00:00", ...counts, value: 2 }], () => undefined, () => new Date("2026-11-18T17:20:00Z"));
-    await load("grain=hour&tz=UTC&from_at=2026-11-17T16:00:00Z&compare=previous_period", deps);
-    expect(seriesCalls(urls).map((u) => [u.searchParams.get("from_at"), u.searchParams.get("to_at")])).toEqual([
-      ["2026-11-17T16:00:00Z", "2026-11-18T18:00:00Z"],
-      ["2026-11-16T14:00:00Z", "2026-11-17T16:00:00Z"],
-    ]);
-  });
-
-  it("closes an open window the same way when nothing is compared", async () => {
-    const { deps, urls } = fakeDeps(() => [{ hour: "2026-11-17 16:00:00", ...counts, value: 2 }], () => undefined, () => new Date("2026-11-18T17:20:00Z"));
-    await load("grain=hour&tz=UTC&from_at=2026-11-17T16:00:00Z", deps);
-    expect(seriesCalls(urls).map((u) => [u.searchParams.get("from_at"), u.searchParams.get("to_at")])).toEqual([
-      ["2026-11-17T16:00:00Z", "2026-11-18T18:00:00Z"],
-    ]);
-  });
-
-  it("fails as a whole when either hourly call fails", async () => {
-    const { deps } = fakeDeps((url) =>
-      url.searchParams.get("from_at") === "2026-11-16T16:00:00Z" ? undefined : [{ hour: "2026-11-17 16:00:00", ...counts, value: 2 }],
-    );
-    const result = await load(
-      "grain=hour&tz=UTC&from_at=2026-11-17T16:00:00Z&to_at=2026-11-18T16:00:00Z&compare=previous_period",
-      deps,
-    );
+  it("fails as a whole when the hourly counts fail", async () => {
+    const { deps } = fakeDeps(() => undefined, () => [hourRow("2026-11-17 16:00:00", 2, null, null)]);
+    const result = await load("grain=hour&tz=UTC&from_at=2026-11-17T16:00:00Z&to_at=2026-11-18T16:00:00Z", deps);
     expect(result).toEqual({ status: 502, body: { error: "Upstream error" } });
   });
 
@@ -386,8 +370,8 @@ describe("loadSeries", () => {
       ]);
     });
 
-    it("still refuses a count that is missing", async () => {
-      const { deps } = fakeDeps((url) => byCompare(url).map((row) => ({ ...row, sessions: null })), engagementByStart);
+    it("still leaves out a count whose column is absent", async () => {
+      const { deps } = fakeDeps((url) => byCompare(url).map((row) => ({ ...row, sessions: undefined })), engagementByStart);
 
       const result = await load(both, deps);
 
@@ -464,28 +448,34 @@ describe("loadSeries", () => {
       expect(result).toEqual({ status: 502, body: { error: "Upstream error" } });
     });
 
-    it("reads hourly engagement over the same windows, on the clock of the zone", async () => {
-      const hour = (at: string) => ({ hour: at, session_count: 1, bounce_rate_percent: 10, avg_session_sec: 20 });
-      const { deps, urls } = fakeDeps(
-        (url) => [{ hour: url.searchParams.get("from_at")?.startsWith("2026-11-17") ? "2026-11-17 05:00:00" : "2026-11-16 05:00:00", ...counts, value: 2 }],
-        (url) => [hour(url.searchParams.get("from_at")?.startsWith("2026-11-17") ? "2026-11-17 05:00:00" : "2026-11-16 05:00:00")],
+    it("passes hourly engagement on as the pipe pairs it", async () => {
+      const { deps } = fakeDeps(
+        () => [hourRow("2026-03-29 02:00:00", null, "2026-03-28 02:00:00", 1)],
+        () => [
+          {
+            hour: null,
+            label: "2026-03-29 02:00:00",
+            session_count: null,
+            bounce_rate_percent: null,
+            avg_session_sec: null,
+            previous_hour: null,
+            previous_label: "2026-03-28 02:00:00",
+            previous_session_count: 1,
+            previous_bounce_rate_percent: 100,
+            previous_avg_session_sec: 0,
+          },
+        ],
       );
 
       const result = await load(
-        "grain=hour&tz=America%2FNew_York&date_from=2026-11-17&date_to=2026-11-17&compare=previous_period",
+        "grain=hour&tz=Europe%2FMadrid&date_from=2026-03-29&date_to=2026-03-29&compare=previous_period",
         deps,
       );
 
-      expect(
-        urls
-          .filter((u) => u.pathname.includes("engagement_series"))
-          .map((u) => [u.pathname, u.searchParams.get("from_at"), u.searchParams.has("date_from")]),
-      ).toEqual([
-        ["/v0/pipes/hourly_engagement_series.json", "2026-11-17T05:00:00Z", false],
-        ["/v0/pipes/hourly_engagement_series.json", "2026-11-16T05:00:00Z", false],
-      ]);
       expect(result.body).toMatchObject({
-        series: { bounce_rate: [{ label: "2026-11-17 00:00:00", previousLabel: "2026-11-16 00:00:00" }] },
+        series: {
+          bounce_rate: [{ label: "2026-03-29 02:00:00", current: null, previousLabel: "2026-03-28 02:00:00", previous: 100 }],
+        },
       });
     });
   });
