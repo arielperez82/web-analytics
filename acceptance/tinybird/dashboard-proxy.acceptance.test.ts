@@ -199,6 +199,31 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
     }
   );
 
+  it.each(['hourly_series', 'hourly_engagement_series'])(
+    'passes on %s refusing more than 744 buckets as a 400 the chart can show',
+    async name => {
+      const scope = createScope();
+      const result = await proxyEndpoint(
+        {
+          name,
+          authenticated: true,
+          query: new URLSearchParams({
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            date_from: '2026-01-01',
+            date_to: '2026-02-01',
+            bucket_hours: '1',
+          }),
+        },
+        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+      );
+      expect(result).toEqual({
+        status: 400,
+        body: { error: 'An hourly series covers at most 744 buckets' },
+      });
+    }
+  );
+
   it('compares an All Time funnel with the stretch before its first data day', async () => {
     const scope = createScope();
     const sessionId = crypto.randomUUID();
