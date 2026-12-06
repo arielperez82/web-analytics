@@ -769,13 +769,28 @@ const aroundPeriodSql = (period: "current" | "previous"): string =>
   `(timestamp >= (SELECT ${period}_start_at - INTERVAL 1 DAY FROM date_calculations)
                 AND timestamp < (SELECT ${period}_end_at + INTERVAL 1 DAY FROM date_calculations))`;
 
+/** Sessions that did something besides view pages, around one period, tagged with it. Automatic web vitals do not count. */
+const periodEngagedSql = (period: Period, placement: "date" | "k"): string => `
+        SELECT DISTINCT '${period}' AS period, tenant_id, session_id
+        FROM analytics_events
+        WHERE ${placement === "k" ? `${checkedWindowSql} AND ` : ""}action NOT IN ('page_hit', 'web_vital')
+            AND ${aroundPeriodSql(period)}${tenantScopeSql}
+            {% if defined(domain) %}
+            AND domain = {{ String(domain, description="Filter by domain") }}
+            {% end %}`;
+
+/** The engaged sessions around each period read, apart, so a session's bounce is decided within its own period. */
+const engagedSessionsSql = (placement: "date" | "k"): string => `${periodEngagedSql("current", placement)}
+        {% if ${isComparingSql} %} UNION ALL ${periodEngagedSql("previous", placement)} {% end %}
+      `;
+
 /** One row per session that began inside a period, placed by its first page view: on its local day, or in its hour. */
 const periodSessionsSql = (period: Period, placement: "date" | "k"): string => `
         SELECT
             '${period}' AS period,
             ${placement === "date" ? `toDate(toTimeZone(min(timestamp), ${tzSql}))` : stepOfSql("min(timestamp)", period)} AS ${placement},
             toUInt32(max(timestamp)) - toUInt32(min(timestamp)) AS duration_sec,
-            toUInt8(count() = 1 AND (tenant_id, session_id) NOT IN (SELECT tenant_id, session_id FROM engaged_sessions)) AS is_bounce
+            toUInt8(count() = 1 AND (tenant_id, session_id) NOT IN (SELECT tenant_id, session_id FROM engaged_sessions WHERE period = '${period}')) AS is_bounce
         FROM analytics_hits
         WHERE ${placement === "k" ? `${checkedWindowSql} AND ` : ""}${aroundPeriodSql(period)}
             {% if Int32(include_bots, 0) != 1 and String(device, '') != 'bot' %}
@@ -821,17 +836,8 @@ ${comparedWindowSql}
     }),
     node({
       name: "engaged_sessions",
-      description: "Sessions where the visitor did something besides view pages. Automatic web vitals do not count.",
-      sql: `
-        SELECT DISTINCT tenant_id, session_id
-        FROM analytics_events
-        WHERE action NOT IN ('page_hit', 'web_vital')
-            AND (${aroundPeriodSql("current")}
-                {% if ${isComparingSql} %} OR ${aroundPeriodSql("previous")} {% end %})${tenantScopeSql}
-            {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
-            {% end %}
-      `,
+      description: "Sessions where the visitor did something besides view pages, around each period read and tagged with it. Automatic web vitals do not count.",
+      sql: engagedSessionsSql("date"),
     }),
     node({
       name: "current_sessions",
@@ -943,18 +949,8 @@ export const hourlyEngagementSeries = defineEndpoint("hourly_engagement_series",
     }),
     node({
       name: "engaged_sessions",
-      description: "Sessions where the visitor did something besides view pages. Automatic web vitals do not count.",
-      sql: `
-        SELECT DISTINCT tenant_id, session_id
-        FROM analytics_events
-        WHERE ${checkedWindowSql}
-            AND action NOT IN ('page_hit', 'web_vital')
-            AND (${aroundPeriodSql("current")}
-                {% if ${isComparingSql} %} OR ${aroundPeriodSql("previous")} {% end %})${tenantScopeSql}
-            {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
-            {% end %}
-      `,
+      description: "Sessions where the visitor did something besides view pages, around each period read and tagged with it. Automatic web vitals do not count.",
+      sql: engagedSessionsSql("k"),
     }),
     node({
       name: "current_sessions",
