@@ -197,6 +197,25 @@ describe("proxyEndpoint", () => {
       },
     );
 
+    it.each(["hourly_series", "hourly_engagement_series", "top_pages"])(
+      "passes on %s refusing an end instant without a start as a 400 with only its message",
+      async (name) => {
+        const message = "to_at ends an exact window, so it needs from_at";
+        const { deps } = refusing(message);
+        expect(await proxyEndpoint(request(name, "to_at=2026-11-17T00:00:00Z"), deps)).toEqual({
+          status: 400,
+          body: { error: message },
+        });
+      },
+    );
+
+    it("keeps the refusal of an end instant without a start as a plain upstream error when a start was sent", async () => {
+      const { deps } = refusing("to_at ends an exact window, so it needs from_at");
+      expect(
+        await proxyEndpoint(request("hourly_series", "from_at=2026-11-16T00:00:00Z&to_at=2026-11-17T00:00:00Z"), deps),
+      ).toEqual({ status: 502, body: { error: "Upstream error" } });
+    });
+
     it("keeps a comparison refusal from a request that did not compare as a plain upstream error", async () => {
       const { deps } = refusing("compare needs a window that ends after it starts");
       expect(await proxyEndpoint(request("top_pages", "date_from=2026-11-10&date_to=2026-11-09"), deps)).toEqual({

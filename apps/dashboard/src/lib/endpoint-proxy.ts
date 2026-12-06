@@ -179,9 +179,12 @@ const COMPARE_REFUSALS: readonly string[] = [
   "The compared period would start before 1970",
 ];
 
+const TO_AT_ALONE = "to_at ends an exact window, so it needs from_at";
+
 const refusalsFor = (name: string, query: URLSearchParams): readonly string[] => [
   ...(PIPE_REFUSALS[name] ?? []),
   ...(query.has("compare") ? COMPARE_REFUSALS : []),
+  ...(query.has("to_at") && !query.has("from_at") ? [TO_AT_ALONE] : []),
 ];
 
 const HTTP_BAD_REQUEST = 400;
