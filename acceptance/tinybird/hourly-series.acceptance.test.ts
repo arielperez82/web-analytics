@@ -388,6 +388,145 @@ describe.concurrent('hourly series', () => {
     });
   });
 
+  describe('over whole days in a time zone', () => {
+    type Labelled = Row & { label: string };
+
+    const hitOn = (scope: Scope, at: string) =>
+      createPageHitEvent({
+        ...scope,
+        pathname: '/a',
+        visitorId: 'v-1',
+        idMode: 'persistent',
+        now: new Date(Date.parse(at) + 60_000),
+      });
+
+    const days = (
+      scope: Scope,
+      params: Readonly<Record<string, number | string>>
+    ) =>
+      waitForRow(
+        () =>
+          pipeRows<Labelled>(env, 'hourly_series', {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            metric: 'pageviews',
+            ...params,
+          }),
+        rows => rows.some(row => Number(row.value) > 0)
+      );
+
+    const labelled = (rows: readonly Labelled[]) =>
+      rows.map(row => [row.label, Number(row.value)]);
+
+    it('labels each hour of a local day on the local clock, from local midnight', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [hitOn(scope, '2026-11-17T00:10:00Z')]);
+
+      const rows = await days(scope, {
+        tz: 'Asia/Kolkata',
+        date_from: '2026-11-17',
+        date_to: '2026-11-17',
+      });
+
+      expect(rows).toHaveLength(24);
+      expect(rows[0]).toMatchObject({
+        hour: '2026-11-16 18:30:00',
+        label: '2026-11-17 00:00:00',
+      });
+      expect(labelled(rows)[5]).toEqual(['2026-11-17 05:00:00', 1]);
+    });
+
+    it('keeps one bar an hour for up to eight days', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [hitOn(scope, '2026-11-10T10:00:00Z')]);
+
+      const rows = await days(scope, {
+        date_from: '2026-11-10',
+        date_to: '2026-11-17',
+      });
+
+      expect(rows).toHaveLength(192);
+    });
+
+    it('cuts a longer range into four-hour buckets on the local clock', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [hitOn(scope, '2026-11-10T10:00:00Z')]);
+
+      const rows = await days(scope, {
+        tz: 'America/New_York',
+        date_from: '2026-11-10',
+        date_to: '2026-11-18',
+      });
+
+      expect(rows).toHaveLength(54);
+      expect(labelled(rows).slice(0, 3)).toEqual([
+        ['2026-11-10 00:00:00', 0],
+        ['2026-11-10 04:00:00', 1],
+        ['2026-11-10 08:00:00', 0],
+      ]);
+    });
+
+    it('has 23 hours on the day the clocks go forward', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [hitOn(scope, '2026-03-29T01:10:00Z')]);
+
+      const rows = await days(scope, {
+        tz: 'Europe/Madrid',
+        date_from: '2026-03-29',
+        date_to: '2026-03-29',
+      });
+
+      expect(labelled(rows).slice(0, 4)).toEqual([
+        ['2026-03-29 00:00:00', 0],
+        ['2026-03-29 01:00:00', 0],
+        ['2026-03-29 03:00:00', 1],
+        ['2026-03-29 04:00:00', 0],
+      ]);
+      expect(rows).toHaveLength(23);
+    });
+
+    it('has 25 hours on the day the clocks go back, telling the repeated hour apart by its offset', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [hitOn(scope, '2026-10-25T01:10:00Z')]);
+
+      const rows = await days(scope, {
+        tz: 'Europe/Madrid',
+        date_from: '2026-10-25',
+        date_to: '2026-10-25',
+      });
+
+      expect(labelled(rows).slice(0, 5)).toEqual([
+        ['2026-10-25 00:00:00', 0],
+        ['2026-10-25 01:00:00', 0],
+        ['2026-10-25 02:00:00+02:00', 0],
+        ['2026-10-25 02:00:00+01:00', 1],
+        ['2026-10-25 03:00:00', 0],
+      ]);
+      expect(rows).toHaveLength(25);
+    });
+
+    it('keeps bucket edges on the local clock across a clock change', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [hitOn(scope, '2026-03-29T02:10:00Z')]);
+
+      const rows = await days(scope, {
+        tz: 'Europe/Madrid',
+        date_from: '2026-03-29',
+        date_to: '2026-03-29',
+        bucket_hours: 4,
+      });
+
+      expect(labelled(rows)).toEqual([
+        ['2026-03-29 00:00:00', 0],
+        ['2026-03-29 04:00:00', 1],
+        ['2026-03-29 08:00:00', 0],
+        ['2026-03-29 12:00:00', 0],
+        ['2026-03-29 16:00:00', 0],
+        ['2026-03-29 20:00:00', 0],
+      ]);
+    });
+  });
+
   it('refuses an instant it cannot read instead of returning an empty series', async () => {
     const scope = createScope();
 

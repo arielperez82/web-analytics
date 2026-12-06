@@ -16,6 +16,7 @@ import { pageLimitSql, searchTextSql } from "./paging";
 import { browserSql, deviceSql } from "./user-agent";
 import { tenantParam, tenantScopeSql } from "./tenant";
 import { dashboardToken } from "./tokens";
+import { type Period, hourSlotsSql, hourStepsSql, hourWindowSql, sameSlotSql, stepOfSql } from "./hour-slots";
 import { tzParam, tzSql } from "./time-zone";
 import {
   compareWindowParams,
@@ -583,78 +584,91 @@ export type DailySeriesParams = InferParams<typeof dailySeries>;
 export type DailySeriesOutput = InferOutputRow<typeof dailySeries>;
 
 /**
- * Hourly series - one value per UTC hour of a short range, for the same metrics as daily_series.
- * Hours are rolled up from the hits at read time, so no hourly materialization exists; the range
- * is capped at seven days to keep the scan small. Each hour counts its own distinct sessions and
- * visitors, so the hours can add up to more than the day. Bots are left out unless include_bots=1.
+ * Hourly series - one value per bucket of hours, for the same metrics as daily_series. A range of whole days is
+ * read on the local clock of tz: buckets start at local midnight, hours are labelled with their local time and a
+ * day has 23 or 25 hours when the clocks change. Exact instants (from_at, to_at) are cut into buckets from from_at.
+ * Hours are rolled up from the hits at read time, so the window is capped at 744 buckets to keep the scan small.
+ * Each hour counts its own distinct sessions and visitors, so the hours can add up to more than the day. Bots are
+ * left out unless include_bots=1.
  */
-const BUCKET_HOURS_SQL = "greatest({{ Int32(bucket_hours, 1) }}, 1)";
-
-export const hourlySeries = defineEndpoint("hourly_series", {
-  description:
-    "One value per bucket of bucket_hours (default 1) between two instants (from_at inclusive, to_at exclusive, ISO 8601, buckets start at from_at) for metric = sessions, known, anonymous or pageviews over at most 744 buckets, with bar_percent against the busiest bucket. Each session or visitor counts once per bucket. Bots excluded unless include_bots=1",
-  tokens: [{ token: dashboardToken, scope: "READ" }],
-  nodes: [
-    node({
-      name: "date_calculations",
-      description: "The window and bucket size, refused when the bucket is not 1 to 24 hours or the window holds more than 744 buckets",
-      sql: `
-        WITH
-            {% if defined(from_at) %} parseDateTimeBestEffort({{ String(from_at, description="First instant, inclusive, ISO 8601 such as 2026-11-10T05:00:00Z") }}, 'UTC') {% else %} toStartOfDay(now('UTC')) {% end %} AS requested_start,
-            {% if defined(to_at) %} parseDateTimeBestEffort({{ String(to_at, description="Last instant, exclusive, ISO 8601") }}, 'UTC') {% else %} requested_start + INTERVAL 1 DAY {% end %} AS requested_end
+const hourHitsSql = (period: Period): string => `
         SELECT
-            requested_start
-                + throwIf({{ Int32(bucket_hours, 1, description="Hours per bucket from 1 to 24, counted from from_at") }} < 1 OR {{ Int32(bucket_hours, 1) }} > 24, 'bucket_hours must be between 1 and 24')
-                + throwIf(ceil(dateDiff('hour', requested_start, requested_end) / ${BUCKET_HOURS_SQL}) > 744, 'An hourly series covers at most 744 buckets') AS current_start_at,
-            requested_end AS current_end_at
-      `,
-    }),
-    node({
-      name: "per_hour",
-      description: "Every metric per hour, from the hits",
-      sql: `
-        SELECT
-            toDateTime(toUInt32((SELECT current_start_at FROM date_calculations)) + intDiv(toUInt32(timestamp) - toUInt32((SELECT current_start_at FROM date_calculations)), 3600 * ${BUCKET_HOURS_SQL}) * 3600 * ${BUCKET_HOURS_SQL}, 'UTC') AS hour,
-            uniqCombined64(session_id) AS sessions_count,
-            uniqCombined64If(visitor_key, ${visitorClassSql} = 'known') AS known_count,
-            uniqCombined64If(visitor_key, ${visitorClassSql} = 'daily') AS anonymous_count,
-            count() AS pageviews_count
+            '${period}' AS period,
+            ${stepOfSql("timestamp", period)} AS k,
+            uniqCombined64State(session_id) AS sessions_state,
+            uniqCombined64StateIf(visitor_key, ${visitorClassSql} = 'known') AS known_state,
+            uniqCombined64StateIf(visitor_key, ${visitorClassSql} = 'daily') AS anonymous_state,
+            countState() AS hits_state
         FROM analytics_hits
-        WHERE timestamp >= (SELECT current_start_at FROM date_calculations)
-            AND timestamp < (SELECT current_end_at FROM date_calculations)
+        WHERE ${withinPeriodSql("timestamp", period)}
             {% if Int32(include_bots, 0) != 1 and String(device, '') != 'bot' %}
             AND is_bot = 0
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Filter by domain") }}
             {% end %}${crossFilters}
-        GROUP BY hour
-      `,
+        GROUP BY k`;
+
+export const hourlySeries = defineEndpoint("hourly_series", {
+  description:
+    "One value per bucket of hours for metric = sessions, known, anonymous or pageviews, with bar_percent against the busiest bucket. Whole days (date_from, date_to) are read on the local clock of tz, labelled in local time, with buckets of bucket_hours from local midnight (one hour up to 200 bars, else four); exact instants (from_at inclusive, to_at exclusive, ISO 8601) win when given and are cut from from_at. At most 744 buckets. Each session or visitor counts once per bucket. Bots excluded unless include_bots=1",
+  tokens: [{ token: dashboardToken, scope: "READ" }],
+  nodes: [
+    node({
+      name: "date_calculations",
+      description: "The window and bucket size, refused when the bucket is not 1 to 24 hours or the window holds more than 744 buckets",
+      sql: hourWindowSql,
     }),
     node({
-      name: "hours",
-      description: "Every bucket of the range, so quiet buckets show zero",
+      name: "hour_steps",
+      description: "Every hour of the window with the slot it belongs to",
+      sql: hourStepsSql,
+    }),
+    node({
+      name: "hour_slots",
+      description: "Every slot with its start and its local label",
+      sql: hourSlotsSql,
+    }),
+    node({
+      name: "current_hits",
+      description: "Every metric per hour of the window, from the hits",
+      sql: hourHitsSql("current"),
+    }),
+    node({
+      name: "per_slot",
+      description: "Every metric per slot",
       sql: `
-        SELECT arrayJoin(arrayMap(x -> toDateTime(x), range(toUInt32((SELECT current_start_at FROM date_calculations)), toUInt32((SELECT current_end_at FROM date_calculations)), toUInt32(3600 * ${BUCKET_HOURS_SQL})))) AS hour
+        SELECT
+            s.period AS period,
+            s.day_offset AS day_offset,
+            s.bucket AS bucket,
+            s.occurrence AS occurrence,
+            uniqCombined64Merge(h.sessions_state) AS sessions_count,
+            uniqCombined64Merge(h.known_state) AS known_count,
+            uniqCombined64Merge(h.anonymous_state) AS anonymous_count,
+            countMerge(h.hits_state) AS pageviews_count
+        FROM hour_steps s
+        INNER JOIN current_hits h ON s.period = h.period AND s.k = h.k
+        GROUP BY period, day_offset, bucket, occurrence
       `,
     }),
     node({
       name: "values",
       sql: `
         SELECT
-            h.hour AS hour,
-            multiIf(
-                {{ String(metric, 'sessions', description="sessions, known, anonymous or pageviews") }} = 'known', p.known_count,
-                {{ String(metric, 'sessions') }} = 'anonymous', p.anonymous_count,
-                {{ String(metric, 'sessions') }} = 'pageviews', p.pageviews_count,
-                p.sessions_count
-            ) AS value,
-            p.sessions_count AS sessions,
-            p.known_count AS known,
-            p.anonymous_count AS anonymous,
-            p.pageviews_count AS pageviews
-        FROM hours h
-        LEFT JOIN per_hour p ON h.hour = p.hour
+            keys.day_offset AS day_offset,
+            keys.bucket AS bucket,
+            keys.occurrence AS occurrence,
+            if(c.present = 1, toTimeZone(c.start_at, 'UTC'), NULL) AS hour,
+            c.label AS label,
+            if(c.present = 1, ${chosenMetricSql("cv")}, NULL) AS value,
+            if(c.present = 1, cv.sessions_count, NULL) AS sessions,
+            if(c.present = 1, cv.known_count, NULL) AS known,
+            if(c.present = 1, cv.anonymous_count, NULL) AS anonymous,
+            if(c.present = 1, cv.pageviews_count, NULL) AS pageviews
+        FROM (SELECT DISTINCT day_offset, bucket, occurrence FROM hour_slots) keys
+        LEFT JOIN (SELECT *, toUInt8(1) AS present FROM hour_slots WHERE period = 'current') c ON ${sameSlotSql("keys", "c")}
+        LEFT JOIN (SELECT * FROM per_slot WHERE period = 'current') cv ON ${sameSlotSql("keys", "cv")}
       `,
     }),
     node({
@@ -662,6 +676,7 @@ export const hourlySeries = defineEndpoint("hourly_series", {
       sql: `
         SELECT
             hour,
+            label,
             value,
             round(if(max(value) OVER () = 0, 0, value * 100.0 / max(value) OVER ()), 2) AS bar_percent,
             sessions,
@@ -669,27 +684,31 @@ export const hourlySeries = defineEndpoint("hourly_series", {
             anonymous,
             pageviews
         FROM values
-        ORDER BY hour
+        ORDER BY day_offset, bucket, occurrence
       `,
     }),
   ],
   params: {
     tenant_id: tenantParam,
     domain: p.string().optional().describe("Filter by domain"),
-    from_at: p.string().optional().describe("First instant, inclusive, ISO 8601 such as 2026-11-10T05:00:00Z; defaults to the start of today (UTC)"),
-    to_at: p.string().optional().describe("Last instant, exclusive, ISO 8601; at most 744 buckets after from_at"),
-    bucket_hours: p.int32().optional(1).describe("Hours per bucket, 1 to 24; buckets start at from_at, so the last one may be shorter"),
+    date_from: p.string().optional().describe("First day, inclusive, read in tz"),
+    date_to: p.string().optional().describe("Last day, inclusive, read in tz"),
+    from_at: p.string().optional().describe("First instant, inclusive, ISO 8601 such as 2026-11-10T05:00:00Z; replaces the days"),
+    to_at: p.string().optional().describe("Last instant, exclusive, ISO 8601; the end of the current hour when missing"),
+    bucket_hours: p.int32().optional().describe("Hours per bucket, 1 to 24; from local midnight for days, from from_at for instants, so the last one may be shorter"),
     metric: p.string().optional("sessions").describe("sessions, known, anonymous or pageviews"),
     ...crossFilterParams,
+    ...tzParam,
   },
   output: {
-    hour: t.dateTime(),
-    value: t.uint64(),
-    bar_percent: t.float64(),
-    sessions: t.uint64(),
-    known: t.uint64(),
-    anonymous: t.uint64(),
-    pageviews: t.uint64(),
+    hour: t.dateTime().nullable(),
+    label: t.string(),
+    value: t.uint64().nullable(),
+    bar_percent: t.float64().nullable(),
+    sessions: t.uint64().nullable(),
+    known: t.uint64().nullable(),
+    anonymous: t.uint64().nullable(),
+    pageviews: t.uint64().nullable(),
   },
 });
 
@@ -840,6 +859,8 @@ ${comparedWindowSql}
 
 export type DailyEngagementSeriesParams = InferParams<typeof dailyEngagementSeries>;
 export type DailyEngagementSeriesOutput = InferOutputRow<typeof dailyEngagementSeries>;
+
+const BUCKET_HOURS_SQL = "greatest({{ Int32(bucket_hours, 1) }}, 1)";
 
 /**
  * Hourly engagement series - bounce rate and average session length per bucket of bucket_hours
