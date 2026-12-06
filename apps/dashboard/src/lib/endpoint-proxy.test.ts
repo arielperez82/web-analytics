@@ -474,6 +474,7 @@ describe("proxyEndpoint", () => {
       ["a known message in a server failure", 500, "[Error] A funnel covers at most 366 days"],
       ["a known message that is not a string", 400, ["A funnel covers at most 366 days"]],
       ["a known message in another client error", 422, "[Error] A funnel covers at most 366 days"],
+      ["a known message quoted inside another refusal", 400, "[Error] Cannot parse 'A funnel covers at most 366 days' as a date"],
     ])("keeps %s from the pipe as a plain upstream error, so no query text reaches the browser", async (_label, status, upstream) => {
       expect(await proxyEndpoint(funnel("date_from=2026-11-12&date_to=2026-11-18"), refusedWith(status, upstream))).toEqual({ status: 502, body: { error: "Upstream error" } });
     });
