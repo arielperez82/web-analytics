@@ -682,6 +682,50 @@ describe.concurrent('hourly series', () => {
       expect(rows.every(row => row.label.startsWith('2026-09-07'))).toBe(true);
     });
 
+    it('counts whole hours from local midnight across a half-hour clock change, so the hours after the clocks go forward start on the half hour', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        hitOn(scope, '2026-10-03T16:05:00Z'),
+        hitOn(scope, '2026-10-02T15:40:00Z'),
+      ]);
+
+      const rows = await paired(scope, {
+        tz: 'Australia/Lord_Howe',
+        date_from: '2026-10-04',
+        date_to: '2026-10-04',
+        compare: 'previous_period',
+      });
+
+      expect(rows).toHaveLength(24);
+      expect(pairs(rows).slice(1, 4)).toEqual([
+        ['2026-10-04 01:00:00', 0, '2026-10-03 01:00:00', 0],
+        ['2026-10-04 02:30:00', 1, '2026-10-03 02:00:00', 1],
+        ['2026-10-04 03:30:00', 0, '2026-10-03 03:00:00', 0],
+      ]);
+    });
+
+    it('counts whole hours from local midnight across a half-hour clock change, so the hour after the clocks go back starts at the repeated half hour and has no counterpart', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        hitOn(scope, '2026-04-04T15:45:00Z'),
+        hitOn(scope, '2026-04-03T14:10:00Z'),
+      ]);
+
+      const rows = await paired(scope, {
+        tz: 'Australia/Lord_Howe',
+        date_from: '2026-04-05',
+        date_to: '2026-04-05',
+        compare: 'previous_period',
+      });
+
+      expect(rows).toHaveLength(25);
+      expect(pairs(rows).slice(1, 4)).toEqual([
+        ['2026-04-05 01:00:00', 0, '2026-04-04 01:00:00', 1],
+        ['2026-04-05 01:30:00', 1, null, null],
+        ['2026-04-05 02:30:00', 0, '2026-04-04 02:00:00', 0],
+      ]);
+    });
+
     it('pairs exact instants by the time elapsed since the start', async () => {
       const scope = createScope();
       await ingestEvents(env, [
