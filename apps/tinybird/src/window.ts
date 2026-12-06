@@ -77,6 +77,8 @@ const choiceGuardSql = `
 
 const ORDER_ERROR = "compare needs a window that ends after it starts";
 
+const BEFORE_1970_ERROR = "The compared period would start before 1970";
+
 const shiftedSql = (start: string, before: string): string => `multiIf(
                     ${COMPARE} = 'previous_week', subtractWeeks(${start}, 1),
                     ${COMPARE} = 'previous_month', subtractMonths(${start}, 1),
@@ -93,10 +95,11 @@ const namedStartSql = `
                 {% if defined(from_at) %}
                 toTimeZone(${shiftedSql(`toTimeZone(current_start_at, ${tzSql})`, `toTimeZone(subtractSeconds(current_start_at, ${SPAN_SECONDS}), ${tzSql})`)}, 'UTC')
                     + throwIf(current_end_at <= current_start_at, '${ORDER_ERROR}')
+                    + throwIf(${shiftedSql(`toDateTime64(current_start_at, 0, ${tzSql})`, `subtractSeconds(toDateTime64(current_start_at, 0, ${tzSql}), ${SPAN_SECONDS})`)} < toDateTime64('1970-01-01 00:00:00', 0, 'UTC'), '${BEFORE_1970_ERROR}')
                 {% else %}
                 toDateTime(${comparedDaySql}, ${tzSql})
                     + throwIf(current_end < current_start, '${ORDER_ERROR}')
-                    + throwIf(${comparedDaySql} < toDate32('1970-01-01'), 'The compared period would start before 1970')
+                    + throwIf(${comparedDaySql} < toDate32('1970-01-01'), '${BEFORE_1970_ERROR}')
                 {% end %}`;
 
 const namedEndSql = `{% if defined(from_at) %} addSeconds(previous_start_at, ${SPAN_SECONDS}) {% else %} toDateTime(${comparedDaySql} + ${RANGE_DAYS}, ${tzSql}) {% end %}`;
