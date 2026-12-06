@@ -365,18 +365,22 @@ describe("proxyEndpoint", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("allows the channels endpoint", async () => {
+  it.each([
+    ["channels", "domain=a.com", "tenant_id=acme&domain=a.com"],
+    ["next_pages", "pathname=%2Fpricing&limit=5", "tenant_id=acme&limit=5&pathname=%2Fpricing"],
+    ["previous_pages", "pathname=%2Fpricing&limit=5", "tenant_id=acme&limit=5&pathname=%2Fpricing"],
+    ["entry_pages", "date_from=2026-11-10&date_to=2026-11-16&include_previous_period=true&compare=previous_period&limit=5", "date_from=2026-11-10&date_to=2026-11-16&tenant_id=acme&limit=5&include_previous_period=true&compare=previous_period"],
+    ["exit_pages", "date_from=2026-11-10&date_to=2026-11-16&include_previous_period=true&compare=previous_period&limit=5", "date_from=2026-11-10&date_to=2026-11-16&tenant_id=acme&limit=5&include_previous_period=true&compare=previous_period"],
+    [
+      "campaigns",
+      "dimensions=source%2Cmedium&search=spring&skip=10&limit=5",
+      "tenant_id=acme&limit=5&skip=10&dimensions=source%2Cmedium&search=spring",
+    ],
+  ])("allows %s and forwards what it reads: %s", async (endpoint, query, forwarded) => {
     const { deps, calls } = createFakeDeps();
-    const result = await proxyEndpoint(request("channels", "domain=a.com"), deps);
+    const result = await proxyEndpoint(request(endpoint, query), deps);
     expect(result.status).toBe(200);
-    expect(calls[0]?.url).toBe("http://tb.test/v0/pipes/channels.json?tenant_id=acme&domain=a.com");
-  });
-
-  it.each(["next_pages", "previous_pages"])("allows %s and forwards the chosen page", async (endpoint) => {
-    const { deps, calls } = createFakeDeps();
-    const result = await proxyEndpoint(request(endpoint, "pathname=%2Fpricing&limit=5"), deps);
-    expect(result.status).toBe(200);
-    expect(calls[0]?.url).toBe(`http://tb.test/v0/pipes/${endpoint}.json?tenant_id=acme&limit=5&pathname=%2Fpricing`);
+    expect(calls[0]?.url).toBe(`http://tb.test/v0/pipes/${endpoint}.json?${forwarded}`);
   });
 
   it("allows the funnel and forwards its steps as the pipe reads them", async () => {
@@ -524,24 +528,6 @@ describe("proxyEndpoint", () => {
       body: { error: "Invalid pathname" },
     });
     expect((await proxyEndpoint(request("next_pages", `pathname=/${"a".repeat(999)}`), deps)).status).toBe(200);
-  });
-
-  it.each(["entry_pages", "exit_pages"])("allows %s and forwards the comparison", async (endpoint) => {
-    const { deps, calls } = createFakeDeps();
-    const result = await proxyEndpoint(request(endpoint, "date_from=2026-11-10&date_to=2026-11-16&include_previous_period=true&compare=previous_period&limit=5"), deps);
-    expect(result.status).toBe(200);
-    expect(calls[0]?.url).toBe(
-      `http://tb.test/v0/pipes/${endpoint}.json?date_from=2026-11-10&date_to=2026-11-16&tenant_id=acme&limit=5&include_previous_period=true&compare=previous_period`,
-    );
-  });
-
-  it("allows the campaigns endpoint and forwards its dimensions and search", async () => {
-    const { deps, calls } = createFakeDeps();
-    const result = await proxyEndpoint(request("campaigns", "dimensions=source%2Cmedium&search=spring&skip=10&limit=5"), deps);
-    expect(result.status).toBe(200);
-    expect(calls[0]?.url).toBe(
-      "http://tb.test/v0/pipes/campaigns.json?tenant_id=acme&limit=5&skip=10&dimensions=source%2Cmedium&search=spring",
-    );
   });
 
   it.each(["0", "1001", "-1", "abc", "1.5", "99999999999"])("rejects limit=%s with 400 and never calls Tinybird", async (limit) => {
