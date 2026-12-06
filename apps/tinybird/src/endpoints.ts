@@ -16,7 +16,7 @@ import { pageLimitSql, searchTextSql } from "./paging";
 import { browserSql, deviceSql } from "./user-agent";
 import { tenantParam, tenantScopeSql } from "./tenant";
 import { dashboardToken } from "./tokens";
-import { type Period, hourSlotsSql, hourStepsSql, hourWindowSql, sameSlotSql, stepOfSql } from "./hour-slots";
+import { type Period, hourSlotsSql, hourStepsSql, hourWindowSql, missingSlotLabelSql, sameSlotSql, stepOfSql } from "./hour-slots";
 import { tzParam, tzSql } from "./time-zone";
 import {
   compareWindowParams,
@@ -635,6 +635,11 @@ export const hourlySeries = defineEndpoint("hourly_series", {
       sql: hourHitsSql("current"),
     }),
     node({
+      name: "previous_hits",
+      description: "Every metric per hour of the window it is compared with, from the hits",
+      sql: hourHitsSql("previous"),
+    }),
+    node({
       name: "per_slot",
       description: "Every metric per slot",
       sql: `
@@ -648,7 +653,10 @@ export const hourlySeries = defineEndpoint("hourly_series", {
             uniqCombined64Merge(h.anonymous_state) AS anonymous_count,
             countMerge(h.hits_state) AS pageviews_count
         FROM hour_steps s
-        INNER JOIN current_hits h ON s.period = h.period AND s.k = h.k
+        INNER JOIN (
+            SELECT * FROM current_hits
+            {% if ${isComparingSql} %} UNION ALL SELECT * FROM previous_hits {% end %}
+        ) h ON s.period = h.period AND s.k = h.k
         GROUP BY period, day_offset, bucket, occurrence
       `,
     }),
@@ -660,15 +668,36 @@ export const hourlySeries = defineEndpoint("hourly_series", {
             keys.bucket AS bucket,
             keys.occurrence AS occurrence,
             if(c.present = 1, toTimeZone(c.start_at, 'UTC'), NULL) AS hour,
-            c.label AS label,
+            if(c.present = 1, c.label, ${missingSlotLabelSql("keys")}) AS label,
             if(c.present = 1, ${chosenMetricSql("cv")}, NULL) AS value,
             if(c.present = 1, cv.sessions_count, NULL) AS sessions,
             if(c.present = 1, cv.known_count, NULL) AS known,
             if(c.present = 1, cv.anonymous_count, NULL) AS anonymous,
-            if(c.present = 1, cv.pageviews_count, NULL) AS pageviews
+            if(c.present = 1, cv.pageviews_count, NULL) AS pageviews,
+            {% if ${isComparingSql} %}
+            if(p.present = 1, toTimeZone(p.start_at, 'UTC'), NULL) AS previous_hour,
+            if(p.present = 1, p.label, NULL) AS previous_label,
+            if(p.present = 1, ${chosenMetricSql("pv")}, NULL) AS previous_value,
+            if(p.present = 1, pv.sessions_count, NULL) AS previous_sessions,
+            if(p.present = 1, pv.known_count, NULL) AS previous_known,
+            if(p.present = 1, pv.anonymous_count, NULL) AS previous_anonymous,
+            if(p.present = 1, pv.pageviews_count, NULL) AS previous_pageviews
+            {% else %}
+            CAST(NULL AS Nullable(DateTime('UTC'))) AS previous_hour,
+            CAST(NULL AS Nullable(String)) AS previous_label,
+            CAST(NULL AS Nullable(UInt64)) AS previous_value,
+            CAST(NULL AS Nullable(UInt64)) AS previous_sessions,
+            CAST(NULL AS Nullable(UInt64)) AS previous_known,
+            CAST(NULL AS Nullable(UInt64)) AS previous_anonymous,
+            CAST(NULL AS Nullable(UInt64)) AS previous_pageviews
+            {% end %}
         FROM (SELECT DISTINCT day_offset, bucket, occurrence FROM hour_slots) keys
         LEFT JOIN (SELECT *, toUInt8(1) AS present FROM hour_slots WHERE period = 'current') c ON ${sameSlotSql("keys", "c")}
         LEFT JOIN (SELECT * FROM per_slot WHERE period = 'current') cv ON ${sameSlotSql("keys", "cv")}
+        {% if ${isComparingSql} %}
+        LEFT JOIN (SELECT *, toUInt8(1) AS present FROM hour_slots WHERE period = 'previous') p ON ${sameSlotSql("keys", "p")}
+        LEFT JOIN (SELECT * FROM per_slot WHERE period = 'previous') pv ON ${sameSlotSql("keys", "pv")}
+        {% end %}
       `,
     }),
     node({
@@ -682,7 +711,14 @@ export const hourlySeries = defineEndpoint("hourly_series", {
             sessions,
             known,
             anonymous,
-            pageviews
+            pageviews,
+            previous_hour,
+            previous_label,
+            previous_value,
+            previous_sessions,
+            previous_known,
+            previous_anonymous,
+            previous_pageviews
         FROM values
         ORDER BY day_offset, bucket, occurrence
       `,
@@ -699,6 +735,7 @@ export const hourlySeries = defineEndpoint("hourly_series", {
     metric: p.string().optional("sessions").describe("sessions, known, anonymous or pageviews"),
     ...crossFilterParams,
     ...tzParam,
+    ...compareWindowParams,
   },
   output: {
     hour: t.dateTime().nullable(),
@@ -709,6 +746,13 @@ export const hourlySeries = defineEndpoint("hourly_series", {
     known: t.uint64().nullable(),
     anonymous: t.uint64().nullable(),
     pageviews: t.uint64().nullable(),
+    previous_hour: t.dateTime().nullable(),
+    previous_label: t.string().nullable(),
+    previous_value: t.uint64().nullable(),
+    previous_sessions: t.uint64().nullable(),
+    previous_known: t.uint64().nullable(),
+    previous_anonymous: t.uint64().nullable(),
+    previous_pageviews: t.uint64().nullable(),
   },
 });
 

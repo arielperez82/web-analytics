@@ -48,6 +48,15 @@ type HitOptions = {
 describe.concurrent('hourly series', () => {
   const env = inject('tinybird');
 
+  const hitOn = (scope: Scope, at: string) =>
+    createPageHitEvent({
+      ...scope,
+      pathname: '/a',
+      visitorId: 'v-1',
+      idMode: 'persistent',
+      now: new Date(Date.parse(at) + 60_000),
+    });
+
   const hitAt = (
     scope: Scope,
     visitorId: string,
@@ -391,15 +400,6 @@ describe.concurrent('hourly series', () => {
   describe('over whole days in a time zone', () => {
     type Labelled = Row & { label: string };
 
-    const hitOn = (scope: Scope, at: string) =>
-      createPageHitEvent({
-        ...scope,
-        pathname: '/a',
-        visitorId: 'v-1',
-        idMode: 'persistent',
-        now: new Date(Date.parse(at) + 60_000),
-      });
-
     const days = (
       scope: Scope,
       params: Readonly<Record<string, number | string>>
@@ -524,6 +524,143 @@ describe.concurrent('hourly series', () => {
         ['2026-03-29 16:00:00', 0],
         ['2026-03-29 20:00:00', 0],
       ]);
+    });
+  });
+
+  describe('compared with another period', () => {
+    type Paired = Row & {
+      label: string;
+      previous_hour: string | null;
+      previous_label: string | null;
+      previous_value: number | string | null;
+      previous_pageviews: number | string | null;
+    };
+
+    const orNull = (value: number | string | null) =>
+      value === null ? null : Number(value);
+
+    const paired = (
+      scope: Scope,
+      params: Readonly<Record<string, number | string>>
+    ) =>
+      waitForRow(
+        () =>
+          pipeRows<Paired>(env, 'hourly_series', {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            metric: 'pageviews',
+            ...params,
+          }),
+        rows =>
+          rows.some(row => Number(row.value) > 0) &&
+          rows.some(row => Number(row.previous_value) > 0)
+      );
+
+    const pairs = (rows: readonly Paired[]) =>
+      rows.map(row => [
+        row.label,
+        orNull(row.value),
+        row.previous_label,
+        orNull(row.previous_value),
+      ]);
+
+    it('pairs the hours of the spring-forward day with the same local hours the day before, leaving the missing hour empty', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        hitOn(scope, '2026-03-29T01:10:00Z'),
+        hitOn(scope, '2026-03-28T01:10:00Z'),
+      ]);
+
+      const rows = await paired(scope, {
+        tz: 'Europe/Madrid',
+        date_from: '2026-03-29',
+        date_to: '2026-03-29',
+        compare: 'previous_period',
+      });
+
+      expect(rows).toHaveLength(24);
+      expect(pairs(rows).slice(0, 5)).toEqual([
+        ['2026-03-29 00:00:00', 0, '2026-03-28 00:00:00', 0],
+        ['2026-03-29 01:00:00', 0, '2026-03-28 01:00:00', 0],
+        ['2026-03-29 02:00:00', null, '2026-03-28 02:00:00', 1],
+        ['2026-03-29 03:00:00', 1, '2026-03-28 03:00:00', 0],
+        ['2026-03-29 04:00:00', 0, '2026-03-28 04:00:00', 0],
+      ]);
+      expect(rows[2]?.hour).toBeNull();
+      expect(
+        rows.every(row => row.label.slice(11) === row.previous_label?.slice(11))
+      ).toBe(true);
+    });
+
+    it('pairs the first of the repeated hours on the fall-back day and leaves the second without a counterpart', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        hitOn(scope, '2026-10-25T01:10:00Z'),
+        hitOn(scope, '2026-10-24T00:10:00Z'),
+      ]);
+
+      const rows = await paired(scope, {
+        tz: 'Europe/Madrid',
+        date_from: '2026-10-25',
+        date_to: '2026-10-25',
+        compare: 'previous_period',
+      });
+
+      expect(rows).toHaveLength(25);
+      expect(pairs(rows).slice(1, 5)).toEqual([
+        ['2026-10-25 01:00:00', 0, '2026-10-24 01:00:00', 0],
+        ['2026-10-25 02:00:00+02:00', 0, '2026-10-24 02:00:00', 1],
+        ['2026-10-25 02:00:00+01:00', 1, null, null],
+        ['2026-10-25 03:00:00', 0, '2026-10-24 03:00:00', 0],
+      ]);
+      expect(rows[3]?.previous_hour).toBeNull();
+    });
+
+    it('pairs exact instants by the time elapsed since the start', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        hitOn(scope, '2026-11-17T17:10:00Z'),
+        hitOn(scope, '2026-11-10T17:10:00Z'),
+      ]);
+
+      const rows = await paired(scope, {
+        from_at: '2026-11-17T16:00:00Z',
+        to_at: '2026-11-18T16:00:00Z',
+        compare: 'previous_week',
+      });
+
+      expect(rows).toHaveLength(24);
+      expect(pairs(rows).slice(0, 2)).toEqual([
+        ['2026-11-17 16:00:00', 0, '2026-11-10 16:00:00', 0],
+        ['2026-11-17 17:00:00', 1, '2026-11-10 17:00:00', 1],
+      ]);
+      expect(rows[1]?.previous_hour).toBe('2026-11-10 17:00:00');
+    });
+
+    it('leaves the compared columns empty when nothing is compared', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [hitOn(scope, '2026-11-17T17:10:00Z')]);
+
+      const rows = await waitForRow(
+        () =>
+          pipeRows<Paired>(env, 'hourly_series', {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            date_from: '2026-11-17',
+            date_to: '2026-11-17',
+          }),
+        data => data.some(row => Number(row.value) > 0)
+      );
+
+      expect(
+        rows.every(
+          row =>
+            row.previous_hour === null &&
+            row.previous_label === null &&
+            row.previous_value === null &&
+            row.previous_pageviews === null
+        )
+      ).toBe(true);
     });
   });
 

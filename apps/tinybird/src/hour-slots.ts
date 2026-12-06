@@ -89,3 +89,10 @@ export const SLOT_KEY = ["day_offset", "bucket", "occurrence"] as const;
 
 export const sameSlotSql = (left: string, right: string): string =>
   SLOT_KEY.map((column) => `${left}.${column} = ${right}.${column}`).join(" AND ");
+
+/**
+ * The label of a slot the range lacks but the compared period has: the local hour the clocks skip on the day they
+ * go forward, named by its day and its hour on the local clock.
+ */
+export const missingSlotLabelSql = (keys: string): string =>
+  `concat(toString((SELECT current_start FROM date_calculations) + ${keys}.day_offset), ' ', leftPad(toString(${keys}.bucket * (SELECT checked_bucket_size FROM date_calculations)), 2, '0'), ':00:00')`;
