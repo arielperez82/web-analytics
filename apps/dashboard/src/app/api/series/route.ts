@@ -19,6 +19,7 @@ export const GET = async (request: Request) => {
       },
       tenantId: process.env.DASHBOARD_TENANT_ID,
       fetch,
+      now: () => new Date(),
     },
   );
   return Response.json(result.body, { status: result.status });
