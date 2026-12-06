@@ -124,6 +124,42 @@ describe.concurrent('hourly engagement series', () => {
     expect(bounce(rows)).toEqual(hourly({ 9: 50 }));
   });
 
+  it('decides whether a session bounced within its own period, so comparing cannot change it', async () => {
+    const scope = createScope();
+    const sessionId = crypto.randomUUID();
+    await ingestEvents(env, [
+      createPageHitEvent({
+        ...scope,
+        pathname: '/',
+        sessionId,
+        now: new Date('2026-11-16T12:10:00Z'),
+      }),
+      createCustomEvent({
+        ...scope,
+        action: 'link_click',
+        sessionId,
+        now: new Date('2026-11-08T12:10:00Z'),
+      }),
+    ]);
+    const day = (params: Readonly<Record<string, string>> = {}) =>
+      waitForRow(
+        () =>
+          pipeRows<Row>(env, 'hourly_engagement_series', {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            date_from: '2026-11-16',
+            date_to: '2026-11-16',
+            ...params,
+          }),
+        rows => rows.some(row => Number(row.session_count) > 0)
+      );
+
+    expect(bounce(await day())).toEqual(hourly({ 12: 100 }));
+    expect(bounce(await day({ compare: 'previous_week' }))).toEqual(
+      hourly({ 12: 100 })
+    );
+  });
+
   it('puts a session in the bucket of its first page view when buckets span several hours', async () => {
     const scope = createScope();
     await ingestEvents(env, [
