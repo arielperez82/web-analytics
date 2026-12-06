@@ -89,6 +89,28 @@ describe.concurrent('the hourly series and its engagement', () => {
     expect(engagement).toEqual(counts);
   });
 
+  describe.each(['hourly_series', 'hourly_engagement_series'])(
+    '%s caps the rows it shows at 744',
+    pipe => {
+      const month = (date_from: string, date_to: string) =>
+        slots(pipe, {
+          tz: 'Europe/Madrid',
+          bucket_hours: '1',
+          date_from,
+          date_to,
+          compare: 'previous_period',
+        });
+
+      it('refuses 744 hours compared with a month whose clocks went back, since the repeated hour makes 745 rows', async () => {
+        await expect(month('2026-10-26', '2026-11-25')).rejects.toThrow(/744/);
+      });
+
+      it('shows 744 hours compared with a month without a clock change', async () => {
+        expect(await month('2026-11-26', '2026-12-26')).toHaveLength(744);
+      });
+    }
+  );
+
   describe('over nine days in four-hour buckets, against the week before', () => {
     type Counted = {
       label: string;
