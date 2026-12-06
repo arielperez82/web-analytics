@@ -194,13 +194,19 @@ const refusalsFor = (name: string, query: URLSearchParams): readonly string[] =>
 
 const HTTP_BAD_REQUEST = 400;
 
+/** What Tinybird puts right after a thrown message: the error code, the thrown value, or the failing expression. */
+const AFTER_THROWN_MESSAGE = ["(", ".", ":"];
+
+const isThrown = (error: string, message: string): boolean => {
+  const thrown = `[Error] ${message}`;
+  return error === thrown || (error.startsWith(thrown) && AFTER_THROWN_MESSAGE.includes(error.charAt(thrown.length)));
+};
+
 const pipeRefusal = async (refusals: readonly string[], response: Response): Promise<ProxyResult> => {
   if (response.status !== HTTP_BAD_REQUEST) return upstreamError;
   const { error } = (await response.json().catch(() => ({}))) as { error?: unknown };
   const known =
-    typeof error === "string"
-      ? refusals.find((message) => error === message || error.startsWith(`[Error] ${message}`))
-      : undefined;
+    typeof error === "string" ? refusals.find((message) => error === message || isThrown(error, message)) : undefined;
   return known === undefined ? upstreamError : { status: HTTP_BAD_REQUEST, body: { error: known } };
 };
 

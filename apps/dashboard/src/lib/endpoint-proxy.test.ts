@@ -477,11 +477,24 @@ describe("proxyEndpoint", () => {
     });
 
     it.each([
+      ["right before the error code", "[Error] A funnel covers at most 366 days(FUNCTION_THROW_IF_VALUE_IS_NON_ZERO) (query_id=01M96FP7KDJWZXSJ91KC96FNVV)"],
+      ["right before the thrown value", "[Error] A funnel covers at most 366 days.. UInt8 : 1'. (FUNCTION_THROW_IF_VALUE_IS_NON_ZERO)"],
+      ["as the whole error", "[Error] A funnel covers at most 366 days"],
+    ])("passes on the pipe's own refusal when its message ends %s", async (_label, upstream) => {
+      expect(await proxyEndpoint(funnel("date_from=2025-11-17&date_to=2026-11-18"), refusedWith(400, upstream))).toEqual({
+        status: 400,
+        body: { error: "A funnel covers at most 366 days" },
+      });
+    });
+
+    it.each([
       ["an unknown refusal", 400, "[Error] Missing columns: 'secret_column' while processing query: SELECT ..."],
       ["a known message in a server failure", 500, "[Error] A funnel covers at most 366 days"],
       ["a known message that is not a string", 400, ["A funnel covers at most 366 days"]],
       ["a known message in another client error", 422, "[Error] A funnel covers at most 366 days"],
       ["a known message quoted inside another refusal", 400, "[Error] Cannot parse 'A funnel covers at most 366 days' as a date"],
+      ["a known message running on into a longer one", 400, "[Error] A funnel covers at most 366 days0 (FUNCTION_THROW_IF_VALUE_IS_NON_ZERO)"],
+      ["a known message running on in words", 400, "[Error] A funnel covers at most 366 days and its steps: while executing"],
     ])("keeps %s from the pipe as a plain upstream error, so no query text reaches the browser", async (_label, status, upstream) => {
       expect(await proxyEndpoint(funnel("date_from=2026-11-12&date_to=2026-11-18"), refusedWith(status, upstream))).toEqual({ status: 502, body: { error: "Upstream error" } });
     });
