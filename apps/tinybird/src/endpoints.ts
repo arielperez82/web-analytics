@@ -696,28 +696,58 @@ export const hourlySeries = defineEndpoint("hourly_series", {
 export type HourlySeriesParams = InferParams<typeof hourlySeries>;
 export type HourlySeriesOutput = InferOutputRow<typeof hourlySeries>;
 
+/** From a day before a period to a day after it, so sessions can be looked up and followed past its edges. */
+const aroundPeriodSql = (period: "current" | "previous"): string =>
+  `(timestamp >= (SELECT ${period}_start_at - INTERVAL 1 DAY FROM date_calculations)
+                AND timestamp < (SELECT ${period}_end_at + INTERVAL 1 DAY FROM date_calculations))`;
+
+const dailySessionsSql = (period: "current" | "previous"): string => `
+        SELECT
+            '${period}' AS period,
+            toDate(toTimeZone(min(timestamp), ${tzSql})) AS date,
+            toUInt32(max(timestamp)) - toUInt32(min(timestamp)) AS duration_sec,
+            toUInt8(count() = 1 AND (tenant_id, session_id) NOT IN (SELECT tenant_id, session_id FROM engaged_sessions)) AS is_bounce
+        FROM analytics_hits
+        WHERE ${aroundPeriodSql(period)}
+            {% if Int32(include_bots, 0) != 1 and String(device, '') != 'bot' %}
+            AND is_bot = 0
+            {% end %}${tenantScopeSql}
+            {% if defined(domain) %}
+            AND domain = {{ String(domain, description="Filter by domain") }}
+            {% end %}${crossFilters}
+        GROUP BY session_id, tenant_id, domain
+        HAVING ${withinPeriodSql("min(timestamp)", period)}
+      `;
+
+const bounceRateSql = (alias: string): string =>
+  `if(${alias}.session_count = 0, NULL, round(${alias}.bounces * 100.0 / ${alias}.session_count, 2))`;
+
+const avgSessionSql = (alias: string): string =>
+  `if(${alias}.session_count = 0, NULL, round(${alias}.duration_total * 1.0 / ${alias}.session_count, 2))`;
+
 /**
  * Daily engagement series - bounce rate and average session length per day of the range, read from
  * the raw hits and events. A session belongs to the day of its first page view and counts once; a
  * session that began before the range (looked up a day back) is left out rather than counted by its
- * tail. Days without traffic have no rate or average. Bots are left out unless include_bots=1.
+ * tail. Days without traffic have no rate or average. A comparing request pairs each day with the day
+ * at the same place in the compared period, which is read the same way on its own. Bots are left out
+ * unless include_bots=1.
  */
 export const dailyEngagementSeries = defineEndpoint("daily_engagement_series", {
   description:
-    "Bounce rate (percent) and average session seconds per day of a UTC date range, from the raw hits, with each session on the day of its first page view. Bots excluded unless include_bots=1",
+    "Bounce rate (percent) and average session seconds per day of a UTC date range, from the raw hits, with each session on the day of its first page view. With compare (or the compared bounds) each day also carries the day at the same place in the compared period, as previous_date and previous_*. Bots excluded unless include_bots=1",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
       name: "date_calculations",
-      description: "The range, the instant a day before it from which sessions are looked up, and a day after it to which they are followed",
+      description: "The range and the period it is compared with",
       sql: `
+        ${daysOnlySql}
         SELECT
             ${startAtFirstDataSql},
             {% if defined(date_to) %} toDate({{ String(date_to, description="Last UTC day, inclusive") }}) {% else %} today() {% end %} AS current_end,
-            toDateTime(current_start, ${tzSql}) AS current_start_at,
-            toDateTime(current_end + 1, ${tzSql}) AS current_end_at,
-            current_start_at - INTERVAL 1 DAY AS lookup_start_at,
-            current_end_at + INTERVAL 1 DAY AS lookahead_end_at
+            current_start - (dateDiff('day', current_start, current_end) + 1) AS previous_start,
+${comparedWindowSql}
       `,
     }),
     node({
@@ -727,64 +757,62 @@ export const dailyEngagementSeries = defineEndpoint("daily_engagement_series", {
         SELECT DISTINCT tenant_id, session_id
         FROM analytics_events
         WHERE action NOT IN ('page_hit', 'web_vital')
-            AND timestamp >= (SELECT lookup_start_at FROM date_calculations)
-            AND timestamp < (SELECT lookahead_end_at FROM date_calculations)${tenantScopeSql}
+            AND (${aroundPeriodSql("current")}
+                {% if ${isComparingSql} %} OR ${aroundPeriodSql("previous")} {% end %})${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Filter by domain") }}
             {% end %}
       `,
     }),
     node({
-      name: "sessions",
+      name: "current_sessions",
       description: "One row per session that began inside the range, dated by its first page view",
-      sql: `
-        SELECT
-            toDate(toTimeZone(min(timestamp), ${tzSql})) AS date,
-            toUInt32(max(timestamp)) - toUInt32(min(timestamp)) AS duration_sec,
-            toUInt8(count() = 1 AND (tenant_id, session_id) NOT IN (SELECT tenant_id, session_id FROM engaged_sessions)) AS is_bounce
-        FROM analytics_hits
-        WHERE timestamp >= (SELECT lookup_start_at FROM date_calculations)
-            AND timestamp < (SELECT lookahead_end_at FROM date_calculations)
-            {% if Int32(include_bots, 0) != 1 and String(device, '') != 'bot' %}
-            AND is_bot = 0
-            {% end %}${tenantScopeSql}
-            {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
-            {% end %}${crossFilters}
-        GROUP BY session_id, tenant_id, domain
-        HAVING min(timestamp) >= (SELECT current_start_at FROM date_calculations)
-            AND min(timestamp) < (SELECT current_end_at FROM date_calculations)
-      `,
+      sql: dailySessionsSql("current"),
+    }),
+    node({
+      name: "previous_sessions",
+      description: "One row per session that began inside the compared period, dated by its first page view",
+      sql: dailySessionsSql("previous"),
     }),
     node({
       name: "per_day",
+      description: "Sessions, bounces and time per day of each period, each period read on its own so they may overlap",
       sql: `
         SELECT
+            period,
             date,
             count() AS session_count,
             sum(is_bounce) AS bounces,
             sum(duration_sec) AS duration_total
-        FROM sessions
-        GROUP BY date
+        FROM (
+            SELECT * FROM current_sessions
+            {% if ${isComparingSql} %} UNION ALL SELECT * FROM previous_sessions {% end %}
+        )
+        GROUP BY period, date
       `,
     }),
     node({
       name: "days",
-      description: "Every day of the range, so quiet days show no sessions and no rates",
-      sql: `
-        SELECT arrayJoin(arrayMap(x -> toDate(x), range(toUInt32((SELECT current_start FROM date_calculations)), toUInt32((SELECT current_end FROM date_calculations)) + 1))) AS date
-      `,
+      description: "Every day of the range, so quiet days show no sessions and no rates, with the day it is compared with",
+      sql: pairedDaysSql,
     }),
     node({
       name: "endpoint",
       sql: `
         SELECT
             d.date AS date,
-            p.session_count AS session_count,
-            if(p.session_count = 0, NULL, round(p.bounces * 100.0 / p.session_count, 2)) AS bounce_rate_percent,
-            if(p.session_count = 0, NULL, round(p.duration_total * 1.0 / p.session_count, 2)) AS avg_session_sec
+            c.session_count AS session_count,
+            ${bounceRateSql("c")} AS bounce_rate_percent,
+            ${avgSessionSql("c")} AS avg_session_sec,
+            d.previous_date AS previous_date,
+            ${whenComparingSql("p.session_count", "UInt64")} AS previous_session_count,
+            ${whenComparingSql(bounceRateSql("p"), "Float64")} AS previous_bounce_rate_percent,
+            ${whenComparingSql(avgSessionSql("p"), "Float64")} AS previous_avg_session_sec
         FROM days d
-        LEFT JOIN per_day p ON d.date = p.date
+        LEFT JOIN (SELECT * FROM per_day WHERE period = 'current') c ON d.date = c.date
+        {% if ${isComparingSql} %}
+        LEFT JOIN (SELECT * FROM per_day WHERE period = 'previous') p ON d.previous_date = p.date
+        {% end %}
         ORDER BY date
       `,
     }),
@@ -796,12 +824,17 @@ export const dailyEngagementSeries = defineEndpoint("daily_engagement_series", {
     date_to: p.string().optional().describe("Last UTC day, inclusive"),
     ...crossFilterParams,
     ...tzParam,
+    ...compareWindowParams,
   },
   output: {
     date: t.date(),
     session_count: t.uint64(),
     bounce_rate_percent: t.float64().nullable(),
     avg_session_sec: t.float64().nullable(),
+    previous_date: t.date().nullable(),
+    previous_session_count: t.uint64().nullable(),
+    previous_bounce_rate_percent: t.float64().nullable(),
+    previous_avg_session_sec: t.float64().nullable(),
   },
 });
 
