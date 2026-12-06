@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { type SeriesDeps, loadSeries } from "./series-loader";
 
-type Rows = readonly Record<string, unknown>[] | undefined;
+type Rows = readonly unknown[] | undefined;
 
 const fakeDeps = (
   rowsFor: (url: URL) => Rows,
@@ -296,6 +296,39 @@ describe("loadSeries", () => {
     expect(Object.keys((result.body as { series: object }).series).sort()).toEqual(["anonymous", "known", "sessions"]);
   });
 
+  const MALFORMED = { status: 502, body: { error: "The series feed is malformed" } };
+
+  it.each([
+    ["a row without its label", [{ ...counts, sessions: 1, value: 1 }]],
+    ["a label that is not text", [{ date: 20261116, ...counts, sessions: 1, value: 1 }]],
+    ["a row that is not a record", [null]],
+  ])("refuses to answer when the counts hold %s", async (_name, rows) => {
+    const { deps } = fakeDeps(() => rows);
+
+    expect(await load("date_from=2026-11-16&date_to=2026-11-16", deps)).toEqual(MALFORMED);
+  });
+
+  it("refuses to answer when a compared row has a counterpart label that is not text", async () => {
+    const { deps } = fakeDeps(() => [{ ...pairedDay("2026-11-16", 5, "2026-11-09", 3), previous_date: 20261109 }]);
+
+    expect(await load("date_from=2026-11-16&date_to=2026-11-16&compare=previous_week", deps)).toEqual(MALFORMED);
+  });
+
+  it("refuses to answer when the counts come without rows", async () => {
+    const { deps } = fakeDeps(byCompare);
+    const rowless: SeriesDeps = { ...deps, fetch: async () => new Response(JSON.stringify({ rows: [] }), { status: 200 }) };
+
+    expect(await load("date_from=2026-11-16&date_to=2026-11-16", rowless)).toEqual(MALFORMED);
+  });
+
+  it("leaves out a metric with a value that is not a number, instead of showing it as gaps", async () => {
+    const { deps } = fakeDeps(() => [{ date: "2026-11-16", ...counts, sessions: 1, value: 1, known: "many" }]);
+
+    const result = await load("date_from=2026-11-16&date_to=2026-11-16", deps);
+
+    expect(Object.keys((result.body as { series: object }).series).sort()).toEqual(["anonymous", "pageviews", "sessions"]);
+  });
+
   it("refuses to answer when the pipe has no metric at all", async () => {
     const { deps } = fakeDeps(() => [{ date: "2026-11-16", value: 9 }]);
 
@@ -412,6 +445,15 @@ describe("loadSeries", () => {
       const keys = Object.keys((result.body as { series: object }).series);
       expect(keys).toContain("bounce_rate");
       expect(keys).not.toContain("avg_session");
+    });
+
+    it("still answers the counts, without engagement, when an engagement row has no label", async () => {
+      const { deps } = fakeDeps(byCompare, () => engagementByStart().map(({ date: _date, ...row }) => row));
+
+      const result = await load(both, deps);
+
+      expect(result.status).toBe(200);
+      expect(Object.keys((result.body as { series: object }).series)).not.toContain("bounce_rate");
     });
 
     it("still answers the counts when the engagement pipe answers with a body it cannot read", async () => {
