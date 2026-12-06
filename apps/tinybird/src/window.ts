@@ -35,7 +35,7 @@ export const currentWindowSql = `
 /** A day range that starts before this day starts at the first day with data instead, so All Time covers only the days a site has existed. */
 export const BEFORE_ANY_DATA = "2010-01-01";
 
-const DATE_FROM = `toDate({{ String(date_from, description="First UTC day, inclusive") }})`;
+const DATE_FROM = `toDate({{ String(date_from, description="First day, inclusive, read in tz") }})`;
 
 const firstDataDaySql = `(SELECT toDate(minOrNull(first_seen), ${tzSql}) FROM tenant_domains_mv WHERE 1${tenantScopeSql}
                 {% if defined(domain) %} AND domain = {{ String(domain, description="Filter by domain") }} {% end %})`;
