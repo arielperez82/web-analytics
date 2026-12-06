@@ -611,6 +611,27 @@ describe.concurrent('hourly series', () => {
       ).toBe(true);
     });
 
+    it('gives the missing spring-forward hour no bar, even on a quiet day', async () => {
+      const scope = createScope();
+
+      const rows = await pipeRows<Paired>(env, 'hourly_series', {
+        tenant_id: scope.tenantId,
+        domain: scope.domain,
+        tz: 'Europe/Madrid',
+        date_from: '2026-03-29',
+        date_to: '2026-03-29',
+        compare: 'previous_period',
+      });
+
+      expect(rows.slice(1, 4).map(row => [row.value, row.bar_percent])).toEqual(
+        [
+          [0, 0],
+          [null, null],
+          [0, 0],
+        ]
+      );
+    });
+
     it('pairs the first of the repeated hours on the fall-back day and leaves the second without a counterpart', async () => {
       const scope = createScope();
       await ingestEvents(env, [

@@ -707,7 +707,7 @@ export const hourlySeries = defineEndpoint("hourly_series", {
             hour,
             label,
             value,
-            round(if(max(value) OVER () = 0, 0, value * 100.0 / max(value) OVER ()), 2) AS bar_percent,
+            if(isNull(value), NULL, round(if(max(value) OVER () = 0, 0, value * 100.0 / max(value) OVER ()), 2)) AS bar_percent,
             sessions,
             known,
             anonymous,
