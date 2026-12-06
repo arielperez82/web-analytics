@@ -8,6 +8,7 @@ const MAX_BUCKETS = 744;
 const MAX_HOURLY_BARS = 200;
 const HOURS_PER_DAY = 24;
 const WIDE_BUCKET_HOURS = 4;
+const TOO_MANY_BUCKETS = `An hourly series covers at most ${MAX_BUCKETS} buckets`;
 
 const BUCKET_HOURS = `{{ Int32(bucket_hours, 1, description="Hours per bucket from 1 to 24; chosen from the span when not given") }}`;
 
@@ -29,13 +30,8 @@ ${comparedWindowSql},
             {% else %} if(bucket_size = 1, ceil(dateDiff('second', current_start_at, current_end_at) / ${SECONDS_PER_HOUR}), (dateDiff('day', current_start, current_end) + 1) * ceil(${HOURS_PER_DAY} / bucket_size))
             {% end %} AS bucket_count,
             bucket_size
-                + throwIf(bucket_count > ${MAX_BUCKETS}, 'An hourly series covers at most ${MAX_BUCKETS} buckets') AS checked_bucket_size`;
+                + throwIf(bucket_count > ${MAX_BUCKETS}, '${TOO_MANY_BUCKETS}') AS checked_bucket_size`;
 
-/**
- * True once the window has passed its checks. Every scan of an hourly series ANDs it into its filter, so ClickHouse
- * evaluates the checks before reading any row and a refused window reads nothing.
- */
-export const checkedWindowSql = "(SELECT checked_bucket_size FROM date_calculations) > 0";
 
 /** The hour a moment falls in, counted from the start of its period; local hours are whole hours from local midnight. */
 export const stepOfSql = (moment: string, period: Period): string =>
@@ -109,3 +105,17 @@ const LOCAL_TIME_LENGTH = "2026-01-01 00:00:00".length;
  */
 export const missingSlotLabelSql = ({ keys, compared }: { readonly keys: string; readonly compared: string }): string =>
   `concat(toString((SELECT current_start FROM date_calculations) + ${keys}.day_offset), ' ', leftPad(toString(${keys}.bucket * (SELECT checked_bucket_size FROM date_calculations)), 2, '0'), ':00:00'{% if ${isComparingSql} %}, if(${keys}.occurrence > 1, substring(${compared}.label, ${LOCAL_TIME_LENGTH + 1}), ''){% end %})`;
+
+/**
+ * The window's checks plus the count of the rows the series shows: every slot of either period, so a compared hour
+ * repeated when the clocks go back counts too, refused above 744.
+ */
+export const checkedSlotsSql = `
+        SELECT throwIf(uniqExact(day_offset, bucket, occurrence) > ${MAX_BUCKETS}, '${TOO_MANY_BUCKETS}') = 0 AS within_cap
+        FROM hour_steps`;
+
+/**
+ * True once the window has passed its checks. Every scan of an hourly series ANDs it into its filter, so ClickHouse
+ * evaluates the checks before reading any row and a refused window reads nothing.
+ */
+export const checkedWindowSql = "(SELECT within_cap FROM checked_slots) = 1";

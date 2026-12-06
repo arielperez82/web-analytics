@@ -16,7 +16,7 @@ import { pageLimitSql, searchTextSql } from "./paging";
 import { browserSql, deviceSql } from "./user-agent";
 import { tenantParam, tenantScopeSql } from "./tenant";
 import { dashboardToken } from "./tokens";
-import { type Period, checkedWindowSql, hourSlotsSql, hourStepsSql, hourWindowSql, missingSlotLabelSql, sameSlotSql, stepOfSql } from "./hour-slots";
+import { type Period, checkedSlotsSql, checkedWindowSql, hourSlotsSql, hourStepsSql, hourWindowSql, missingSlotLabelSql, sameSlotSql, stepOfSql } from "./hour-slots";
 import { tzParam, tzSql } from "./time-zone";
 import {
   compareWindowParams,
@@ -630,6 +630,11 @@ export const hourlySeries = defineEndpoint("hourly_series", {
       sql: hourSlotsSql,
     }),
     node({
+      name: "checked_slots",
+      description: "Refuses a window that would show more than 744 slots, counting both periods",
+      sql: checkedSlotsSql,
+    }),
+    node({
       name: "current_hits",
       description: "Every metric per hour of the window, from the hits",
       sql: hourHitsSql("current"),
@@ -930,6 +935,11 @@ export const hourlyEngagementSeries = defineEndpoint("hourly_engagement_series",
       name: "hour_slots",
       description: "Every slot with its start and its local label",
       sql: hourSlotsSql,
+    }),
+    node({
+      name: "checked_slots",
+      description: "Refuses a window that would show more than 744 slots, counting both periods",
+      sql: checkedSlotsSql,
     }),
     node({
       name: "engaged_sessions",
