@@ -212,3 +212,33 @@ Panel family composition:
 
 - Respondents: Codex (5 seats), Cursor (2 seats) and Claude (2 seats), so 3 distinct families.
 - Gemini was skipped: no output, because the `mcp` permission was denied in headless mode.
+
+### Round 2 dispositions
+
+Owner rulings of 2026-12-06 are marked "Owner". The SHAs are from before the planned rebase onto
+`feat/funnels-hardening`.
+
+| ID  | Disposition                                                                                                        | Commit    |
+| --- | ------------------------------------------------------------------------------------------------------------------ | --------- |
+| F11 | Fixed: the cap counts the distinct slots of both periods, and every hourly scan waits on that check.               | `4366a9b` |
+| F12 | Fixed: the proxy relays the hourly 744-bucket refusal as a 400 for both hourly pipes.                              | `4282505` |
+| F13 | Fixed: a missing slot's label is the range's day plus the compared slot's local time.                              | `0c5d376` |
+| F14 | Fixed: each day's hours restart at its own local midnight, so a half-hour change shifts only its own day.          | `45d892e` |
+| F15 | Fixed: engaged sessions are tagged with their period, so comparing cannot change a bounce.                         | `0c56d63` |
+| F16 | Fixed (owner, option B): the pipes take `as_of` and the loader sends one to both calls. Fixes the F7 race too.     | `04246ad` |
+| F17 | Not fixed (owner): no pre-1970 edge cases.                                                                         | —         |
+| F18 | Not fixed (owner): `compared_window` is not exposed through the proxy, and the wrap is pre-1970.                   | —         |
+| F19 | Documented (owner, like Lord Howe): the Apia note is in all four series descriptions and the visitor-counting doc. | `8d2e08d` |
+| F20 | Kept (owner): an exact window compared by calendar reads the first occurrence of a repeated wall time.             | —         |
+| F21 | Fixed: hourly rows run in the order they happen, even on a two-hour change.                                        | `d992233` |
+| F22 | Fixed: a feed that is not rows of labelled records is a 502, and a non-numeric metric is left out.                 | `165b890` |
+| F23 | Not fixed (owner): the duplicated refusal strings and choices stay on each side of the package boundary.           | —         |
+| F24 | Fixed: the comparing endpoints and their date params say days are read in tz.                                      | `f5a896e` |
+| F25 | Fixed: `docs/visitor-counting.md` describes the local-clock hourly pipes and the pipe-side pairing.                | `6d64c19` |
+| F26 | Fixed: repo-relative links, and an "As built" note for `hourBucket`, the relay, `as_of` and the known limits.      | `e62b7cc` |
+| S4  | Fixed: the relay needs a Tinybird delimiter or end of string after the message. The 1970 part was skipped (owner). | `a4472d4` |
+| S5  | Fixed: the loader reads the engagement feed without a `try/catch`.                                                 | `fa7d3df` |
+| S6  | Fixed: both hourly pipes pair their slots through one builder.                                                     | `2a9cc1b` |
+| S7  | Fixed: the allowed-endpoint proxy cases are one parameterized table.                                               | `83c2478` |
+| S8  | Not chosen (owner).                                                                                                | —         |
+| S9  | Not chosen (owner).                                                                                                | —         |
