@@ -96,7 +96,7 @@ const namedStartSql = `
                     + throwIf(${comparedDaySql} < toDate32('1970-01-01'), 'The compared period would start before 1970')
                 {% end %}`;
 
-const namedEndSql = `{% if defined(from_at) %} addSeconds(previous_start_at, ${SPAN_SECONDS}) {% else %} addDays(previous_start_at, ${RANGE_DAYS}) {% end %}`;
+const namedEndSql = `{% if defined(from_at) %} addSeconds(previous_start_at, ${SPAN_SECONDS}) {% else %} toDateTime(${comparedDaySql} + ${RANGE_DAYS}, ${tzSql}) {% end %}`;
 
 export const comparedWindowSql = `${currentWindowSql},
             {% if defined(compare) %} ${choiceGuardSql} ${namedStartSql}

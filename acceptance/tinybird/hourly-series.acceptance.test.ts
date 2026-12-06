@@ -641,6 +641,28 @@ describe.concurrent('hourly series', () => {
       expect(new Set(rows.map(row => row.label)).size).toBe(rows.length);
     });
 
+    it('ends a compared day that starts after a skipped midnight at its own end, not an hour into the range', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        hitOn(scope, '2026-09-07T03:10:00Z'),
+        hitOn(scope, '2026-09-06T09:10:00Z'),
+      ]);
+
+      const rows = await paired(scope, {
+        tz: 'America/Santiago',
+        date_from: '2026-09-07',
+        date_to: '2026-09-07',
+        compare: 'previous_period',
+      });
+
+      expect(rows).toHaveLength(24);
+      expect(pairs(rows).slice(0, 2)).toEqual([
+        ['2026-09-07 00:00:00', 1, null, null],
+        ['2026-09-07 01:00:00', 0, '2026-09-06 01:00:00', 0],
+      ]);
+      expect(rows.every(row => row.label.startsWith('2026-09-07'))).toBe(true);
+    });
+
     it('pairs exact instants by the time elapsed since the start', async () => {
       const scope = createScope();
       await ingestEvents(env, [
