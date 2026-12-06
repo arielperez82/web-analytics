@@ -8,13 +8,11 @@ type Rows = readonly Record<string, unknown>[] | undefined;
 const fakeDeps = (
   rowsFor: (url: URL) => Rows,
   engagementFor: (url: URL) => Rows = () => undefined,
-  now: () => Date = () => new Date("2026-11-18T15:20:00Z"),
 ): { readonly deps: ProxyDeps; readonly urls: URL[] } => {
   const urls: URL[] = [];
   const deps: ProxyDeps = {
     tinybird: { host: "http://tb.test", token: "t" },
     tenantId: "acme",
-    now,
     fetch: async (url) => {
       const parsed = new URL(String(url));
       urls.push(parsed);

@@ -168,7 +168,7 @@ describe("proxyEndpoint", () => {
     );
 
     it("leaves an open exact window open, so the pipe closes it on its own clock", async () => {
-      const { deps, calls } = createFakeDeps({ now: () => new Date("2026-11-18T16:20:00Z") });
+      const { deps, calls } = createFakeDeps();
       await proxyEndpoint(request("top_pages", "from_at=2026-11-17T17:00:00Z&tz=UTC&compare=previous_week"), deps);
       expect(Object.fromEntries(sentQuery(calls))).toEqual({ from_at: "2026-11-17T17:00:00Z", tz: "UTC", tenant_id: TENANT, compare: "previous_week" });
     });
@@ -403,7 +403,6 @@ describe("proxyEndpoint", () => {
       const calls: string[] = [];
       const deps: ProxyDeps = {
         tinybird: { host: "http://tb.test", token: "[REDACTED:API key param]" },
-        now: () => new Date("2026-11-18T10:20:00Z"),
         fetch: async (url) => {
           calls.push(String(url));
           return new Response(JSON.stringify({ data: [] }), { status: 200 });
@@ -437,7 +436,6 @@ describe("proxyEndpoint", () => {
 
     const refusedBy = (status: number, body: string): ProxyDeps => ({
       tinybird: { host: "http://tb.test", token: "secret-token" },
-      now: () => new Date("2026-11-18T10:20:00Z"),
       fetch: async () => new Response(body, { status }),
     });
     const refusedWith = (status: number, error: unknown): ProxyDeps => refusedBy(status, JSON.stringify({ error }));
