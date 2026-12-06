@@ -764,10 +764,11 @@ const aroundPeriodSql = (period: "current" | "previous"): string =>
   `(timestamp >= (SELECT ${period}_start_at - INTERVAL 1 DAY FROM date_calculations)
                 AND timestamp < (SELECT ${period}_end_at + INTERVAL 1 DAY FROM date_calculations))`;
 
-const dailySessionsSql = (period: "current" | "previous"): string => `
+/** One row per session that began inside a period, placed by its first page view: on its local day, or in its hour. */
+const periodSessionsSql = (period: Period, placement: "date" | "k"): string => `
         SELECT
             '${period}' AS period,
-            toDate(toTimeZone(min(timestamp), ${tzSql})) AS date,
+            ${placement === "date" ? `toDate(toTimeZone(min(timestamp), ${tzSql}))` : stepOfSql("min(timestamp)", period)} AS ${placement},
             toUInt32(max(timestamp)) - toUInt32(min(timestamp)) AS duration_sec,
             toUInt8(count() = 1 AND (tenant_id, session_id) NOT IN (SELECT tenant_id, session_id FROM engaged_sessions)) AS is_bounce
         FROM analytics_hits
@@ -830,12 +831,12 @@ ${comparedWindowSql}
     node({
       name: "current_sessions",
       description: "One row per session that began inside the range, dated by its first page view",
-      sql: dailySessionsSql("current"),
+      sql: periodSessionsSql("current", "date"),
     }),
     node({
       name: "previous_sessions",
       description: "One row per session that began inside the compared period, dated by its first page view",
-      sql: dailySessionsSql("previous"),
+      sql: periodSessionsSql("previous", "date"),
     }),
     node({
       name: "per_day",
@@ -904,34 +905,31 @@ ${comparedWindowSql}
 export type DailyEngagementSeriesParams = InferParams<typeof dailyEngagementSeries>;
 export type DailyEngagementSeriesOutput = InferOutputRow<typeof dailyEngagementSeries>;
 
-const BUCKET_HOURS_SQL = "greatest({{ Int32(bucket_hours, 1) }}, 1)";
-
 /**
- * Hourly engagement series - bounce rate and average session length per bucket of bucket_hours
- * between two instants, from the raw hits and events, for the same windows as hourly_series. A
- * session belongs to the bucket of its first page view and counts once; one that began before the
- * window is left out rather than counted by its tail. Bots are left out unless include_bots=1.
+ * Hourly engagement series - bounce rate and average session length per bucket of hours, over the same windows,
+ * buckets and labels as hourly_series, from the raw hits and events. A session belongs to the bucket of its first
+ * page view and counts once; one that began before the window is left out rather than counted by its tail. A
+ * comparing request reads the compared window the same way on its own. Bots are left out unless include_bots=1.
  */
 export const hourlyEngagementSeries = defineEndpoint("hourly_engagement_series", {
   description:
-    "Bounce rate (percent) and average session seconds per bucket of bucket_hours (default 1) between two instants (from_at inclusive, to_at exclusive, ISO 8601, buckets start at from_at) over at most 744 buckets, from the raw hits, with each session in the bucket of its first page view. Bots excluded unless include_bots=1",
+    "Bounce rate (percent) and average session seconds per bucket of hours, over the same windows, buckets and labels as hourly_series, from the raw hits, with each session in the bucket of its first page view. With compare (or the compared bounds) each bucket also carries the same slot of the compared period, as previous_*. Bots excluded unless include_bots=1",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
       name: "date_calculations",
       description: "The window and bucket size, refused when the bucket is not 1 to 24 hours or the window holds more than 744 buckets",
-      sql: `
-        WITH
-            {% if defined(from_at) %} parseDateTimeBestEffort({{ String(from_at, description="First instant, inclusive, ISO 8601 such as 2026-11-10T05:00:00Z") }}, 'UTC') {% else %} toStartOfDay(now('UTC')) {% end %} AS requested_start,
-            {% if defined(to_at) %} parseDateTimeBestEffort({{ String(to_at, description="Last instant, exclusive, ISO 8601") }}, 'UTC') {% else %} requested_start + INTERVAL 1 DAY {% end %} AS requested_end
-        SELECT
-            requested_start
-                + throwIf({{ Int32(bucket_hours, 1, description="Hours per bucket from 1 to 24, counted from from_at") }} < 1 OR {{ Int32(bucket_hours, 1) }} > 24, 'bucket_hours must be between 1 and 24')
-                + throwIf(ceil(dateDiff('hour', requested_start, requested_end) / ${BUCKET_HOURS_SQL}) > 744, 'An hourly series covers at most 744 buckets') AS current_start_at,
-            requested_end AS current_end_at,
-            current_start_at - INTERVAL 1 DAY AS lookup_start_at,
-            current_end_at + INTERVAL 1 DAY AS lookahead_end_at
-      `,
+      sql: hourWindowSql,
+    }),
+    node({
+      name: "hour_steps",
+      description: "Every hour of the window with the slot it belongs to",
+      sql: hourStepsSql,
+    }),
+    node({
+      name: "hour_slots",
+      description: "Every slot with its start and its local label",
+      sql: hourSlotsSql,
     }),
     node({
       name: "engaged_sessions",
@@ -940,81 +938,98 @@ export const hourlyEngagementSeries = defineEndpoint("hourly_engagement_series",
         SELECT DISTINCT tenant_id, session_id
         FROM analytics_events
         WHERE action NOT IN ('page_hit', 'web_vital')
-            AND timestamp >= (SELECT lookup_start_at FROM date_calculations)
-            AND timestamp < (SELECT lookahead_end_at FROM date_calculations)${tenantScopeSql}
+            AND (${aroundPeriodSql("current")}
+                {% if ${isComparingSql} %} OR ${aroundPeriodSql("previous")} {% end %})${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Filter by domain") }}
             {% end %}
       `,
     }),
     node({
-      name: "sessions",
-      description: "One row per session that began inside the window, placed in the bucket of its first page view",
-      sql: `
-        SELECT
-            toDateTime(toUInt32((SELECT current_start_at FROM date_calculations)) + intDiv(toUInt32(min(timestamp)) - toUInt32((SELECT current_start_at FROM date_calculations)), 3600 * ${BUCKET_HOURS_SQL}) * 3600 * ${BUCKET_HOURS_SQL}, 'UTC') AS hour,
-            toUInt32(max(timestamp)) - toUInt32(min(timestamp)) AS duration_sec,
-            toUInt8(count() = 1 AND (tenant_id, session_id) NOT IN (SELECT tenant_id, session_id FROM engaged_sessions)) AS is_bounce
-        FROM analytics_hits
-        WHERE timestamp >= (SELECT lookup_start_at FROM date_calculations)
-            AND timestamp < (SELECT lookahead_end_at FROM date_calculations)
-            {% if Int32(include_bots, 0) != 1 and String(device, '') != 'bot' %}
-            AND is_bot = 0
-            {% end %}${tenantScopeSql}
-            {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
-            {% end %}${crossFilters}
-        GROUP BY session_id, tenant_id, domain
-        HAVING min(timestamp) >= (SELECT current_start_at FROM date_calculations)
-            AND min(timestamp) < (SELECT current_end_at FROM date_calculations)
-      `,
+      name: "current_sessions",
+      description: "One row per session that began inside the window, in the hour of its first page view",
+      sql: periodSessionsSql("current", "k"),
     }),
     node({
-      name: "per_hour",
+      name: "previous_sessions",
+      description: "One row per session that began inside the compared window, in the hour of its first page view",
+      sql: periodSessionsSql("previous", "k"),
+    }),
+    node({
+      name: "per_slot",
       sql: `
         SELECT
-            hour,
+            s.period AS period,
+            s.day_offset AS day_offset,
+            s.bucket AS bucket,
+            s.occurrence AS occurrence,
             count() AS session_count,
-            sum(is_bounce) AS bounces,
-            sum(duration_sec) AS duration_total
-        FROM sessions
-        GROUP BY hour
-      `,
-    }),
-    node({
-      name: "hours",
-      description: "Every bucket of the range, so quiet buckets show no sessions and no rates",
-      sql: `
-        SELECT arrayJoin(arrayMap(x -> toDateTime(x), range(toUInt32((SELECT current_start_at FROM date_calculations)), toUInt32((SELECT current_end_at FROM date_calculations)), toUInt32(3600 * ${BUCKET_HOURS_SQL})))) AS hour
+            sum(x.is_bounce) AS bounces,
+            sum(x.duration_sec) AS duration_total
+        FROM hour_steps s
+        INNER JOIN (
+            SELECT * FROM current_sessions
+            {% if ${isComparingSql} %} UNION ALL SELECT * FROM previous_sessions {% end %}
+        ) x ON s.period = x.period AND s.k = x.k
+        GROUP BY period, day_offset, bucket, occurrence
       `,
     }),
     node({
       name: "endpoint",
       sql: `
         SELECT
-            h.hour AS hour,
-            p.session_count AS session_count,
-            if(p.session_count = 0, NULL, round(p.bounces * 100.0 / p.session_count, 2)) AS bounce_rate_percent,
-            if(p.session_count = 0, NULL, round(p.duration_total * 1.0 / p.session_count, 2)) AS avg_session_sec
-        FROM hours h
-        LEFT JOIN per_hour p ON h.hour = p.hour
-        ORDER BY hour
+            if(c.present = 1, toTimeZone(c.start_at, 'UTC'), NULL) AS hour,
+            if(c.present = 1, c.label, ${missingSlotLabelSql("keys")}) AS label,
+            if(c.present = 1, cv.session_count, NULL) AS session_count,
+            if(c.present = 1, ${bounceRateSql("cv")}, NULL) AS bounce_rate_percent,
+            if(c.present = 1, ${avgSessionSql("cv")}, NULL) AS avg_session_sec,
+            {% if ${isComparingSql} %}
+            if(p.present = 1, toTimeZone(p.start_at, 'UTC'), NULL) AS previous_hour,
+            if(p.present = 1, p.label, NULL) AS previous_label,
+            if(p.present = 1, pv.session_count, NULL) AS previous_session_count,
+            if(p.present = 1, ${bounceRateSql("pv")}, NULL) AS previous_bounce_rate_percent,
+            if(p.present = 1, ${avgSessionSql("pv")}, NULL) AS previous_avg_session_sec
+            {% else %}
+            CAST(NULL AS Nullable(DateTime('UTC'))) AS previous_hour,
+            CAST(NULL AS Nullable(String)) AS previous_label,
+            CAST(NULL AS Nullable(UInt64)) AS previous_session_count,
+            CAST(NULL AS Nullable(Float64)) AS previous_bounce_rate_percent,
+            CAST(NULL AS Nullable(Float64)) AS previous_avg_session_sec
+            {% end %}
+        FROM (SELECT DISTINCT day_offset, bucket, occurrence FROM hour_slots) keys
+        LEFT JOIN (SELECT *, toUInt8(1) AS present FROM hour_slots WHERE period = 'current') c ON ${sameSlotSql("keys", "c")}
+        LEFT JOIN (SELECT * FROM per_slot WHERE period = 'current') cv ON ${sameSlotSql("keys", "cv")}
+        {% if ${isComparingSql} %}
+        LEFT JOIN (SELECT *, toUInt8(1) AS present FROM hour_slots WHERE period = 'previous') p ON ${sameSlotSql("keys", "p")}
+        LEFT JOIN (SELECT * FROM per_slot WHERE period = 'previous') pv ON ${sameSlotSql("keys", "pv")}
+        {% end %}
+        ORDER BY keys.day_offset, keys.bucket, keys.occurrence
       `,
     }),
   ],
   params: {
     tenant_id: tenantParam,
     domain: p.string().optional().describe("Filter by domain"),
-    from_at: p.string().optional().describe("First instant, inclusive, ISO 8601 such as 2026-11-10T05:00:00Z; defaults to the start of today (UTC)"),
-    to_at: p.string().optional().describe("Last instant, exclusive, ISO 8601; at most 744 buckets after from_at"),
-    bucket_hours: p.int32().optional(1).describe("Hours per bucket, 1 to 24; buckets start at from_at, so the last one may be shorter"),
+    date_from: p.string().optional().describe("First day, inclusive, read in tz"),
+    date_to: p.string().optional().describe("Last day, inclusive, read in tz"),
+    from_at: p.string().optional().describe("First instant, inclusive, ISO 8601 such as 2026-11-10T05:00:00Z; replaces the days"),
+    to_at: p.string().optional().describe("Last instant, exclusive, ISO 8601; the end of the current hour when missing"),
+    bucket_hours: p.int32().optional().describe("Hours per bucket, 1 to 24; from local midnight for days, from from_at for instants, so the last one may be shorter"),
     ...crossFilterParams,
+    ...tzParam,
+    ...compareWindowParams,
   },
   output: {
-    hour: t.dateTime(),
-    session_count: t.uint64(),
+    hour: t.dateTime().nullable(),
+    label: t.string(),
+    session_count: t.uint64().nullable(),
     bounce_rate_percent: t.float64().nullable(),
     avg_session_sec: t.float64().nullable(),
+    previous_hour: t.dateTime().nullable(),
+    previous_label: t.string().nullable(),
+    previous_session_count: t.uint64().nullable(),
+    previous_bounce_rate_percent: t.float64().nullable(),
+    previous_avg_session_sec: t.float64().nullable(),
   },
 });
 

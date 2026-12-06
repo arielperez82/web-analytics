@@ -219,6 +219,122 @@ describe.concurrent('hourly engagement series', () => {
     expect(bounce(rows)).toEqual(hourly({ 9: 0 }));
   });
 
+  describe('compared with another period', () => {
+    type Paired = Row & {
+      label: string;
+      previous_label: string | null;
+      previous_session_count: number | string | null;
+      previous_bounce_rate_percent: number | string | null;
+      previous_avg_session_sec: number | string | null;
+    };
+
+    const visitAt = (scope: Scope, pages: readonly number[], at: string) => {
+      const sessionId = crypto.randomUUID();
+      return pages.map(offsetSeconds =>
+        createPageHitEvent({
+          ...scope,
+          pathname: `/page-${String(offsetSeconds)}`,
+          sessionId,
+          offsetSeconds,
+          now: new Date(Date.parse(at) + 60_000),
+        })
+      );
+    };
+
+    const orNull = (value: number | string | null) =>
+      value === null ? null : Number(value);
+
+    const paired = (scope: Scope, params: Readonly<Record<string, string>>) =>
+      waitForRow(
+        () =>
+          pipeRows<Paired>(env, 'hourly_engagement_series', {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            ...params,
+          }),
+        rows => rows.some(row => Number(row.previous_session_count) > 0)
+      );
+
+    const pairs = (rows: readonly Paired[]) =>
+      rows.map(row => [
+        row.label,
+        orNull(row.session_count),
+        orNull(row.bounce_rate_percent),
+        orNull(row.avg_session_sec),
+        row.previous_label,
+        orNull(row.previous_session_count),
+        orNull(row.previous_bounce_rate_percent),
+        orNull(row.previous_avg_session_sec),
+      ]);
+
+    it('pairs the hours of the spring-forward day with the same local hours the day before', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        ...visitAt(scope, [0, 30], '2026-03-29T01:10:00Z'),
+        ...visitAt(scope, [0], '2026-03-28T01:10:00Z'),
+      ]);
+
+      const rows = await paired(scope, {
+        tz: 'Europe/Madrid',
+        date_from: '2026-03-29',
+        date_to: '2026-03-29',
+        compare: 'previous_period',
+      });
+
+      expect(rows).toHaveLength(24);
+      expect(pairs(rows).slice(1, 4)).toEqual([
+        [
+          '2026-03-29 01:00:00',
+          0,
+          null,
+          null,
+          '2026-03-28 01:00:00',
+          0,
+          null,
+          null,
+        ],
+        [
+          '2026-03-29 02:00:00',
+          null,
+          null,
+          null,
+          '2026-03-28 02:00:00',
+          1,
+          100,
+          0,
+        ],
+        ['2026-03-29 03:00:00', 1, 0, 30, '2026-03-28 03:00:00', 0, null, null],
+      ]);
+    });
+
+    it('reads the compared window as the window is read: no tail of an earlier session, all of a late one', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        ...visitAt(scope, [0, 120], '2026-11-16T15:59:00Z'),
+        ...visitAt(scope, [0, 240], '2026-11-17T15:58:00Z'),
+      ]);
+
+      const rows = await paired(scope, {
+        from_at: '2026-11-17T16:00:00Z',
+        to_at: '2026-11-18T16:00:00Z',
+        compare: 'previous_period',
+      });
+
+      expect(pairs(rows).filter(row => row[5] !== 0 || row[1] !== 0)).toEqual([
+        [
+          '2026-11-18 15:00:00',
+          0,
+          null,
+          null,
+          '2026-11-17 15:00:00',
+          1,
+          0,
+          240,
+        ],
+      ]);
+    });
+  });
+
   it('refuses a bucket size outside 1 to 24 hours', async () => {
     const scope = createScope();
 
