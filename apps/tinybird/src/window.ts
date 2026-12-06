@@ -16,7 +16,10 @@ export const windowParams = {
   to_at: p.string().optional().describe("Last instant, exclusive, ISO 8601; the end of the current hour when missing"),
 };
 
+export const TO_AT_ALONE_ERROR = "to_at ends an exact window, so it needs from_at";
+
 export const currentWindowSql = `
+            {% if defined(to_at) and not defined(from_at) %} {{ custom_error({'error': '${TO_AT_ALONE_ERROR}'}) }} {% end %}
             {% if defined(from_at) %} parseDateTimeBestEffort(${FROM_AT}, 'UTC') {% else %} toDateTime(current_start, ${tzSql}) {% end %} AS current_start_at,
             {% if defined(from_at) %} {% if defined(to_at) %} parseDateTimeBestEffort(${TO_AT}, 'UTC') {% else %} addHours(toStartOfHour(now('UTC')), 1) {% end %} {% else %} toDateTime(current_end + 1, ${tzSql}) {% end %} AS current_end_at`;
 

@@ -342,4 +342,15 @@ describe.concurrent('hourly engagement series', () => {
       /bucket_hours/
     );
   });
+
+  it('refuses an end instant without a start instead of reading the default days', async () => {
+    const scope = createScope();
+
+    await expect(
+      pipeRows(env, 'hourly_engagement_series', {
+        tenant_id: scope.tenantId,
+        to_at: '2026-11-17T00:00:00Z',
+      })
+    ).rejects.toThrow(/to_at ends an exact window, so it needs from_at/);
+  });
 });

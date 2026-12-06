@@ -711,6 +711,17 @@ describe.concurrent('hourly series', () => {
     });
   });
 
+  it('refuses an end instant without a start instead of reading the default days', async () => {
+    const scope = createScope();
+
+    await expect(
+      pipeRows(env, 'hourly_series', {
+        tenant_id: scope.tenantId,
+        to_at: '2026-11-17T00:00:00Z',
+      })
+    ).rejects.toThrow(/to_at ends an exact window, so it needs from_at/);
+  });
+
   it('refuses an instant it cannot read instead of returning an empty series', async () => {
     const scope = createScope();
 
