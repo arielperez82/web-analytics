@@ -461,6 +461,16 @@ describe.concurrent('the comparison a request names', () => {
         days('1970-01-01', '1970-01-03'),
       ],
       ['the previous year', 'previous_year', days('1970-06-01', '1970-06-03')],
+      [
+        'the previous period of an exact window',
+        'previous_period',
+        hours('1970-01-01T01:00:00Z', '1970-01-01T03:00:00Z'),
+      ],
+      [
+        'the previous week of an exact window',
+        'previous_week',
+        hours('1970-01-03T00:00:00Z', '1970-01-03T02:00:00Z'),
+      ],
     ])(
       '%s of a range that would start before 1970',
       async (_name, compare, current) => {
