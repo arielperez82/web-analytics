@@ -406,6 +406,38 @@ describe.concurrent('daily engagement series', () => {
       ]);
     });
 
+    it('decides whether a session bounced within its own period, so comparing cannot change it', async () => {
+      const scope = createScope();
+      const sessionId = crypto.randomUUID();
+      await ingestEvents(env, [
+        createPageHitEvent({
+          ...scope,
+          pathname: '/',
+          sessionId,
+          now: new Date('2026-11-16T12:00:00Z'),
+        }),
+        createCustomEvent({
+          ...scope,
+          action: 'link_click',
+          sessionId,
+          now: new Date('2026-11-08T12:00:00Z'),
+        }),
+      ]);
+      const day = { date_from: '2026-11-16', date_to: '2026-11-16' };
+      const seen = (data: readonly Paired[]) =>
+        data.some(row => Number(row.session_count) > 0);
+
+      const alone = await paired(scope, day, seen);
+      const compared = await paired(
+        scope,
+        { ...day, compare: 'previous_week' },
+        seen
+      );
+
+      expect(bounce(alone)).toEqual([100]);
+      expect(bounce(compared)).toEqual([100]);
+    });
+
     it('refuses an exact window, which a day series cannot read', async () => {
       const scope = createScope();
 
