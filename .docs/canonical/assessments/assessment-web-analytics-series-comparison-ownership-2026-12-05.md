@@ -3,7 +3,7 @@ type: assessment
 endeavor: web-analytics
 subject: series-comparison-ownership
 date: 2026-12-05
-status: draft
+status: decided
 ---
 
 <!-- markdownlint-disable MD013 MD024 MD025 MD036 -- the panel's rounds are kept verbatim -->
@@ -282,6 +282,8 @@ The corrected tests are in the recommendations below.
 - **Perform:** the implementing agent, test first.
 - **Input:** the panel.
 - **Decide:** the owner, on the destination (B) and the staging.
+
+**Decision (2026-12-06):** the owner approved option B with the staging as recommended, and chose not to add `compared_window` to the proxy for now. The series pipes already return the compared day or hour on each row.
 
 ## Recommendations
 
