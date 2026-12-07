@@ -242,3 +242,26 @@ Owner rulings of 2026-12-06 are marked "Owner". The SHAs are from before the pla
 | S7  | Fixed: the allowed-endpoint proxy cases are one parameterized table.                                               | `83c2478` |
 | S8  | Not chosen (owner).                                                                                                | —         |
 | S9  | Not chosen (owner).                                                                                                | —         |
+
+## Review: pipe-owns-range, round 3
+
+- Range `14d5b33..f3cdadb`, the round 2 remediation.
+- Scope **diff**, chosen automatically by `select-review-panel.ts` (risk low, no sensitive paths). Pass 1 only:
+  - code-reviewer (Codex)
+  - test-quality-reviewer (Codex)
+  - security-assessor (Claude)
+- Run from the `agents-and-skills` checkout, because the installed skill copy has no `zod`.
+- DCHK: semgrep and secret-scan clean. eslint flagged the loader test (F31). mutation-gate did not run.
+- Threat model: no declarations, so no mechanisms. The verify bucket was empty, so the verifier did not run.
+- Round diff: `review-round-diff` reports that it is turned off in this environment.
+- Severity: the seats gave none, so the severities in the evidence are the orchestrator's.
+
+| ID  | Agents     | Finding                                                                                       | Location                                           | Disposition                                                                                  | Commit    |
+| --- | ---------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------- | --------- |
+| F27 | CR, TQ     | Comparing a two-hour spring change (Antarctica/Troll) lists compared-only hours out of order. | `apps/tinybird/src/hour-slots.ts:121`              | Won't fix: only Troll, a research station, changes its clocks by two hours.                  | —         |
+| F28 | CR, TQ, SA | An `as_of` or `to_at` before `from_at` gave an empty hourly series.                           | `apps/tinybird/src/hour-slots.ts:50`               | Fixed: refused as "An exact window must end after it starts" and relayed as a 400.           | `4e8d26e` |
+| F29 | TQ         | The shared-now test passed when each pipe call read the clock.                                | `apps/dashboard/src/lib/series-loader.test.ts:173` | Fixed: the clock moves on between reads. The per-call mutation now fails the test.           | `ed0bd67` |
+| F30 | TQ         | The bounce tests passed with the compared engagement read removed.                            | `acceptance/tinybird/*-engagement-series`          | Fixed: an engaged compared session is pinned at 0%. Removing that read now fails both tests. | `4aeb925` |
+| F31 | CR         | The loader test failed import-sort and unused-variable lint (follow-up: off the story goal).  | `apps/dashboard/src/lib/series-loader.test.ts:1`   | Fixed with F29.                                                                              | `ed0bd67` |
+
+Overall: ❌ **Fail** before remediation (4 Fix Required). Every item now has a disposition.
