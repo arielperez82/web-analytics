@@ -48,8 +48,15 @@ export const stepOfSql = (moment: string, period: Period): string => `
                     toUInt64(intDiv(toUInt32(${moment}) - toUInt32(${localMidnightSql(`toDate(${moment}, ${tzSql})`)}), ${SECONDS_PER_HOUR})))
                 {% end %}`;
 
+/**
+ * range() over a count that waits on the window checks, so a window that ends before it starts is refused instead
+ * of its negative count wrapping to an array too large to build, and that never goes below zero.
+ */
+const checkedRangeSql = (count: string): string =>
+  `range(toUInt64(greatest(0, ${count})) * toUInt64(checked_bucket_size > 0))`;
+
 const hoursFromSql = (from: string, to: string): string =>
-  `range(toUInt64(greatest(0, ceil(dateDiff('second', ${from}, ${to}) / ${SECONDS_PER_HOUR}))) * toUInt64(checked_bucket_size > 0))`;
+  checkedRangeSql(`ceil(dateDiff('second', ${from}, ${to}) / ${SECONDS_PER_HOUR})`);
 
 const periodStepsSql = (period: Period): string => `
             SELECT
@@ -67,7 +74,7 @@ const periodStepsSql = (period: Period): string => `
                 {% if defined(from_at) %} arrayMap(h -> (toInt64(0), toUInt64(h)), ${hoursFromSql(`${period}_start_at`, `${period}_end_at`)})
                 {% else %} arrayFlatten(arrayMap(d -> arrayMap(h -> (toInt64(d), toUInt64(h)),
                     ${hoursFromSql(localMidnightSql(`toDate(${period}_start_at, ${tzSql}) + d`), localMidnightSql(`toDate(${period}_start_at, ${tzSql}) + d + 1`))}),
-                    range(toUInt64(greatest(0, dateDiff('day', current_start, current_end) + 1)) * toUInt64(checked_bucket_size > 0))))
+                    ${checkedRangeSql("dateDiff('day', current_start, current_end) + 1")}))
                 {% end %} AS k`;
 
 /**
