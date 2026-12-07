@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 15
     services:
       tinybird:
-        image: tinybirdco/tinybird-local:latest
+        image: tinybirdco/tinybird-local@sha256:37170ddc9643fdcc6ba387230aeac1258b5807f024c329373185db6fe8fe1ebd
         ports:
           - 7181:7181
     steps:
@@ -44,7 +44,7 @@ jobs:
     timeout-minutes: 15
     services:
       tinybird:
-        image: tinybirdco/tinybird-local:latest
+        image: tinybirdco/tinybird-local@sha256:37170ddc9643fdcc6ba387230aeac1258b5807f024c329373185db6fe8fe1ebd
         ports:
           - 7181:7181
     steps:
@@ -74,7 +74,7 @@ jobs:
       options: --ipc=host
     services:
       tinybird:
-        image: tinybirdco/tinybird-local:latest
+        image: tinybirdco/tinybird-local@sha256:37170ddc9643fdcc6ba387230aeac1258b5807f024c329373185db6fe8fe1ebd
         ports:
           - 7181:7181
     steps:
