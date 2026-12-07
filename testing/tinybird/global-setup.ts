@@ -1,3 +1,6 @@
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
 import type { TestProject } from 'vitest/node';
 
 import { buildSdkLocal, runTb } from './helpers/tb-cli';
@@ -13,6 +16,10 @@ declare module 'vitest' {
 }
 
 const LOCAL_URL = process.env.TB_LOCAL_URL ?? 'http://localhost:7181';
+
+const START_TINYBIRD_LOCAL = fileURLToPath(
+  new URL('../../scripts/tinybird-local-start.sh', import.meta.url)
+);
 
 const localAnswers = async (): Promise<boolean> =>
   fetch(`${LOCAL_URL}/tokens`).then(
@@ -37,7 +44,8 @@ export default async function globalSetup(
   const teardown = await manageTinybirdLocal({
     enabled: process.env.MANAGE_TB_LOCAL === '1' && !process.env.TB_HOST,
     isRunning: localAnswers,
-    start: () => runTb(['local', 'start']),
+    start: () =>
+      execFileSync(START_TINYBIRD_LOCAL, ['--daemon'], { stdio: 'inherit' }),
     stop: () => runTb(['local', 'stop']),
     waitUntilReady: async () => {
       await waitForRow(

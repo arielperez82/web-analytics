@@ -9,7 +9,7 @@ const probe = async ({ host, token }: TinybirdEnv): Promise<string | null> => {
     });
     return response.ok ? null : `Tinybird responded ${String(response.status)}`;
   } catch {
-    return `Connection refused at ${host}; is Tinybird Local running (tb local start)?`;
+    return `Connection refused at ${host}; is Tinybird Local running (pnpm run tinybird:local:start)?`;
   }
 };
 

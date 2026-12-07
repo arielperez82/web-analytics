@@ -21,6 +21,14 @@ To run a Tinybird-backed suite the way CI does, locally, wrap it in
 the image's healthcheck only works from `/app`, and the job aborts with "service
 container failed to start". `act` is fine for the jobs without a Tinybird service.
 
+CI runs one Tinybird Local build, pinned by digest in
+`.github/workflows/tinybird-local.yml`; `pnpm run check:tinybird-local-image`
+fails any workflow that runs another or an unpinned one. Local runs use the same
+pin: `scripts/ci/with-tinybird-local.sh` runs it, and `pnpm run
+tinybird:local:start` starts `tb local start` on it (tb itself always pulls
+`latest`). To move to a newer build, change the digest in the workflow and run
+the Tinybird suites against it.
+
 ## Operations
 
 Deploying and configuring a real environment: see [ops/runbook.md](ops/runbook.md).

@@ -14,7 +14,11 @@ if [ "$#" -eq 0 ]; then
 fi
 
 readonly PORT=7181
-readonly IMAGE="${TB_LOCAL_IMAGE:-tinybirdco/tinybird-local:latest}"
+image="${TB_LOCAL_IMAGE:-}"
+if [ -z "$image" ]; then
+  image="$("$(dirname "$0")/tinybird-local-image.sh")"
+fi
+readonly IMAGE="$image"
 readonly NAME="tb-local-ci-$$"
 readonly TIMEOUT_SECONDS=180
 
