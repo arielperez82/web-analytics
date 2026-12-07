@@ -1,6 +1,6 @@
 # Review: pipe-owns-range, round 1
 
-- Range `819c712..e782a9e` (18 commits, 28 code files). `819c712` has the same tree as `origin/feat/funnels-hardening`.
+- Range `c6f5305..2f11547` (18 commits, 28 code files). `c6f5305` has the same tree as `origin/feat/funnels-hardening`.
 - Scope was chosen automatically as **diff**: low risk and no sensitive paths. The blast-radius index reported a
   coverage gap (`fallbackFull: true`), so a full-scope run is still available.
 - Pass 1 seats:
@@ -8,7 +8,7 @@
   - test-quality-reviewer (Codex)
   - security-assessor (Claude)
 - The verifier graded the one verify-bucket finding.
-- Checks run at `e782a9e`:
+- Checks run at `2f11547`:
   - `pnpm test`: pass.
   - Tinybird acceptance: 53 files, 1070 passed, 8 skipped.
   - Dashboard Playwright: 76 passed.
@@ -80,23 +80,23 @@ Each finding was fixed in its own commit.
 
 | ID  | Disposition                                                                                              | Commit    |
 | --- | -------------------------------------------------------------------------------------------------------- | --------- |
-| F1  | Documented as a limitation by the owner's choice: pinned on both Lord Howe changes, noted in both pipes. | `80f67f4` |
-| F2  | Fixed: the hour repeated only on the compared day carries its own offset label.                          | `64cb6cc` |
-| F3  | Fixed: the compared day ends at its own local end.                                                       | `28f9be8` |
-| F4  | Fixed: an exact window whose compared period starts before 1970 is refused.                              | `ee45943` |
-| F5  | Fixed: a lone `to_at` is refused, and the proxy relays the refusal.                                      | `6a73233` |
-| F6  | Fixed: the cap counts buckets as each local day cuts them.                                               | `6f60f42` |
-| F7  | Fixed: both hits are seeded in the current hour.                                                         | `3ea0c7f` |
-| F8  | Fixed: the exact-window pairing is pinned across a Madrid clock change.                                  | `4ed48ef` |
-| F9  | Fixed: explicit pairs, counts and edges per pipe. Mutating the bucket step turns them red.               | `4a60723` |
-| F10 | Fixed: daily and hourly compared metrics now read 3, 2, 1, 4. Swapping the columns turns them red.       | `dbfaf66` |
-| S1  | Fixed: the missing hour's `bar_percent` is null on a quiet day.                                          | `cd028ae` |
-| S2  | Fixed: the relay needs the message itself or `[Error] <message>` at the start of the error.              | `4794f18` |
-| S3  | Fixed: each hourly scan ANDs `checkedWindowSql`, so over-cap refusals end `ExceptionBeforeStart`.        | `4afa9dc` |
+| F1  | Documented as a limitation by the owner's choice: pinned on both Lord Howe changes, noted in both pipes. | `9bad91b` |
+| F2  | Fixed: the hour repeated only on the compared day carries its own offset label.                          | `e28e5d7` |
+| F3  | Fixed: the compared day ends at its own local end.                                                       | `14772d5` |
+| F4  | Fixed: an exact window whose compared period starts before 1970 is refused.                              | `a72a588` |
+| F5  | Fixed: a lone `to_at` is refused, and the proxy relays the refusal.                                      | `c496f07` |
+| F6  | Fixed: the cap counts buckets as each local day cuts them.                                               | `3dd74d5` |
+| F7  | Fixed: both hits are seeded in the current hour.                                                         | `aabb26f` |
+| F8  | Fixed: the exact-window pairing is pinned across a Madrid clock change.                                  | `9e67d00` |
+| F9  | Fixed: explicit pairs, counts and edges per pipe. Mutating the bucket step turns them red.               | `14ed652` |
+| F10 | Fixed: daily and hourly compared metrics now read 3, 2, 1, 4. Swapping the columns turns them red.       | `41721f4` |
+| S1  | Fixed: the missing hour's `bar_percent` is null on a quiet day.                                          | `ec5c1be` |
+| S2  | Fixed: the relay needs the message itself or `[Error] <message>` at the start of the error.              | `1fdaadd` |
+| S3  | Fixed: each hourly scan ANDs `checkedWindowSql`, so over-cap refusals end `ExceptionBeforeStart`.        | `e787d68` |
 
 ## Review: pipe-owns-range, round 2
 
-- Range `819c712..d1bc9ac` (31 commits).
+- Range `c6f5305..34b4664` (31 commits).
 - Mode **full**, by explicit `--mode full`. The classifier alone would have chosen diff (risk low, no sensitive paths,
   blast-radius coverage gap).
 - Briefing 5/5 answered from the handoff and this file (auto mode).
@@ -117,7 +117,7 @@ Each finding was fixed in its own commit.
   - eslint ran with 13 findings. Most are existing `no-restricted-imports`; it ignores `apps/tinybird/src`.
   - ripwire-quality-delta ran with 2 verbosity warnings.
   - eslint-plugin-security, mutation-gate and cognitive-load-check did not run.
-- Checks at `d1bc9ac` (this session, logs in the session scratchpad):
+- Checks at `34b4664` (this session, logs in the session scratchpad):
   - Tinybird acceptance: 53 files, 1084 passed, 8 skipped.
   - `pnpm test`: pass. Its log holds the dashboard's 1121 passed among the per-package totals.
   - Dashboard Playwright: 76 passed.
@@ -131,7 +131,7 @@ Each finding was fixed in its own commit.
 | verify → confirmed  | RA6                                                            |
 | verify → downgraded | RA5, DB1                                                       |
 
-Orchestrator check, read-only on Tinybird Local at `d1bc9ac`:
+Orchestrator check, read-only on Tinybird Local at `34b4664`:
 
 - **F11:** Madrid, 2026-10-26 to 11-25, `bucket_hours=1`. Each pipe returns 745 rows with `previous_period` and 744 without.
 - **F13:** Lord Howe, 2026-04-06 compared with 04-05. Label `2026-04-06 01:00:00` appears twice.
@@ -146,7 +146,7 @@ Orchestrator check, read-only on Tinybird Local at `d1bc9ac`:
   - F12: `PIPE_REFUSALS` has no hourly entry.
   - F15: `engaged_sessions` ORs both look-around windows.
   - F16: the two pipe calls each close an open window with their own `now()`. The loader drops engagement on a span mismatch.
-  - RA1: complexity 30 is the same at `819c712`.
+  - RA1: complexity 30 is the same at `c6f5305`.
 
 ### 🔴 Fix Required (round 2)
 
@@ -178,14 +178,14 @@ Orchestrator check, read-only on Tinybird Local at `d1bc9ac`:
 | S6  | CL                        | ASK    | Share the final hourly pairing SQL (slot joins, synthetic labels, ordering) between counts and engagement. Over 20 lines, so ASK.        |
 | S7  | RA (verifier: confirmed)  | ASK    | Parameterize the five "allows … endpoint" proxy tests (`sonarjs/parameterized-tests`).                                                   |
 | S8  | RA (verifier: downgraded) | ASK    | Ripwire verbosity on the `DAY_CASES` and `HOUR_CASES` fixture tables.                                                                    |
-| S9  | CV                        | ASK    | Round-1 record keeping: mutation runs for F9 and F10 not retained, 1070 at `e782a9e` without a log, per-agent counts and seat IDs mixed. |
+| S9  | CV                        | ASK    | Round-1 record keeping: mutation runs for F9 and F10 not retained, 1070 at `2f11547` without a log, per-agent counts and seat IDs mixed. |
 
 ### 🔵 Observations (round 2)
 
 | ID  | Agent                     | Finding                                                                                                                                  |
 | --- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | O4  | security-assessor         | No findings. S2, S3, F4 and F5 are sound. Every new template parameter is typed or allowlisted, and every new read is tenant-scoped.     |
-| O5  | refactor-assessor         | `proxyEndpoint` cognitive complexity is 30 against a limit of 15. It was already 30 at `819c712`, so this branch did not cause it.       |
+| O5  | refactor-assessor         | `proxyEndpoint` cognitive complexity is 30 against a limit of 15. It was already 30 at `c6f5305`, so this branch did not cause it.       |
 | O6  | data-boundary (downgrade) | The daily series has no day-count ceiling. That predates this branch.                                                                    |
 | O7  | claims-verifier           | PASS WITH WARNINGS. No critical claim contradicted. The F9 and F10 mutation runs did go red this session; only their logs were not kept. |
 
@@ -220,32 +220,32 @@ Owner rulings of 2026-12-06 are marked "Owner". The SHAs are from before the pla
 
 | ID  | Disposition                                                                                                        | Commit    |
 | --- | ------------------------------------------------------------------------------------------------------------------ | --------- |
-| F11 | Fixed: the cap counts the distinct slots of both periods, and every hourly scan waits on that check.               | `4366a9b` |
-| F12 | Fixed: the proxy relays the hourly 744-bucket refusal as a 400 for both hourly pipes.                              | `4282505` |
-| F13 | Fixed: a missing slot's label is the range's day plus the compared slot's local time.                              | `0c5d376` |
-| F14 | Fixed: each day's hours restart at its own local midnight, so a half-hour change shifts only its own day.          | `45d892e` |
-| F15 | Fixed: engaged sessions are tagged with their period, so comparing cannot change a bounce.                         | `0c56d63` |
-| F16 | Fixed (owner, option B): the pipes take `as_of` and the loader sends one to both calls. Fixes the F7 race too.     | `04246ad` |
+| F11 | Fixed: the cap counts the distinct slots of both periods, and every hourly scan waits on that check.               | `23a35e1` |
+| F12 | Fixed: the proxy relays the hourly 744-bucket refusal as a 400 for both hourly pipes.                              | `4da3ecc` |
+| F13 | Fixed: a missing slot's label is the range's day plus the compared slot's local time.                              | `9acad78` |
+| F14 | Fixed: each day's hours restart at its own local midnight, so a half-hour change shifts only its own day.          | `70f5480` |
+| F15 | Fixed: engaged sessions are tagged with their period, so comparing cannot change a bounce.                         | `105b89f` |
+| F16 | Fixed (owner, option B): the pipes take `as_of` and the loader sends one to both calls. Fixes the F7 race too.     | `2caa381` |
 | F17 | Not fixed (owner): no pre-1970 edge cases.                                                                         | —         |
 | F18 | Not fixed (owner): `compared_window` is not exposed through the proxy, and the wrap is pre-1970.                   | —         |
-| F19 | Documented (owner, like Lord Howe) and pinned on both series. Pinning showed the period is also a day short.       | `6ebb677` |
+| F19 | Documented (owner, like Lord Howe) and pinned on both series. Pinning showed the period is also a day short.       | `fce2741` |
 | F20 | Kept (owner): an exact window compared by calendar reads the first occurrence of a repeated wall time.             | —         |
-| F21 | Fixed: hourly rows run in the order they happen, even on a two-hour change.                                        | `d992233` |
-| F22 | Fixed: a feed that is not rows of labelled records is a 502, and a non-numeric metric is left out.                 | `165b890` |
+| F21 | Fixed: hourly rows run in the order they happen, even on a two-hour change.                                        | `01c8e17` |
+| F22 | Fixed: a feed that is not rows of labelled records is a 502, and a non-numeric metric is left out.                 | `91b6e3d` |
 | F23 | Not fixed (owner): the duplicated refusal strings and choices stay on each side of the package boundary.           | —         |
-| F24 | Fixed: every endpoint that reads days in tz says so, funnel and entry and exit pages included (`b840c7e`).         | `f5a896e` |
-| F25 | Fixed: `docs/visitor-counting.md` describes the local-clock hourly pipes and the pipe-side pairing.                | `6d64c19` |
-| F26 | Fixed: repo-relative links, and an "As built" note for `hourBucket`, the relay, `as_of` and the known limits.      | `e62b7cc` |
-| S4  | Fixed: the relay needs a Tinybird delimiter or end of string after the message. The 1970 part was skipped (owner). | `a4472d4` |
-| S5  | Fixed: the loader reads the engagement feed without a `try/catch`.                                                 | `fa7d3df` |
-| S6  | Fixed: both hourly pipes pair their slots through one builder.                                                     | `2a9cc1b` |
-| S7  | Fixed: the allowed-endpoint proxy cases are one parameterized table.                                               | `83c2478` |
+| F24 | Fixed: every endpoint that reads days in tz says so, funnel and entry and exit pages included (`14daed8`).         | `2e96be5` |
+| F25 | Fixed: `docs/visitor-counting.md` describes the local-clock hourly pipes and the pipe-side pairing.                | `afde4b2` |
+| F26 | Fixed: repo-relative links, and an "As built" note for `hourBucket`, the relay, `as_of` and the known limits.      | `fb85d95` |
+| S4  | Fixed: the relay needs a Tinybird delimiter or end of string after the message. The 1970 part was skipped (owner). | `6aa02a0` |
+| S5  | Fixed: the loader reads the engagement feed without a `try/catch`.                                                 | `b98a7de` |
+| S6  | Fixed: both hourly pipes pair their slots through one builder.                                                     | `35f55d6` |
+| S7  | Fixed: the allowed-endpoint proxy cases are one parameterized table.                                               | `bef7dda` |
 | S8  | Not chosen (owner).                                                                                                | —         |
 | S9  | Not chosen (owner).                                                                                                | —         |
 
 ## Review: pipe-owns-range, round 3
 
-- Range `14d5b33..f3cdadb`, the round 2 remediation.
+- Range `22c29ec..5c8ba9d`, the round 2 remediation.
 - Scope **diff**, chosen automatically by `select-review-panel.ts` (risk low, no sensitive paths). Pass 1 only:
   - code-reviewer (Codex)
   - test-quality-reviewer (Codex)
@@ -259,9 +259,9 @@ Owner rulings of 2026-12-06 are marked "Owner". The SHAs are from before the pla
 | ID  | Agents     | Finding                                                                                       | Location                                           | Disposition                                                                                  | Commit    |
 | --- | ---------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------- | --------- |
 | F27 | CR, TQ     | Comparing a two-hour spring change (Antarctica/Troll) lists compared-only hours out of order. | `apps/tinybird/src/hour-slots.ts:121`              | Won't fix: only Troll, a research station, changes its clocks by two hours.                  | —         |
-| F28 | CR, TQ, SA | An `as_of` or `to_at` before `from_at` gave an empty hourly series.                           | `apps/tinybird/src/hour-slots.ts:50`               | Fixed: refused as "An exact window must end after it starts" and relayed as a 400.           | `4e8d26e` |
-| F29 | TQ         | The shared-now test passed when each pipe call read the clock.                                | `apps/dashboard/src/lib/series-loader.test.ts:173` | Fixed: the clock moves on between reads. The per-call mutation now fails the test.           | `ed0bd67` |
-| F30 | TQ         | The bounce tests passed with the compared engagement read removed.                            | `acceptance/tinybird/*-engagement-series`          | Fixed: an engaged compared session is pinned at 0%. Removing that read now fails both tests. | `4aeb925` |
-| F31 | CR         | The loader test failed import-sort and unused-variable lint (follow-up: off the story goal).  | `apps/dashboard/src/lib/series-loader.test.ts:1`   | Fixed with F29.                                                                              | `ed0bd67` |
+| F28 | CR, TQ, SA | An `as_of` or `to_at` before `from_at` gave an empty hourly series.                           | `apps/tinybird/src/hour-slots.ts:50`               | Fixed: refused as "An exact window must end after it starts" and relayed as a 400.           | `80fc0db` |
+| F29 | TQ         | The shared-now test passed when each pipe call read the clock.                                | `apps/dashboard/src/lib/series-loader.test.ts:173` | Fixed: the clock moves on between reads. The per-call mutation now fails the test.           | `55f1fd3` |
+| F30 | TQ         | The bounce tests passed with the compared engagement read removed.                            | `acceptance/tinybird/*-engagement-series`          | Fixed: an engaged compared session is pinned at 0%. Removing that read now fails both tests. | `a88563f` |
+| F31 | CR         | The loader test failed import-sort and unused-variable lint (follow-up: off the story goal).  | `apps/dashboard/src/lib/series-loader.test.ts:1`   | Fixed with F29.                                                                              | `55f1fd3` |
 
 Overall: ❌ **Fail** before remediation (4 Fix Required). Every item now has a disposition.
