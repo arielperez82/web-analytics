@@ -36,7 +36,7 @@ See `web_vitals` folder for example endpoints.
 ## Local development
 
 ```bash
-tb local start        # or: docker run -d -p 7181:7181 tinybirdco/tinybird-local:latest
+pnpm run tinybird:local:start   # tb local start on the build CI pins
 export TINYBIRD_HOST=http://localhost:7181
 export TINYBIRD_TOKEN=$(curl -s localhost:7181/tokens | jq -r .workspace_admin_token)
 pnpm run build:tinybird -- --local   # build into a per-branch Local workspace

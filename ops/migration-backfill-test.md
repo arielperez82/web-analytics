@@ -19,7 +19,7 @@ not a CI test. If it is needed often, script it.
 
 ## Procedure
 
-1. Start Tinybird Local: `tb local start`. It can take several minutes.
+1. Start Tinybird Local on the build CI pins: `pnpm run tinybird:local:start`. It can take several minutes.
    Run it in the background and wait until
    `curl -s -o /dev/null -w '%{http_code}' localhost:7181/tokens` prints
    `200`.
