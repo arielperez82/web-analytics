@@ -43,7 +43,8 @@
     "build:tinybird": "cd apps/tinybird && pnpm exec tinybird build",
     "test:scripts": "vitest run --dir scripts",
     "check:workspace": "tsx scripts/workspace/check-workspace.ts",
-    "check:playwright-image": "tsx scripts/ci/check-playwright-image.ts"
+    "check:playwright-image": "tsx scripts/ci/check-playwright-image.ts",
+    "check:tinybird-local-image": "tsx scripts/ci/check-tinybird-local-image.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

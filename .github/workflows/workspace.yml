@@ -38,3 +38,6 @@ jobs:
 
       - name: Playwright image check
         run: pnpm run check:playwright-image
+
+      - name: Tinybird Local image check
+        run: pnpm run check:tinybird-local-image
