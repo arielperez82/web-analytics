@@ -27,7 +27,7 @@ export const windowParams = {
 
 export const TO_AT_ALONE_ERROR = "to_at ends an exact window, so it needs from_at";
 
-export const BACKWARD_RANGE_ERROR = "The range must end after it starts";
+const BACKWARD_RANGE_ERROR = "The range must end after it starts";
 
 /** Refuses a range that does not end after it starts; zero otherwise. */
 export const backwardRangeCheckSql = (start: string, end: string): string =>
