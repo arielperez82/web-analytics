@@ -244,6 +244,34 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
     }
   );
 
+  it.each([
+    ['hourly_series', { as_of: '2026-11-10T00:30:00Z' }],
+    ['hourly_engagement_series', { as_of: '2026-11-10T00:30:00Z' }],
+    ['hourly_series', { to_at: '2026-11-10T03:00:00Z' }],
+  ])(
+    'passes on %s refusing an exact window that ends before it starts as a 400',
+    async (name, end) => {
+      const scope = createScope();
+      const result = await proxyEndpoint(
+        {
+          name,
+          authenticated: true,
+          query: new URLSearchParams({
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            from_at: '2026-11-10T05:00:00Z',
+            ...end,
+          }),
+        },
+        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+      );
+      expect(result).toEqual({
+        status: 400,
+        body: { error: 'An exact window must end after it starts' },
+      });
+    }
+  );
+
   it('compares an All Time funnel with the stretch before its first data day', async () => {
     const scope = createScope();
     const sessionId = crypto.randomUUID();
