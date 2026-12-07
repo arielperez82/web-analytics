@@ -245,12 +245,34 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
   );
 
   it.each([
-    ['hourly_series', { as_of: '2026-11-10T00:30:00Z' }],
-    ['hourly_engagement_series', { as_of: '2026-11-10T00:30:00Z' }],
-    ['hourly_series', { to_at: '2026-11-10T03:00:00Z' }],
+    [
+      'hourly_series',
+      'an exact window',
+      { from_at: '2026-11-10T05:00:00Z', as_of: '2026-11-10T00:30:00Z' },
+    ],
+    [
+      'hourly_engagement_series',
+      'an exact window',
+      { from_at: '2026-11-10T05:00:00Z', as_of: '2026-11-10T00:30:00Z' },
+    ],
+    [
+      'hourly_series',
+      'an exact window',
+      { from_at: '2026-11-10T05:00:00Z', to_at: '2026-11-10T03:00:00Z' },
+    ],
+    [
+      'hourly_series',
+      'a day range',
+      { date_from: '2026-11-10', date_to: '2026-11-07' },
+    ],
+    [
+      'hourly_engagement_series',
+      'a day range',
+      { date_from: '2026-11-10', date_to: '2026-11-07' },
+    ],
   ])(
-    'passes on %s refusing an exact window that ends before it starts as a 400',
-    async (name, end) => {
+    'passes on %s refusing %s that ends before it starts as a 400',
+    async (name, _range, bounds) => {
       const scope = createScope();
       const result = await proxyEndpoint(
         {
@@ -259,15 +281,14 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
           query: new URLSearchParams({
             tenant_id: scope.tenantId,
             domain: scope.domain,
-            from_at: '2026-11-10T05:00:00Z',
-            ...end,
+            ...bounds,
           }),
         },
         { tinybird: env, fetch: (url, init) => fetch(url, init) }
       );
       expect(result).toEqual({
         status: 400,
-        body: { error: 'An exact window must end after it starts' },
+        body: { error: 'The range must end after it starts' },
       });
     }
   );
