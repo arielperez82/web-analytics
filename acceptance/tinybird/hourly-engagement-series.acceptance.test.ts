@@ -127,6 +127,7 @@ describe.concurrent('hourly engagement series', () => {
   it('decides whether a session bounced within its own period, so comparing cannot change it', async () => {
     const scope = createScope();
     const sessionId = crypto.randomUUID();
+    const engagedBefore = crypto.randomUUID();
     await ingestEvents(env, [
       createPageHitEvent({
         ...scope,
@@ -140,24 +141,50 @@ describe.concurrent('hourly engagement series', () => {
         sessionId,
         now: new Date('2026-11-08T12:10:00Z'),
       }),
+      createPageHitEvent({
+        ...scope,
+        pathname: '/',
+        sessionId: engagedBefore,
+        now: new Date('2026-11-09T12:10:00Z'),
+      }),
+      createCustomEvent({
+        ...scope,
+        action: 'link_click',
+        sessionId: engagedBefore,
+        now: new Date('2026-11-09T12:15:00Z'),
+      }),
     ]);
+    type Compared = Row & {
+      previous_session_count: number | string | null;
+      previous_bounce_rate_percent: number | string | null;
+    };
     const day = (params: Readonly<Record<string, string>> = {}) =>
       waitForRow(
         () =>
-          pipeRows<Row>(env, 'hourly_engagement_series', {
+          pipeRows<Compared>(env, 'hourly_engagement_series', {
             tenant_id: scope.tenantId,
             domain: scope.domain,
             date_from: '2026-11-16',
             date_to: '2026-11-16',
             ...params,
           }),
-        rows => rows.some(row => Number(row.session_count) > 0)
+        rows =>
+          rows.some(row => Number(row.session_count) > 0) &&
+          (params.compare === undefined ||
+            rows.some(row => Number(row.previous_session_count) > 0))
       );
 
+    const compared = await day({ compare: 'previous_week' });
+
     expect(bounce(await day())).toEqual(hourly({ 12: 100 }));
-    expect(bounce(await day({ compare: 'previous_week' }))).toEqual(
-      hourly({ 12: 100 })
-    );
+    expect(bounce(compared)).toEqual(hourly({ 12: 100 }));
+    expect(
+      compared.map(row =>
+        row.previous_bounce_rate_percent === null
+          ? null
+          : Number(row.previous_bounce_rate_percent)
+      )
+    ).toEqual(hourly({ 12: 0 }));
   });
 
   it('puts a session in the bucket of its first page view when buckets span several hours', async () => {
