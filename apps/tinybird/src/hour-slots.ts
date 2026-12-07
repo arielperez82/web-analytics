@@ -9,7 +9,7 @@ const MAX_HOURLY_BARS = 200;
 const HOURS_PER_DAY = 24;
 const WIDE_BUCKET_HOURS = 4;
 const TOO_MANY_BUCKETS = `An hourly series covers at most ${MAX_BUCKETS} buckets`;
-export const BACKWARD_WINDOW = "An exact window must end after it starts";
+export const BACKWARD_WINDOW = "The range must end after it starts";
 
 const BUCKET_HOURS = `{{ Int32(bucket_hours, 1, description="Hours per bucket from 1 to 24; chosen from the span when not given") }}`;
 
@@ -67,7 +67,7 @@ const periodStepsSql = (period: Period): string => `
                 {% if defined(from_at) %} arrayMap(h -> (toInt64(0), toUInt64(h)), ${hoursFromSql(`${period}_start_at`, `${period}_end_at`)})
                 {% else %} arrayFlatten(arrayMap(d -> arrayMap(h -> (toInt64(d), toUInt64(h)),
                     ${hoursFromSql(localMidnightSql(`toDate(${period}_start_at, ${tzSql}) + d`), localMidnightSql(`toDate(${period}_start_at, ${tzSql}) + d + 1`))}),
-                    range(toUInt64(dateDiff('day', current_start, current_end) + 1))))
+                    range(toUInt64(greatest(0, dateDiff('day', current_start, current_end) + 1)) * toUInt64(checked_bucket_size > 0))))
                 {% end %} AS k`;
 
 /**

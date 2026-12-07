@@ -168,7 +168,7 @@ const DAYS_ONLY = "A daily series is read in whole days: give date_from and date
 
 const HOURLY_CAP = "An hourly series covers at most 744 buckets";
 
-const BACKWARD_WINDOW = "An exact window must end after it starts";
+const BACKWARD_WINDOW = "The range must end after it starts";
 
 const PIPE_REFUSALS: Readonly<Record<string, readonly string[]>> = {
   daily_series: [DAYS_ONLY],
