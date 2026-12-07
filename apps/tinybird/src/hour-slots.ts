@@ -1,5 +1,5 @@
 import { tzSql } from "./time-zone";
-import { comparedWindowSql, isComparingSql } from "./window";
+import { backwardRangeCheckSql, comparedWindowSql, isComparingSql } from "./window";
 
 export type Period = "current" | "previous";
 
@@ -9,7 +9,6 @@ const MAX_HOURLY_BARS = 200;
 const HOURS_PER_DAY = 24;
 const WIDE_BUCKET_HOURS = 4;
 const TOO_MANY_BUCKETS = `An hourly series covers at most ${MAX_BUCKETS} buckets`;
-export const BACKWARD_WINDOW = "The range must end after it starts";
 
 const BUCKET_HOURS = `{{ Int32(bucket_hours, 1, description="Hours per bucket from 1 to 24; chosen from the span when not given") }}`;
 
@@ -32,7 +31,7 @@ ${comparedWindowSql},
             {% end %} AS bucket_count,
             bucket_size
                 + throwIf(bucket_count > ${MAX_BUCKETS}, '${TOO_MANY_BUCKETS}')
-                + throwIf(current_end_at <= current_start_at, '${BACKWARD_WINDOW}') AS checked_bucket_size`;
+                + ${backwardRangeCheckSql("current_start_at", "current_end_at")} AS checked_bucket_size`;
 
 
 const localMidnightSql = (day: string): string => `toDateTime(${day}, ${tzSql})`;
