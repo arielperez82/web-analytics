@@ -192,16 +192,26 @@ describe("proxyEndpoint", () => {
     const refusing = (error: string) =>
       createFakeDeps({ fetch: async () => new Response(JSON.stringify({ error: `[Error] ${error}: while executing 'FUNCTION throwIf(...)'` }), { status: 400 }) });
 
-    it.each(["compare needs a window that ends after it starts", "The compared period would start before 1970"])(
-      "passes on the pipe's refusal of a comparison as a 400 with only its message: %s",
-      async (message) => {
-        const { deps } = refusing(message);
-        expect(await proxyEndpoint(request("top_pages", "date_from=2026-11-10&date_to=2026-11-09&compare=previous_period"), deps)).toEqual({
-          status: 400,
-          body: { error: message },
-        });
-      },
-    );
+    it("passes on the pipe's refusal of a comparison as a 400 with only its message", async () => {
+      const message = "The compared period would start before 1970";
+      const { deps } = refusing(message);
+      expect(await proxyEndpoint(request("top_pages", "date_from=1970-01-02&date_to=1970-01-03&compare=previous_period"), deps)).toEqual({
+        status: 400,
+        body: { error: message },
+      });
+    });
+
+    it.each([
+      ["visitor_counts", "date_from=2026-11-10&date_to=2026-11-09"],
+      ["daily_series", "date_from=2026-11-10&date_to=2026-11-09"],
+      ["top_pages", "from_at=2026-11-11T00:00:00Z&to_at=2026-11-10T00:00:00Z"],
+      ["web_vitals_timeseries", "date_from=2026-11-10&date_to=2026-11-09"],
+      ["hourly_series", "date_from=2026-11-10&date_to=2026-11-09"],
+    ])("passes on %s refusing a range that ends before it starts as a 400 with only its message", async (name, range) => {
+      const message = "The range must end after it starts";
+      const { deps } = refusing(message);
+      expect(await proxyEndpoint(request(name, range), deps)).toEqual({ status: 400, body: { error: message } });
+    });
 
     it.each(["hourly_series", "hourly_engagement_series", "top_pages"])(
       "passes on %s refusing an end instant without a start as a 400 with only its message",
@@ -223,8 +233,8 @@ describe("proxyEndpoint", () => {
     });
 
     it("keeps a comparison refusal from a request that did not compare as a plain upstream error", async () => {
-      const { deps } = refusing("compare needs a window that ends after it starts");
-      expect(await proxyEndpoint(request("top_pages", "date_from=2026-11-10&date_to=2026-11-09"), deps)).toEqual({
+      const { deps } = refusing("The compared period would start before 1970");
+      expect(await proxyEndpoint(request("top_pages", "date_from=1970-01-02&date_to=1970-01-03"), deps)).toEqual({
         status: 502,
         body: { error: "Upstream error" },
       });

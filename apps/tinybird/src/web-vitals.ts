@@ -16,7 +16,14 @@ import { tenantParam, tenantScopeSql } from "./tenant";
 import { dashboardToken } from "./tokens";
 import { browserSql, deviceSql } from "./user-agent";
 import { tzParam, tzSql } from "./time-zone";
-import { compareWindowParams, comparedWindowSql, exactRangeSql, isComparingSql, windowParams } from "./window";
+import {
+  backwardRangeCheckSql,
+  compareWindowParams,
+  comparedWindowSql,
+  currentWindowSql,
+  isComparingSql,
+  windowParams,
+} from "./window";
 
 const COMPARING = `defined(include_previous_period) and include_previous_period == 'true'`;
 
@@ -53,6 +60,14 @@ const vitalsCompareWindowNode = () =>
         {% end %}
       `,
   });
+
+/** The window the request asks for, read from compare_window so a range that ends before it starts is refused there. */
+const currentRangeSql = `{% if defined(from_at) or (defined(date_from) and defined(date_to)) %}
+                timestamp >= (SELECT current_start_at FROM compare_window)
+                AND timestamp < (SELECT current_end_at FROM compare_window)
+            {% else %}
+                timestamp >= now() - interval ${DAYS_SQL} day
+            {% end %}`;
 
 const previousWindowRangeSql = `timestamp >= (SELECT previous_start_at FROM compare_window)
             AND timestamp < (SELECT previous_end_at FROM compare_window)`;
@@ -255,6 +270,7 @@ export const webVitalsCurrent = defineEndpoint("web_vitals_current", {
     "Current web vitals metrics with average values, scores, and descriptions. With include_previous_period=true each vital also has its p75 over the comparison window (previous_p75), the change from it in the vital's own unit (p75_change) and in percent (p75_change_percent); all three are null when the vital was not measured then, and the percent also when the earlier p75 was zero",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
+    vitalsCompareWindowNode(),
     node({
       name: "daily_vitals",
       description: "Aggregate web vitals over specified time period",
@@ -274,20 +290,12 @@ export const webVitalsCurrent = defineEndpoint("web_vitals_current", {
             domain,
             tenant_id
         FROM web_vitals_events
-        WHERE {% if defined(from_at) %}
-                ${exactRangeSql}
-            {% elif defined(date_from) and defined(date_to) %}
-                timestamp >= toDateTime(toDate({{ Date(date_from) }}), ${tzSql})
-                AND timestamp < toDateTime(toDate({{ Date(date_to) }}) + 1, ${tzSql})
-            {% else %}
-                timestamp >= now() - interval ${DAYS_SQL} day
-            {% end %}
+        WHERE ${currentRangeSql}
 ${vitalsScopeSql}
         GROUP BY metric_name, domain, tenant_id
         HAVING measurements >= 1
       `,
     }),
-    vitalsCompareWindowNode(),
     node({
       name: "previous_vitals",
       description: "Each vital's p75 over the comparison window (only when include_previous_period is true)",
@@ -436,7 +444,8 @@ export const webVitalsDistribution = defineEndpoint("web_vitals_distribution", {
             current_end,
             previous_start,
             previous_end,
-            period_days
+            period_days,
+${currentWindowSql}
       `,
     }),
     node({
@@ -455,8 +464,8 @@ export const webVitalsDistribution = defineEndpoint("web_vitals_distribution", {
             tenant_id
         FROM web_vitals_events
         WHERE
-            timestamp >= toDateTime(toDate((SELECT current_start FROM date_calculations)), ${tzSql})
-            AND timestamp < toDateTime(toDate((SELECT current_end FROM date_calculations)) + 1, ${tzSql})${tenantScopeSql}
+            timestamp >= (SELECT current_start_at FROM date_calculations)
+            AND timestamp < (SELECT current_end_at FROM date_calculations)${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Domain to filter") }}
             {% end %}${crossFilters}
@@ -714,6 +723,7 @@ export const webVitalsRoutes = defineEndpoint("web_vitals_routes", {
     "Routes with web vitals scores, sortable by performance. With include_previous_period=true each row also has its overall score over the comparison window (previous_overall_score) and the change from it in score points (overall_score_change); both are null when the route had too few measurements then",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
+    vitalsCompareWindowNode(),
     node({
       name: "filtered_vitals",
       sql: `
@@ -733,14 +743,7 @@ export const webVitalsRoutes = defineEndpoint("web_vitals_routes", {
             domain,
             tenant_id
         FROM web_vitals_events
-        WHERE {% if defined(from_at) %}
-                ${exactRangeSql}
-            {% elif defined(date_from) and defined(date_to) %}
-                timestamp >= toDateTime(toDate({{ Date(date_from) }}), ${tzSql})
-                AND timestamp < toDateTime(toDate({{ Date(date_to) }}) + 1, ${tzSql})
-            {% else %}
-                timestamp >= now() - interval ${DAYS_SQL} day
-            {% end %}
+        WHERE ${currentRangeSql}
 ${routeScopeSql}
       `,
     }),
@@ -800,7 +803,6 @@ ${routeScopeSql}
             {% end %}
       `,
     }),
-    vitalsCompareWindowNode(),
     node({
       name: "previous_route_scores",
       description:
@@ -973,6 +975,9 @@ export const webVitalsTimeseries = defineEndpoint("web_vitals_timeseries", {
             {% end %}
             {% if defined(date_to) %}
             AND timestamp < toDateTime(toDate({{ Date(date_to) }}) + 1, ${tzSql})
+            {% end %}
+            {% if defined(date_from) and defined(date_to) %}
+            AND (SELECT ${backwardRangeCheckSql(`toDateTime(toDate({{ Date(date_from) }}), ${tzSql})`, `toDateTime(toDate({{ Date(date_to) }}) + 1, ${tzSql})`)}) = 0
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Domain to filter") }}

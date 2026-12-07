@@ -168,27 +168,25 @@ const DAYS_ONLY = "A daily series is read in whole days: give date_from and date
 
 const HOURLY_CAP = "An hourly series covers at most 744 buckets";
 
-const BACKWARD_WINDOW = "The range must end after it starts";
+const BACKWARD_RANGE = "The range must end after it starts";
 
 const PIPE_REFUSALS: Readonly<Record<string, readonly string[]>> = {
   daily_series: [DAYS_ONLY],
   daily_engagement_series: [DAYS_ONLY],
-  hourly_series: [HOURLY_CAP, BACKWARD_WINDOW],
-  hourly_engagement_series: [HOURLY_CAP, BACKWARD_WINDOW],
+  hourly_series: [HOURLY_CAP],
+  hourly_engagement_series: [HOURLY_CAP],
   funnel: [
     "A funnel covers at most 366 days",
     "steps must be a list of 2 to 8 steps, each exactly one of a path, an event or a list of event conditions, with no step repeating the one before",
   ],
 };
 
-const COMPARE_REFUSALS: readonly string[] = [
-  "compare needs a window that ends after it starts",
-  "The compared period would start before 1970",
-];
+const COMPARE_REFUSALS: readonly string[] = ["The compared period would start before 1970"];
 
 const TO_AT_ALONE = "to_at ends an exact window, so it needs from_at";
 
 const refusalsFor = (name: string, query: URLSearchParams): readonly string[] => [
+  BACKWARD_RANGE,
   ...(PIPE_REFUSALS[name] ?? []),
   ...(query.has("compare") ? COMPARE_REFUSALS : []),
   ...(query.has("to_at") && !query.has("from_at") ? [TO_AT_ALONE] : []),

@@ -27,10 +27,18 @@ export const windowParams = {
 
 export const TO_AT_ALONE_ERROR = "to_at ends an exact window, so it needs from_at";
 
+export const BACKWARD_RANGE_ERROR = "The range must end after it starts";
+
+/** Refuses a range that does not end after it starts; zero otherwise. */
+export const backwardRangeCheckSql = (start: string, end: string): string =>
+  `throwIf(${end} <= ${start}, '${BACKWARD_RANGE_ERROR}')`;
+
+/** The range asked for, as instants; one that does not end after it starts is refused wherever its end is read. */
 export const currentWindowSql = `
             {% if defined(to_at) and not defined(from_at) %} {{ custom_error({'error': '${TO_AT_ALONE_ERROR}'}) }} {% end %}
             {% if defined(from_at) %} parseDateTimeBestEffort(${FROM_AT}, 'UTC') {% else %} toDateTime(current_start, ${tzSql}) {% end %} AS current_start_at,
-            {% if defined(from_at) %} {% if defined(to_at) %} parseDateTimeBestEffort(${TO_AT}, 'UTC') {% else %} ${openWindowEndSql} {% end %} {% else %} toDateTime(current_end + 1, ${tzSql}) {% end %} AS current_end_at`;
+            {% if defined(from_at) %} {% if defined(to_at) %} parseDateTimeBestEffort(${TO_AT}, 'UTC') {% else %} ${openWindowEndSql} {% end %} {% else %} toDateTime(current_end + 1, ${tzSql}) {% end %} AS asked_end_at,
+            asked_end_at + ${backwardRangeCheckSql("current_start_at", "asked_end_at")} AS current_end_at`;
 
 /** A day range that starts before this day starts at the first day with data instead, so All Time covers only the days a site has existed. */
 export const BEFORE_ANY_DATA = "2010-01-01";
@@ -84,8 +92,6 @@ const choiceGuardSql = `
                 {% if defined(compare_from) or defined(compare_to) or defined(compare_from_at) or defined(compare_to_at) %} ${compareError("Give compare or the compared bounds, not both")} {% end %}
                 {% if String(compare) not in ${JSON.stringify(COMPARE_CHOICES).replaceAll('"', "'")} %} ${compareError("compare must be one of previous_period, previous_week, previous_month or previous_year")} {% end %}`;
 
-const ORDER_ERROR = "compare needs a window that ends after it starts";
-
 const BEFORE_1970_ERROR = "The compared period would start before 1970";
 
 const shiftedSql = (start: string, before: string): string => `multiIf(
@@ -103,11 +109,9 @@ const SPAN_SECONDS = "dateDiff('second', current_start_at, current_end_at)";
 const namedStartSql = `
                 {% if defined(from_at) %}
                 toTimeZone(${shiftedSql(`toTimeZone(current_start_at, ${tzSql})`, `toTimeZone(subtractSeconds(current_start_at, ${SPAN_SECONDS}), ${tzSql})`)}, 'UTC')
-                    + throwIf(current_end_at <= current_start_at, '${ORDER_ERROR}')
                     + throwIf(${shiftedSql(`toDateTime64(current_start_at, 0, ${tzSql})`, `subtractSeconds(toDateTime64(current_start_at, 0, ${tzSql}), ${SPAN_SECONDS})`)} < toDateTime64('1970-01-01 00:00:00', 0, 'UTC'), '${BEFORE_1970_ERROR}')
                 {% else %}
                 toDateTime(${comparedDaySql}, ${tzSql})
-                    + throwIf(current_end < current_start, '${ORDER_ERROR}')
                     + throwIf(${comparedDaySql} < toDate32('1970-01-01'), '${BEFORE_1970_ERROR}')
                 {% end %}`;
 

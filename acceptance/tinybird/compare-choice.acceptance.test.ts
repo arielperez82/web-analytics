@@ -451,7 +451,7 @@ describe.concurrent('the comparison a request names', () => {
     ])('%s', async (_name, current) => {
       await expect(
         windowOf({ ...current, compare: 'previous_period' })
-      ).rejects.toThrow(/compare needs a window that ends after it starts/);
+      ).rejects.toThrow(/The range must end after it starts/);
     });
 
     it.each([

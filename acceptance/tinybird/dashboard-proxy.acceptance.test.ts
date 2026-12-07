@@ -190,7 +190,7 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
 
   it.each([
     [
-      'compare needs a window that ends after it starts',
+      'The range must end after it starts',
       { date_from: '2026-11-10', date_to: '2026-11-09' },
     ],
     [
