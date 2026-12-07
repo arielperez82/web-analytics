@@ -9,14 +9,15 @@ const MAX_HOURLY_BARS = 200;
 const HOURS_PER_DAY = 24;
 const WIDE_BUCKET_HOURS = 4;
 const TOO_MANY_BUCKETS = `An hourly series covers at most ${MAX_BUCKETS} buckets`;
+export const BACKWARD_WINDOW = "An exact window must end after it starts";
 
 const BUCKET_HOURS = `{{ Int32(bucket_hours, 1, description="Hours per bucket from 1 to 24; chosen from the span when not given") }}`;
 
 /**
  * The window an hourly series covers and the window it is compared with: whole local days in tz, or the exact
  * instants from_at and to_at, which win when given. The bucket size is the one asked for, else one hour for
- * exact instants or for days that fit in 200 hourly bars, else four hours. A bucket outside 1 to 24 hours or a
- * window of more than 744 buckets is refused.
+ * exact instants or for days that fit in 200 hourly bars, else four hours. A bucket outside 1 to 24 hours, a
+ * window of more than 744 buckets or one that ends before it starts is refused.
  */
 export const hourWindowSql = `
         SELECT
@@ -30,7 +31,8 @@ ${comparedWindowSql},
             {% else %} if(bucket_size = 1, ceil(dateDiff('second', current_start_at, current_end_at) / ${SECONDS_PER_HOUR}), (dateDiff('day', current_start, current_end) + 1) * ceil(${HOURS_PER_DAY} / bucket_size))
             {% end %} AS bucket_count,
             bucket_size
-                + throwIf(bucket_count > ${MAX_BUCKETS}, '${TOO_MANY_BUCKETS}') AS checked_bucket_size`;
+                + throwIf(bucket_count > ${MAX_BUCKETS}, '${TOO_MANY_BUCKETS}')
+                + throwIf(current_end_at <= current_start_at, '${BACKWARD_WINDOW}') AS checked_bucket_size`;
 
 
 const localMidnightSql = (day: string): string => `toDateTime(${day}, ${tzSql})`;
