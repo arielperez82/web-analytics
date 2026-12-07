@@ -49,7 +49,7 @@ export const stepOfSql = (moment: string, period: Period): string => `
                 {% end %}`;
 
 const hoursFromSql = (from: string, to: string): string =>
-  `range(toUInt64(ceil(dateDiff('second', ${from}, ${to}) / ${SECONDS_PER_HOUR})))`;
+  `range(toUInt64(greatest(0, ceil(dateDiff('second', ${from}, ${to}) / ${SECONDS_PER_HOUR}))) * toUInt64(checked_bucket_size > 0))`;
 
 const periodStepsSql = (period: Period): string => `
             SELECT
