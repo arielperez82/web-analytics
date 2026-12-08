@@ -542,6 +542,33 @@ describe("proxyEndpoint", () => {
     expect((await proxyEndpoint(request("next_pages", `pathname=/${"a".repeat(999)}`), deps)).status).toBe(200);
   });
 
+  it.each(["visitor_counts", "engagement", "top_sources", "channels", "conversion_summary", "web_vitals_current"])(
+    "forwards a page in context to %s",
+    async (endpoint) => {
+      const { deps, calls } = createFakeDeps();
+      expect((await proxyEndpoint(request(endpoint, "page=%2Fpricing%2F"), deps)).status).toBe(200);
+      expect(new URL(calls[0]?.url ?? "").searchParams.get("page")).toBe("/pricing/");
+    },
+  );
+
+  it.each([
+    ["one that is not a path", "pricing"],
+    ["an empty one", ""],
+    ["one longer than 1000 characters", `/${"a".repeat(1000)}`],
+  ])("refuses %s as the page in context and never calls Tinybird", async (_label, page) => {
+    const { deps, calls } = createFakeDeps();
+    expect(await proxyEndpoint(request("engagement", new URLSearchParams({ page }).toString()), deps)).toEqual({
+      status: 400,
+      body: { error: "Invalid page" },
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("accepts a page in context of exactly 1000 characters", async () => {
+    const { deps } = createFakeDeps();
+    expect((await proxyEndpoint(request("engagement", `page=/${"a".repeat(999)}`), deps)).status).toBe(200);
+  });
+
   it.each(["0", "1001", "-1", "abc", "1.5", "99999999999"])("rejects limit=%s with 400 and never calls Tinybird", async (limit) => {
     const { deps, calls } = createFakeDeps();
     const result = await proxyEndpoint(request("campaigns", `limit=${limit}`), deps);
