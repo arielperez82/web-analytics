@@ -232,4 +232,20 @@ describe("FunnelBuilder", () => {
     expect(within(step(2)).getByRole("combobox", { name: "Match" })).toBeTruthy();
     expect(within(step(2)).getByRole("textbox", { name: "Values" })).toBeTruthy();
   });
+
+  it("keeps the edited steps and the focused field while the address catches up with what it wrote", async () => {
+    const before = stateWith(wire([{ path: "/a" }, { path: "/b" }]));
+    const { picked, view, user } = renderBuilder(before);
+    const rerender = (state: DashboardState) => view.rerender(<FunnelBuilder state={state} onChange={(next) => picked.push(next)} />);
+
+    await user.clear(field(1, "Page path"));
+    await user.type(field(1, "Page path"), "/x{Enter}");
+    const typedInto = field(1, "Page path");
+    rerender(before);
+
+    expect(field(1, "Page path").value).toBe("/x");
+    rerender(picked.at(-1) ?? before);
+    expect(field(1, "Page path").value).toBe("/x");
+    expect(document.activeElement).toBe(typedInto);
+  });
 });
