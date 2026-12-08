@@ -176,6 +176,33 @@ test('the Speed panel comes last, after the breakdowns, and shows the API vitals
   expect(tops.at(-1)).toBeGreaterThan(Math.max(...tops.slice(0, -1)));
 });
 
+for (const width of [1280, 1920]) {
+  test(`the conversion and breakdown panels sit at most two to a row at ${String(width)}px, so their figures have room`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await stubApi(page, routes);
+    await signIn(page);
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Speed', exact: true })
+    ).toBeVisible();
+
+    for (const grid of await page.locator('main .grid').all()) {
+      const panels = await grid.locator(':scope > *').all();
+      const tops = await Promise.all(
+        panels.map(async panel =>
+          Math.round((await panel.boundingBox())?.y ?? -1)
+        )
+      );
+      const widest = Math.max(
+        ...tops.map(top => tops.filter(other => other === top).length)
+      );
+      expect(tops.length).toBeGreaterThan(1);
+      expect(widest).toBe(2);
+    }
+  });
+}
+
 test('a screen reader hears each change with its sign and unit in words, while the screen keeps the short text', async ({
   page,
 }) => {
