@@ -2,26 +2,21 @@
 
 import { useId, useState } from "react";
 
-import { SegmentedControl, type SegmentedOption } from "@/ds/SegmentedControl";
+import { SegmentedControl } from "@/ds/SegmentedControl";
 import { comparisonWords } from "@/lib/comparison-words";
-import { DEFAULT_PATH_DEPTH, MAX_PATH_DEPTH } from "@/lib/conversion-paths";
+import { DEFAULT_PATH_DEPTH } from "@/lib/conversion-paths";
 import type { DashboardState } from "@/lib/dashboard-state";
 import { describeGoal, type Goal } from "@/lib/goals";
 import type { ComparisonParams, QueryParams } from "@/lib/use-dashboard-state";
 import { useEndpoint } from "@/lib/use-endpoint";
 
 import { ConversionFlow } from "./ConversionFlow";
-import { isPathRow, PathList, type PathRow, PathSteps } from "./PathList";
+import { isPathRow, PATH_DEPTH_OPTIONS, PathList, type PathRow, PathSteps } from "./PathList";
 import { fmt, Panel, Status } from "./ui";
 
 const TITLE = "Paths to conversion";
 const PAGE_SIZE = 100;
 const MAX_ROWS = 1000;
-
-const DEPTH_OPTIONS: readonly SegmentedOption<string>[] = Array.from({ length: MAX_PATH_DEPTH }, (_, index) => ({
-  value: String(index + 1),
-  label: String(index + 1),
-}));
 
 type ConversionPathRow = PathRow & {
   readonly conversions: number;
@@ -138,7 +133,7 @@ export const ConversionPathsReport = ({ goals, goalErrors, state, params, compar
         <SegmentedControl
           label="Pages before the goal"
           value={String(depth)}
-          options={DEPTH_OPTIONS}
+          options={PATH_DEPTH_OPTIONS}
           onChange={(value) => onChange({ ...state, depth: Number(value) })}
         />
       </div>

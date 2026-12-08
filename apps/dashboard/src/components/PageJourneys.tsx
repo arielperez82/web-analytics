@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 
-import { SegmentedControl, type SegmentedOption } from "@/ds/SegmentedControl";
-import { DEFAULT_PATH_DEPTH, MAX_PATH_DEPTH } from "@/lib/conversion-paths";
+import { SegmentedControl } from "@/ds/SegmentedControl";
+import { DEFAULT_PATH_DEPTH } from "@/lib/conversion-paths";
 import type { ComparisonParams, QueryParams } from "@/lib/use-dashboard-state";
 import { useEndpoint } from "@/lib/use-endpoint";
 
-import { isPathRow, PathList, PathSteps } from "./PathList";
+import { isPathRow, PATH_DEPTH_OPTIONS, PathList, PathSteps } from "./PathList";
 import { Panel, Status } from "./ui";
 
 const PAGE_SIZE = 10;
@@ -30,11 +30,6 @@ const DIRECTIONS = {
     caption: "Each session that viewed this page, once: the pages it went on to after its last view of it.",
   },
 } as const;
-
-const DEPTH_OPTIONS: readonly SegmentedOption<string>[] = Array.from({ length: MAX_PATH_DEPTH }, (_, index) => ({
-  value: String(index + 1),
-  label: String(index + 1),
-}));
 
 type PageJourneysProps = {
   readonly direction: keyof typeof DIRECTIONS;
@@ -77,7 +72,7 @@ export const PageJourneys = (props: PageJourneysProps) => {
     <Panel title={spec.title}>
       <p className="muted">{spec.caption}</p>
       <div className="path-controls">
-        <SegmentedControl label={spec.depthLabel} value={String(depth)} options={DEPTH_OPTIONS} onChange={(value) => setDepth(Number(value))} />
+        <SegmentedControl label={spec.depthLabel} value={String(depth)} options={PATH_DEPTH_OPTIONS} onChange={(value) => setDepth(Number(value))} />
       </div>
       <Journeys key={`${props.page}|${String(depth)}|${props.comparison?.compare ?? ""}`} {...props} depth={depth} />
     </Panel>
