@@ -1,4 +1,5 @@
 import { COMPARE_PARAMS, isCompareChoice, isDay, isValidInstant } from "./compare-window";
+import { isPathDepth, MAX_PATH_DEPTH } from "./conversion-paths";
 import { eventMatchParam, parseEventMatchParam } from "./event-match";
 import { funnelStepsParam, parseFunnelSteps } from "./funnel-steps";
 import { isDenominator, isValidGoalEvent, isValidGoalPath } from "./goals";
@@ -24,6 +25,7 @@ export const ALLOWED_ENDPOINTS: readonly string[] = [
   "next_pages",
   "previous_pages",
   "funnel",
+  "conversion_paths",
   "conversions",
   "conversion_summary",
   "top_locations",
@@ -73,6 +75,7 @@ const FORWARDED_PARAMS: readonly string[] = [
   "compare",
   "pathname",
   "steps",
+  "depth",
 ];
 
 export type ProxyDeps = {
@@ -138,7 +141,9 @@ const pagingError = (query: URLSearchParams): string | undefined => {
   const search = query.get("search");
   if (search !== null && search.length > MAX_SEARCH_LENGTH) return "Invalid search";
   const pathname = query.get("pathname");
-  return pathname !== null && pathname.length > MAX_PATHNAME_LENGTH ? "Invalid pathname" : undefined;
+  if (pathname !== null && pathname.length > MAX_PATHNAME_LENGTH) return "Invalid pathname";
+  const depth = query.get("depth");
+  return depth !== null && !isPathDepth(depth) ? "Invalid depth" : undefined;
 };
 
 const pipeUrl = (host: string, name: string, qs: string): string =>
@@ -178,6 +183,11 @@ const PIPE_REFUSALS: Readonly<Record<string, readonly string[]>> = {
   funnel: [
     "A funnel covers at most 366 days",
     "steps must be a list of 2 to 8 steps, each exactly one of a path, an event or a list of event conditions, with no step repeating the one before",
+  ],
+  conversion_paths: [
+    "Conversion paths cover at most 366 days",
+    `depth must be 1 to ${String(MAX_PATH_DEPTH)}`,
+    "Give exactly one of goal_path, goal_event or goal_event_match",
   ],
 };
 
