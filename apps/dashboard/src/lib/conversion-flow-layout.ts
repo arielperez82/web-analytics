@@ -14,7 +14,7 @@ export type ConversionFlowRow = {
   readonly conversions: number;
 };
 
-export type FlowLabel = { readonly x: number; readonly y: number; readonly anchor: "start" | "end" };
+export type FlowPoint = { readonly x: number; readonly y: number };
 
 export type FlowNode = {
   readonly id: string;
@@ -26,7 +26,8 @@ export type FlowNode = {
   readonly x1: number;
   readonly y0: number;
   readonly y1: number;
-  readonly label: FlowLabel;
+  readonly label: FlowPoint;
+  readonly tip: FlowPoint;
 };
 
 export type FlowLink = {
@@ -37,6 +38,7 @@ export type FlowLink = {
   readonly sharePercent: number;
   readonly width: number;
   readonly path: string;
+  readonly tip: FlowPoint;
 };
 
 export type FlowLayout = { readonly nodes: readonly FlowNode[]; readonly links: readonly FlowLink[] };
@@ -44,6 +46,7 @@ export type FlowLayout = { readonly nodes: readonly FlowNode[]; readonly links: 
 export type FlowSize = {
   readonly width: number;
   readonly height: number;
+  readonly labelRoom?: number;
   readonly nodeWidth?: number;
   readonly nodePadding?: number;
 };
@@ -54,8 +57,12 @@ type LaidNode = SankeyNode<StepFigures, FlowFigures>;
 type LaidLink = SankeyLink<StepFigures, FlowFigures>;
 
 const LABEL_GAP = 6;
+const DEFAULT_LABEL_ROOM = 160;
 const DEFAULT_NODE_WIDTH = 12;
 const DEFAULT_NODE_PADDING = 14;
+const COLUMN_SPACING = 190;
+const STEP_HEIGHT = 44;
+const MIN_HEIGHT = 240;
 
 const STACKING: Readonly<Record<string, number>> = { "(other)": 1, "(earlier)": 2, "(entry)": 3 };
 
@@ -73,7 +80,6 @@ const coordinates = (node: LaidNode) => ({ x0: node.x0 ?? 0, x1: node.x1 ?? 0, y
 
 const laidOut = (node: LaidNode): FlowNode => {
   const { x0, x1, y0, y1 } = coordinates(node);
-  const middle = (y0 + y1) / 2;
   return {
     id: node.id,
     step: node.step,
@@ -84,11 +90,30 @@ const laidOut = (node: LaidNode): FlowNode => {
     x1,
     y0,
     y1,
-    label: node.column === 0 ? { x: x0 - LABEL_GAP, y: middle, anchor: "end" } : { x: x1 + LABEL_GAP, y: middle, anchor: "start" },
+    label: { x: x1 + LABEL_GAP, y: (y0 + y1) / 2 },
+    tip: { x: x1, y: y0 },
   };
 };
 
 const linkPath = sankeyLinkHorizontal<StepFigures, FlowFigures>();
+
+const flowTip = (link: LaidLink, source: FlowNode, target: FlowNode): FlowPoint => ({
+  x: (source.x1 + target.x0) / 2,
+  y: ((link.y0 ?? source.y0) + (link.y1 ?? target.y0)) / 2,
+});
+
+const deepestColumn = (rows: readonly ConversionFlowRow[]): number => Math.max(0, ...rows.map((row) => row.from_column));
+
+/** Room for every column of steps with their labels, and for the busiest column's steps stacked. */
+export const conversionFlowSize = (rows: readonly ConversionFlowRow[]): { readonly width: number; readonly height: number } => {
+  const steps = rows.flatMap(stepsOf);
+  const stepsIn = (column: number): number => new Set(steps.filter((step) => step.column === column).map((step) => step.step)).size;
+  const busiest = Math.max(0, ...[...new Set(steps.map((step) => step.column))].map(stepsIn));
+  return {
+    width: deepestColumn(rows) * COLUMN_SPACING + DEFAULT_NODE_WIDTH + DEFAULT_LABEL_ROOM,
+    height: Math.max(MIN_HEIGHT, busiest * STEP_HEIGHT),
+  };
+};
 
 /**
  * Places the API's flows as a Sankey diagram: each step in its column counted back from the goal, the goal at the
@@ -97,7 +122,7 @@ const linkPath = sankeyLinkHorizontal<StepFigures, FlowFigures>();
 export const layoutConversionFlow = (rows: readonly ConversionFlowRow[], size: FlowSize): FlowLayout => {
   if (rows.length === 0) return { nodes: [], links: [] };
   const steps = [...new Map(rows.flatMap(stepsOf).map((step) => [step.id, step])).values()];
-  const deepest = Math.max(...steps.map((step) => step.column));
+  const deepest = deepestColumn(rows);
   const graph = sankey<StepFigures, FlowFigures>()
     .nodeId((node) => node.id)
     .nodeAlign((node) => deepest - node.column)
@@ -106,7 +131,7 @@ export const layoutConversionFlow = (rows: readonly ConversionFlowRow[], size: F
     .nodePadding(size.nodePadding ?? DEFAULT_NODE_PADDING)
     .extent([
       [0, 0],
-      [size.width, size.height],
+      [size.width - (size.labelRoom ?? DEFAULT_LABEL_ROOM), size.height],
     ])({
     nodes: steps.map((step) => ({ ...step })),
     links: rows.map((row) => ({
@@ -126,14 +151,19 @@ export const layoutConversionFlow = (rows: readonly ConversionFlowRow[], size: F
     if (node === undefined) throw new Error(`Flow ends at an unknown step: ${id}`);
     return node;
   };
-  const links = graph.links.map((link) => ({
-    id: link.id,
-    source: endOf(link.source),
-    target: endOf(link.target),
-    sessions: link.sessions,
-    sharePercent: link.sharePercent,
-    width: link.width ?? 0,
-    path: linkPath(link) ?? "",
-  }));
+  const links = graph.links.map((link) => {
+    const source = endOf(link.source);
+    const target = endOf(link.target);
+    return {
+      id: link.id,
+      source,
+      target,
+      sessions: link.sessions,
+      sharePercent: link.sharePercent,
+      width: link.width ?? 0,
+      path: linkPath(link) ?? "",
+      tip: flowTip(link, source, target),
+    };
+  });
   return { nodes, links };
 };
