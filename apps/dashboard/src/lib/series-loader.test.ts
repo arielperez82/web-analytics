@@ -677,6 +677,38 @@ describe("loadSeries", () => {
       ]);
     });
 
+    it("with a page in context, passes the page on to both pipes and adds its exit rate, paired with the comparison", async () => {
+      const { deps, urls } = fakeDeps(byCompare, () =>
+        engagementByStart().map((row, index) => ({
+          ...row,
+          exit_rate_percent: [60, null][index],
+          previous_exit_rate_percent: [50, 25][index],
+        })),
+      );
+
+      const result = await load(`${both}&page=%2Fpricing`, deps);
+
+      expect(urls.map((url) => url.searchParams.get("page"))).toEqual(["/pricing", "/pricing"]);
+      expect(
+        (result.body as { series: Record<string, { current: number | null; previous: number | null }[]> }).series.exit_rate?.map(
+          (point) => [point.current, point.previous],
+        ),
+      ).toEqual([
+        [60, 50],
+        [null, 25],
+      ]);
+    });
+
+    it("has no exit rate without a page in context, even when the pipe sends its empty column", async () => {
+      const { deps } = fakeDeps(byCompare, () =>
+        engagementByStart().map((row) => ({ ...row, exit_rate_percent: null, previous_exit_rate_percent: null })),
+      );
+
+      const result = await load(both, deps);
+
+      expect(Object.keys((result.body as { series: object }).series)).not.toContain("exit_rate");
+    });
+
     it("still leaves out a count whose column is absent", async () => {
       const { deps } = fakeDeps(
         (url) => byCompare(url).map((row) => ({ ...row, sessions: undefined })),
