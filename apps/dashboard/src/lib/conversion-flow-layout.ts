@@ -68,7 +68,7 @@ const DEFAULT_NODE_PADDING = 14;
 const COLUMN_SPACING = 190;
 const STEP_HEIGHT = 44;
 const MIN_HEIGHT = 240;
-const TIP_HEIGHT = 64;
+const TIP_HEIGHT = 96;
 const TIP_HALF_WIDTH = 140;
 
 const STACKING: Readonly<Record<string, number>> = { "(other)": 1, "(earlier)": 2, "(entry)": 3 };
