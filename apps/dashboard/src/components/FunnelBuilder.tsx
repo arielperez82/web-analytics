@@ -210,7 +210,15 @@ export const FunnelBuilder = ({ state, onChange }: { readonly state: DashboardSt
     if (announce !== undefined) setAnnounced(announce);
   };
 
-  const add = () => edit(addStep(draft), { message: `Step ${count + 1} added.`, focus: idOf(draft.nextKey, "kind") });
+  const add = () => {
+    const next = addStep(draft);
+    edit(next, { message: `Step ${count + 1} added.`, focus: idOf(next.steps.at(-1)?.key ?? "add", "kind") });
+  };
+  const addConditionTo = (stepKey: number) => {
+    const next = addCondition(draft, stepKey);
+    const added = next.steps.find((step) => step.key === stepKey)?.conditions.at(-1);
+    edit(next, { message: "Condition added.", focus: added === undefined ? idOf(stepKey, "add-condition") : idOf(added.key, "operator") });
+  };
   const remove = (index: number, key: number) => {
     const next = removeStep(draft, key);
     const after = next.steps[index];
@@ -253,7 +261,7 @@ export const FunnelBuilder = ({ state, onChange }: { readonly state: DashboardSt
                 onMove={(offset) => move(index, step.key, offset)}
                 onRemove={() => remove(index, step.key)}
                 conditions={{
-                  onAdd: () => edit(addCondition(draft, step.key), { message: "Condition added.", focus: idOf(draft.nextKey, "operator") }),
+                  onAdd: () => addConditionTo(step.key),
                   onChange: (key, change) => edit(changeCondition(draft, step.key, key, change)),
                   onRemove: (key) =>
                     edit(removeCondition(draft, step.key, key), { message: "Condition removed.", focus: idOf(step.key, "add-condition") }),
