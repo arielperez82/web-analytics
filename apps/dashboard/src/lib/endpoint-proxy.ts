@@ -77,6 +77,7 @@ const FORWARDED_PARAMS: readonly string[] = [
   "compare_to_at",
   "compare",
   "pathname",
+  "page",
   "steps",
   "depth",
   "pages_per_step",
@@ -146,6 +147,8 @@ const pagingError = (query: URLSearchParams): string | undefined => {
   if (search !== null && search.length > MAX_SEARCH_LENGTH) return "Invalid search";
   const pathname = query.get("pathname");
   if (pathname !== null && pathname.length > MAX_PATHNAME_LENGTH) return "Invalid pathname";
+  const page = query.get("page");
+  if (page !== null && !(page.startsWith("/") && page.length <= MAX_PATHNAME_LENGTH)) return "Invalid page";
   const depth = query.get("depth");
   if (depth !== null && !isPathDepth(depth)) return "Invalid depth";
   const pagesPerStep = query.get("pages_per_step");
