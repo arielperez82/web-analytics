@@ -50,6 +50,45 @@ describe.concurrent('a page in context', () => {
       ...visit(scope, ['/pricing'], { now: daysFromNow(-1) }),
     ]);
 
+  /**
+   * Today /p is the entry of four sessions, one of which bounced, and five sessions viewed it, three of which ended
+   * there; yesterday it was the entry of two, one of which bounced, and three viewed it, two of which ended there,
+   * one of them a session that went on into today.
+   */
+  const seedEdgesOfP = (scope: Scope) => {
+    const yesterday = daysFromNow(-1);
+    const engaged = crypto.randomUUID();
+    const crossing = crypto.randomUUID();
+    return ingestEvents(env, [
+      ...visit(scope, ['/p', '/p']),
+      createPageHitEvent({ ...scope, pathname: '/p', sessionId: engaged }),
+      createCustomEvent({ ...scope, action: 'signup', sessionId: engaged }),
+      ...visit(scope, ['/x', '/p', '/y']),
+      ...visit(scope, ['/p']),
+      ...visit(scope, ['/p/', '/z']),
+      ...visit(scope, ['/p'], { now: yesterday }),
+      ...visit(scope, ['/p', '/q'], { now: yesterday }),
+      createPageHitEvent({
+        ...scope,
+        pathname: '/x',
+        sessionId: crossing,
+        now: yesterday,
+      }),
+      createPageHitEvent({ ...scope, pathname: '/p', sessionId: crossing }),
+    ]);
+  };
+
+  const compared = {
+    date_from: dayOf(0),
+    date_to: dayOf(0),
+    compare: 'previous_period',
+  };
+
+  const rates = (source: Row | undefined, rate: string) => [
+    Number(source?.[`${rate}_percent`]),
+    Number(source?.[`previous_${rate}_percent`]),
+  ];
+
   const seriesRow = async (
     pipe: string,
     scope: Scope,
@@ -157,31 +196,7 @@ describe.concurrent('a page in context', () => {
 
     it('gives the bounce rate of the entry pages report and the exit rate of the exit pages report for the page, in both periods', async () => {
       const scope = createScope();
-      const yesterday = daysFromNow(-1);
-      const engaged = crypto.randomUUID();
-      const crossing = crypto.randomUUID();
-      await ingestEvents(env, [
-        ...visit(scope, ['/p', '/p']),
-        createPageHitEvent({ ...scope, pathname: '/p', sessionId: engaged }),
-        createCustomEvent({ ...scope, action: 'signup', sessionId: engaged }),
-        ...visit(scope, ['/x', '/p', '/y']),
-        ...visit(scope, ['/p']),
-        ...visit(scope, ['/p/', '/z']),
-        ...visit(scope, ['/p'], { now: yesterday }),
-        ...visit(scope, ['/p', '/q'], { now: yesterday }),
-        createPageHitEvent({
-          ...scope,
-          pathname: '/x',
-          sessionId: crossing,
-          now: yesterday,
-        }),
-        createPageHitEvent({ ...scope, pathname: '/p', sessionId: crossing }),
-      ]);
-      const compared = {
-        date_from: dayOf(0),
-        date_to: dayOf(0),
-        compare: 'previous_period',
-      };
+      await seedEdgesOfP(scope);
       const edgeRow = async (pipe: string) =>
         (
           await waitForRow(
@@ -206,10 +221,6 @@ describe.concurrent('a page in context', () => {
         () => true
       );
 
-      const rates = (source: Row | undefined, rate: string) => [
-        Number(source?.[`${rate}_percent`]),
-        Number(source?.[`previous_${rate}_percent`]),
-      ];
       expect(rates(row, 'bounce_rate')).toEqual([25, 50]);
       expect(rates(row, 'exit_rate')).toEqual([60, 66.67]);
       expect(rates(row, 'bounce_rate')).toEqual(rates(entry, 'bounce_rate'));
@@ -274,6 +285,43 @@ describe.concurrent('a page in context', () => {
         pageviews: Number(row?.pageviews),
         sessions: Number(row?.sessions),
       }).toEqual({ pageviews: 3, sessions: 2 });
+    });
+
+    it('gives each day the bounce and exit rates of the page, compared with the day before', async () => {
+      const scope = createScope();
+      await seedEdgesOfP(scope);
+
+      const row = await firstRow(
+        'daily_engagement_series',
+        scope,
+        { ...compared, page: '/p' },
+        found => Number(found.session_count) === 5
+      );
+
+      expect(rates(row, 'bounce_rate')).toEqual([25, 50]);
+      expect(rates(row, 'exit_rate')).toEqual([60, 66.67]);
+    });
+
+    it('gives each bucket of hours the bounce and exit rates of the page', async () => {
+      const scope = createScope();
+      await seedEdgesOfP(scope);
+
+      const row = await firstRow(
+        'hourly_engagement_series',
+        scope,
+        {
+          date_from: dayOf(0),
+          date_to: dayOf(0),
+          bucket_hours: '24',
+          page: '/p',
+        },
+        found => Number(found.session_count) === 5
+      );
+
+      expect([
+        Number(row?.bounce_rate_percent),
+        Number(row?.exit_rate_percent),
+      ]).toEqual([25, 60]);
     });
   });
 });

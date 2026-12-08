@@ -808,7 +808,7 @@ const engagedSessionsSql = (placement: "date" | "k"): string => `${periodEngaged
 const periodSessionsSql = (period: Period, placement: "date" | "k"): string => `
         SELECT
             '${period}' AS period,
-            ${placement === "date" ? `toDate(toTimeZone(min(timestamp), ${tzSql}))` : stepOfSql("min(timestamp)", period)} AS ${placement},
+            ${placement === "date" ? `toDate(toTimeZone(min(timestamp), ${tzSql}))` : stepOfSql("min(timestamp)", period)} AS ${placement},${pageEdgesSql}
             toUInt32(max(timestamp)) - toUInt32(min(timestamp)) AS duration_sec,
             toUInt8(count() = 1 AND (tenant_id, session_id) NOT IN (SELECT tenant_id, session_id FROM engaged_sessions WHERE period = '${period}')) AS is_bounce
         FROM analytics_hits
@@ -818,13 +818,16 @@ const periodSessionsSql = (period: Period, placement: "date" | "k"): string => `
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Filter by domain") }}
-            {% end %}${crossFilters}
+            {% end %}${crossFilters}${sessionFilterSql(aroundPeriodSql(period))}
         GROUP BY session_id, tenant_id, domain
         HAVING ${withinPeriodSql("min(timestamp)", period)}
       `;
 
 const bounceRateSql = (alias: string): string =>
-  `if(${alias}.session_count = 0, NULL, round(${alias}.bounces * 100.0 / ${alias}.session_count, 2))`;
+  `if(${alias}.bounce_session_count = 0, NULL, round(${alias}.bounces * 100.0 / ${alias}.bounce_session_count, 2))`;
+
+const exitRateSql = (alias: string): string =>
+  `{% if ${hasPageSql} %} if(${alias}.session_count = 0, NULL, round(${alias}.exits * 100.0 / ${alias}.session_count, 2)) {% else %} CAST(NULL AS Nullable(Float64)) {% end %}`;
 
 const avgSessionSql = (alias: string): string =>
   `if(${alias}.session_count = 0, NULL, round(${alias}.duration_total * 1.0 / ${alias}.session_count, 2))`;
@@ -839,7 +842,7 @@ const avgSessionSql = (alias: string): string =>
  */
 export const dailyEngagementSeries = defineEndpoint("daily_engagement_series", {
   description:
-    "Bounce rate (percent) and average session seconds per day of a range read in tz, from the raw hits, with each session on the day of its first page view. With compare (or the compared bounds) each day also carries the day at the same place in the compared period, as previous_date and previous_*. A compared period that would start on a day the zone skipped (Pacific/Apia, 2011-12-30) starts the day after but ends where it would have, so each day pairs one day later and the last compared day reads nothing. Bots excluded unless include_bots=1",
+    "Bounce rate (percent) and average session seconds per day of a range read in tz, from the raw hits, with each session on the day of its first page view. With page: the sessions that viewed that page, its bounce rate (of the sessions that started on it) and its exit rate (of the sessions that viewed it, those that ended on it); exit rates are null without page. With compare (or the compared bounds) each day also carries the day at the same place in the compared period, as previous_date and previous_*. A compared period that would start on a day the zone skipped (Pacific/Apia, 2011-12-30) starts the day after but ends where it would have, so each day pairs one day later and the last compared day reads nothing. Bots excluded unless include_bots=1",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -877,7 +880,9 @@ ${comparedWindowSql}
             period,
             date,
             count() AS session_count,
-            sum(is_bounce) AS bounces,
+            countIf(bounce_counted = 1) AS bounce_session_count,
+            sumIf(is_bounce, bounce_counted = 1) AS bounces,
+            sum(is_exit) AS exits,
             sum(duration_sec) AS duration_total
         FROM (
             SELECT * FROM current_sessions
@@ -898,10 +903,12 @@ ${comparedWindowSql}
             d.date AS date,
             c.session_count AS session_count,
             ${bounceRateSql("c")} AS bounce_rate_percent,
+            ${exitRateSql("c")} AS exit_rate_percent,
             ${avgSessionSql("c")} AS avg_session_sec,
             d.previous_date AS previous_date,
             ${whenComparingSql("p.session_count", "UInt64")} AS previous_session_count,
             ${whenComparingSql(bounceRateSql("p"), "Float64")} AS previous_bounce_rate_percent,
+            ${whenComparingSql(exitRateSql("p"), "Float64")} AS previous_exit_rate_percent,
             ${whenComparingSql(avgSessionSql("p"), "Float64")} AS previous_avg_session_sec
         FROM days d
         LEFT JOIN (SELECT * FROM per_day WHERE period = 'current') c ON d.date = c.date
@@ -918,6 +925,7 @@ ${comparedWindowSql}
     date_from: p.string().optional().describe("First day, inclusive, read in tz"),
     date_to: p.string().optional().describe("Last day, inclusive, read in tz"),
     ...crossFilterParams,
+    ...sessionFilterParams,
     ...tzParam,
     ...compareWindowParams,
   },
@@ -925,10 +933,12 @@ ${comparedWindowSql}
     date: t.date(),
     session_count: t.uint64(),
     bounce_rate_percent: t.float64().nullable(),
+    exit_rate_percent: t.float64().nullable(),
     avg_session_sec: t.float64().nullable(),
     previous_date: t.date().nullable(),
     previous_session_count: t.uint64().nullable(),
     previous_bounce_rate_percent: t.float64().nullable(),
+    previous_exit_rate_percent: t.float64().nullable(),
     previous_avg_session_sec: t.float64().nullable(),
   },
 });
@@ -939,6 +949,7 @@ export type DailyEngagementSeriesOutput = InferOutputRow<typeof dailyEngagementS
 const ENGAGEMENT_COLUMNS: readonly SlotColumn[] = [
   { name: "session_count", type: "UInt64", sql: (perSlot) => `${perSlot}.session_count` },
   { name: "bounce_rate_percent", type: "Float64", sql: bounceRateSql },
+  { name: "exit_rate_percent", type: "Float64", sql: exitRateSql },
   { name: "avg_session_sec", type: "Float64", sql: avgSessionSql },
 ];
 
@@ -950,7 +961,7 @@ const ENGAGEMENT_COLUMNS: readonly SlotColumn[] = [
  */
 export const hourlyEngagementSeries = defineEndpoint("hourly_engagement_series", {
   description:
-    "Bounce rate (percent) and average session seconds per bucket of hours, over the same windows, buckets and labels as hourly_series (whole hours from local midnight, even across a half-hour clock change), from the raw hits, with each session in the bucket of its first page view. With compare (or the compared bounds) each bucket also carries the same slot of the compared period, as previous_*. Compared days that would start on a day the zone skipped (Pacific/Apia, 2011-12-30) start the day after but end where they would have, so each hour pairs one day later and the last compared day reads nothing. Bots excluded unless include_bots=1",
+    "Bounce rate (percent) and average session seconds per bucket of hours, over the same windows, buckets and labels as hourly_series (whole hours from local midnight, even across a half-hour clock change), from the raw hits, with each session in the bucket of its first page view. With page: the sessions that viewed that page, its bounce rate (of the sessions that started on it) and its exit rate (of the sessions that viewed it, those that ended on it); exit rates are null without page. With compare (or the compared bounds) each bucket also carries the same slot of the compared period, as previous_*. Compared days that would start on a day the zone skipped (Pacific/Apia, 2011-12-30) start the day after but end where they would have, so each hour pairs one day later and the last compared day reads nothing. Bots excluded unless include_bots=1",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -997,7 +1008,9 @@ export const hourlyEngagementSeries = defineEndpoint("hourly_engagement_series",
             s.bucket AS bucket,
             s.occurrence AS occurrence,
             count() AS session_count,
-            sum(x.is_bounce) AS bounces,
+            countIf(x.bounce_counted = 1) AS bounce_session_count,
+            sumIf(x.is_bounce, x.bounce_counted = 1) AS bounces,
+            sum(x.is_exit) AS exits,
             sum(x.duration_sec) AS duration_total
         FROM hour_steps s
         INNER JOIN (
@@ -1019,11 +1032,13 @@ export const hourlyEngagementSeries = defineEndpoint("hourly_engagement_series",
             label,
             session_count,
             bounce_rate_percent,
+            exit_rate_percent,
             avg_session_sec,
             previous_hour,
             previous_label,
             previous_session_count,
             previous_bounce_rate_percent,
+            previous_exit_rate_percent,
             previous_avg_session_sec
         FROM values
         ${SLOT_ORDER_SQL}
@@ -1040,6 +1055,7 @@ export const hourlyEngagementSeries = defineEndpoint("hourly_engagement_series",
     as_of: windowParams.as_of,
     bucket_hours: p.int32().optional().describe("Hours per bucket, 1 to 24; from local midnight for days, from from_at for instants, so the last one may be shorter"),
     ...crossFilterParams,
+    ...sessionFilterParams,
     ...tzParam,
     ...compareWindowParams,
   },
@@ -1048,11 +1064,13 @@ export const hourlyEngagementSeries = defineEndpoint("hourly_engagement_series",
     label: t.string(),
     session_count: t.uint64().nullable(),
     bounce_rate_percent: t.float64().nullable(),
+    exit_rate_percent: t.float64().nullable(),
     avg_session_sec: t.float64().nullable(),
     previous_hour: t.dateTime().nullable(),
     previous_label: t.string().nullable(),
     previous_session_count: t.uint64().nullable(),
     previous_bounce_rate_percent: t.float64().nullable(),
+    previous_exit_rate_percent: t.float64().nullable(),
     previous_avg_session_sec: t.float64().nullable(),
   },
 });
