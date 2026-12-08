@@ -22,6 +22,7 @@ export const vitalsScope = (params: QueryParams, comparison?: ComparisonParams) 
   device: params.device,
   browser: params.browser,
   include_bots: params.include_bots,
+  page: params.page,
   ...comparison,
   include_previous_period: comparison === undefined ? undefined : "true",
 });
