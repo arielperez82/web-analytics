@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type ConversionFlowRow, conversionFlowSize, layoutConversionFlow } from "./conversion-flow-layout";
+import { type ConversionFlowRow, conversionFlowSize, flowReadingOrder, layoutConversionFlow } from "./conversion-flow-layout";
 
 type Flow = readonly [from: string, to: string, sessions: number];
 
@@ -135,7 +135,7 @@ describe("layoutConversionFlow", () => {
     const pricing = nodeOf(layout, "/pricing@1");
     const flow = layout.links.find((link) => link.id === "/home@2>/pricing@1");
 
-    expect(home.tip).toEqual({ x: home.x1, y: home.y0 });
+    expect(home.tip).toMatchObject({ x: home.x1, y: home.y0 });
     expect(flow?.tip.x).toBeCloseTo((home.x1 + pricing.x0) / 2);
     expect(flow?.tip.y).toBeGreaterThanOrEqual(Math.min(home.y0, pricing.y0));
     expect(flow?.tip.y).toBeLessThanOrEqual(Math.max(home.y1, pricing.y1));
@@ -147,6 +147,37 @@ describe("layoutConversionFlow", () => {
     layoutConversionFlow(rows, SIZE);
 
     expect(rows).toEqual(ROWS);
+  });
+
+  it("opens a tip below a point near the top and inward from a point near either side, so it stays in the box", () => {
+    const layout = layoutConversionFlow(ROWS, SIZE);
+    const entry = nodeOf(layout, "(entry)@3");
+    const goal = nodeOf(layout, "(goal)@0");
+    const lowest = layout.nodes.toSorted((a, b) => b.y0 - a.y0)[0];
+
+    expect(entry.tip).toMatchObject({ placement: "below", align: "start" });
+    expect(goal.tip.align).toBe("end");
+    expect(lowest?.tip.placement).toBe("above");
+    expect(layout.links.find((link) => link.id === "/home@2>/pricing@1")?.tip.align).toBe("middle");
+  });
+
+  it("reads column by column from the left, each column's steps top to bottom and then the flows leaving it", () => {
+    const layout = layoutConversionFlow(ROWS, SIZE);
+
+    expect(flowReadingOrder(layout).map((item) => item.id)).toEqual([
+      "(entry)@3",
+      "(entry)@3>/home@2",
+      "(entry)@3>(other)@2",
+      "/home@2",
+      "(other)@2",
+      "/home@2>/pricing@1",
+      "(other)@2>/blog@1",
+      "/pricing@1",
+      "/blog@1",
+      "/pricing@1>(goal)@0",
+      "/blog@1>(goal)@0",
+      "(goal)@0",
+    ]);
   });
 
   it("makes room for every column and for the busiest column's steps", () => {
