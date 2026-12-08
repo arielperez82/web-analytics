@@ -200,8 +200,9 @@ the top lists.
 
 ### A page in context
 
-`page` (`src/session-filters.ts`) narrows the whole overview to one page, its trailing slash ignored as the page
-reports ignore it. A page is not constant over a session, so it filters two ways:
+`page` (`src/session-filters.ts`) narrows any endpoint that takes it to one page, its trailing slash ignored as the
+page reports ignore it. The dashboard sends it from a page's own screen only, never from the overview. A page is not
+constant over a session, so it filters two ways:
 
 - **Counts keep the page's views.** `visitor_counts`, `daily_series` and `hourly_series` count the views of the page and
   the sessions and visitors that viewed it (per day or hour: those that viewed it then). Like the other filters they
@@ -216,6 +217,15 @@ reports ignore it. A page is not constant over a session, so it filters two ways
   sessions that started on it, those that bounced (none when no session started on it). `exit_rate_percent` is the
   page's exit rate as `exit_pages` gives it: of the sessions that viewed it, those that ended on it. It is null
   without a page.
+
+`paths_to_page` and `paths_from_page` give each session that viewed a page once: the last pages (up to `depth`, 1 to
+5, 3 by default) before its first view of the page, led by `(entry)` when they reach the start of the session, or the
+first pages after its last view of it, ending with `(exit)` when the session ends there, so a path never runs back
+through the page. Each path's share is of the sessions that viewed the page, so the shares add up to 100%. They match
+the page as the page reports and `page` do: a trailing slash dropped, the path not decoded, so `/caf%C3%A9` and
+`/café` are two pages. `conversion_paths` with the page as `goal_path` does not: it decodes paths and drops every
+trailing slash, as funnels do, judges the filters by where the session first arrived from and each period on its own
+events.
 
 A filter on a session's source, channel or campaign would be another branch of `sessionFilterSql`.
 
