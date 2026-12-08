@@ -113,4 +113,48 @@ describe.concurrent('funnel step suggestions', () => {
 
     expect(rows.map(row => row.pathname)).toEqual(['/home', '/sibling']);
   });
+
+  it('narrows the pages to those containing what was typed, ignoring case', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      visit(scope, '/Pricing/Team'),
+      visit(scope, '/blog/pricing-news'),
+      visit(scope, '/blog/pricing-news'),
+      visit(scope, '/about'),
+    ]);
+    await pathsOf(scope, r => r.length >= 3);
+
+    const rows = await pathsOf(scope, r => r.length >= 2, {
+      search: 'PRICING',
+    });
+
+    expect(rows.map(row => row.pathname)).toEqual([
+      '/blog/pricing-news',
+      '/Pricing/Team',
+    ]);
+  });
+
+  it('suggests 10 pages unless asked for more, and never more than 50', async () => {
+    const scope = createScope();
+    await ingestEvents(
+      env,
+      Array.from({ length: 55 }, (_, index) =>
+        visit(scope, `/page-${String(index).padStart(2, '0')}`)
+      )
+    );
+    await pathsOf(scope, r => r.length >= 10);
+
+    const asked = (limit?: number) =>
+      pipeRows<PathRow>(env, 'seen_page_paths', {
+        tenant_id: scope.tenantId,
+        domain: scope.domain,
+        ...(limit === undefined ? {} : { limit }),
+      });
+
+    expect((await asked()).map(row => row.pathname)).toEqual(
+      Array.from({ length: 10 }, (_, index) => `/page-0${String(index)}`)
+    );
+    expect(await asked(3)).toHaveLength(3);
+    expect(await asked(1000)).toHaveLength(50);
+  });
 });

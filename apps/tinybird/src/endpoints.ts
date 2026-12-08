@@ -2909,6 +2909,22 @@ export type ConversionPathsOutput = InferOutputRow<typeof conversionPaths>;
 
 /** How far back suggestions look: long enough to find a page or event seen now and then, short enough to drop ones gone for good. */
 const SUGGESTION_WINDOW_DAYS = 90;
+const SUGGESTIONS = 10;
+const MAX_SUGGESTIONS = 50;
+
+const suggestionSearchSql = (column: string): string => `
+        {% if defined(search) %}
+        HAVING positionCaseInsensitive(${column}, ${searchTextSql("Keep only suggestions containing this text, ignoring case")}) > 0
+        {% end %}`;
+
+const suggestionLimitSql = `LIMIT least({{ Int32(limit, ${SUGGESTIONS}, description="How many suggestions, at most ${MAX_SUGGESTIONS}") }}, ${MAX_SUGGESTIONS})`;
+
+const suggestionParams = {
+  tenant_id: tenantParam,
+  domain: p.string().optional().describe("Filter by domain"),
+  search: p.string().optional().describe("Keep only suggestions containing this text, ignoring case"),
+  limit: p.int32().optional(SUGGESTIONS).describe(`How many suggestions, at most ${MAX_SUGGESTIONS}`),
+};
 
 /**
  * Seen page paths - the pages a site was seen on lately, each written the way a funnel step or goal
@@ -2931,15 +2947,13 @@ export const seenPagePaths = defineEndpoint("seen_page_paths", {
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Filter by domain") }}
             {% end %}
-        GROUP BY pathname
+        GROUP BY pathname${suggestionSearchSql("pathname")}
         ORDER BY sessions DESC, pathname ASC
+        ${suggestionLimitSql}
       `,
     }),
   ],
-  params: {
-    tenant_id: tenantParam,
-    domain: p.string().optional().describe("Filter by domain"),
-  },
+  params: suggestionParams,
   output: {
     pathname: t.string(),
     sessions: t.uint64(),
