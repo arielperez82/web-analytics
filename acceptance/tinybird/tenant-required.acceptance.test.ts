@@ -14,6 +14,8 @@ const OTHER_REQUIRED_PARAMS: Readonly<
   conversion_flows: { goal_path: '/thanks' },
   next_pages: { pathname: '/a' },
   previous_pages: { pathname: '/a' },
+  paths_to_page: { pathname: '/a' },
+  paths_from_page: { pathname: '/a' },
   funnel: { steps: JSON.stringify([{ path: '/a' }, { path: '/b' }]) },
 };
 
