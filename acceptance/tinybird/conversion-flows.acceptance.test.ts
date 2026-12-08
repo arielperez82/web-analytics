@@ -1,5 +1,6 @@
 import { describe, expect, inject, it } from 'vitest';
 
+import { MAX_FLOW_PAGES_PER_STEP } from '../../apps/dashboard/src/lib/conversion-paths';
 import {
   CONVERSION_FLOW_MAX_PAGES_PER_STEP,
   CONVERSION_FLOW_PAGES_PER_STEP,
@@ -253,6 +254,10 @@ describe.concurrent('conversion flows', () => {
     expect(rows).toEqual([]);
   });
 
+  it('uses the same most pages per step as the dashboard proxy', () => {
+    expect(CONVERSION_FLOW_MAX_PAGES_PER_STEP).toBe(MAX_FLOW_PAGES_PER_STEP);
+  });
+
   describe('refuses what conversion paths refuse, and a column of no pages or too many', () => {
     const refused = (params: Record<string, string>) =>
       pipeRows<FlowRow>(env, 'conversion_flows', {
@@ -261,18 +266,22 @@ describe.concurrent('conversion flows', () => {
       });
 
     it.each([
-      [{}, /Give exactly one of goal_path, goal_event or goal_event_match/],
-      [{ ...THANKS, depth: '6' }, /depth must be 1 to 5/],
+      [{}, /failed with 400.*Give exactly one of goal_path, goal_event/s],
+      [{ ...THANKS, depth: '6' }, /failed with 400.*depth must be 1 to 5/s],
       [
         { ...THANKS, date_from: '2025-01-01', date_to: '2026-12-31' },
-        /Conversion paths cover at most 366 days/,
+        /failed with 400.*Conversion paths cover at most 366 days/s,
       ],
-      [{ ...THANKS, pages_per_step: '0' }, /pages_per_step must be 1 to 10/],
-      [{ ...THANKS, pages_per_step: '11' }, /pages_per_step must be 1 to 10/],
-    ])('%o', async (params, message) => {
-      await expect(refused(params)).rejects.toThrow(
-        new RegExp(`failed with 400.*${message.source}`, 's')
-      );
+      [
+        { ...THANKS, pages_per_step: '0' },
+        /failed with 400.*pages_per_step must be 1 to 10/s,
+      ],
+      [
+        { ...THANKS, pages_per_step: '11' },
+        /failed with 400.*pages_per_step must be 1 to 10/s,
+      ],
+    ])('%o', async (params, refusal) => {
+      await expect(refused(params)).rejects.toThrow(refusal);
     });
   });
 });

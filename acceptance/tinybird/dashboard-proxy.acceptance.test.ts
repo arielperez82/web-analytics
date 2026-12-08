@@ -193,6 +193,28 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
     }
   );
 
+  it('passes on conversion flows refusing too many pages per step as a 400 the report can show', async () => {
+    const scope = createScope();
+    const result = await proxyEndpoint(
+      {
+        name: 'conversion_flows',
+        authenticated: true,
+        query: new URLSearchParams({
+          tenant_id: scope.tenantId,
+          domain: scope.domain,
+          goal_path: '/thanks',
+          pages_per_step: '11',
+        }),
+      },
+      { tinybird: env, fetch: (url, init) => fetch(url, init) }
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { error: 'pages_per_step must be 1 to 10' },
+    });
+  });
+
   it('answers compared conversion paths at the depth the dashboard asks for', async () => {
     const scope = createScope();
     const sessionId = crypto.randomUUID();
