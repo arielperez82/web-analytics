@@ -2074,10 +2074,7 @@ const goalComparedSql = (grouped: boolean) =>
             CROSS JOIN previous_period_data
         )`;
 
-const goalParams = {
-  ...crossFilterParams,
-  include_previous_period: p.string().optional().describe("Include previous period"),
-  ...compareWindowParams,
+const goalTargetParams = {
   goal_path: p
     .string()
     .optional()
@@ -2092,6 +2089,13 @@ const goalParams = {
     .describe(
       `JSON list of 1 to ${GOAL_EVENT_MATCH_MAX_CONDITIONS} event-name conditions [{op, values, not, ignore_case}], op one of equals, starts_with, ends_with, contains, glob; at most ${GOAL_EVENT_MATCH_MAX_LENGTH} characters. One event must satisfy every condition. Give this, goal_path or goal_event.`,
     ),
+};
+
+const goalParams = {
+  ...crossFilterParams,
+  include_previous_period: p.string().optional().describe("Include previous period"),
+  ...compareWindowParams,
+  ...goalTargetParams,
   goal_denominator: p
     .string()
     .optional()
@@ -2209,20 +2213,39 @@ const edgeComparingSql = "defined(include_previous_period) and include_previous_
 const edgeRateSql = (numerator: string, denominator: string): string =>
   `if(${denominator} = 0, NULL, round(${numerator} * 100.0 / ${denominator}, 2))`;
 
-const edgePeriodNode = (spec: EdgeSpec, period: "current" | "previous") => {
-  const empty = `SELECT '' AS pathname, 0 AS ${period}_sessions, 0 AS ${period}_numerator, 0 AS ${period}_denominator WHERE 1 = 0`;
+type StepLabel = { readonly column: string; readonly emptySql: string };
+
+const PATHNAME_LABEL: StepLabel = { column: "pathname", emptySql: "''" };
+
+type StepRanking = {
+  readonly rate: EdgeSpec["rate"];
+  readonly newOrGoneBy?: "sessions";
+  readonly sessionsSql: EdgeSpec["sessionsSql"];
+  readonly label?: StepLabel;
+  readonly totalAs?: string;
+};
+
+const edgePeriodNode = (spec: StepRanking, period: "current" | "previous") => {
+  const { column, emptySql } = spec.label ?? PATHNAME_LABEL;
+  const empty = `SELECT ${emptySql} AS ${column}, 0 AS ${period}_sessions, 0 AS ${period}_numerator, 0 AS ${period}_denominator WHERE 1 = 0`;
   return node({
     name: `${period}_period_data`,
     sql: period === "current" ? spec.sessionsSql(period) : `{% if ${edgeComparingSql} %}${spec.sessionsSql(period)}{% else %}${empty}{% end %}`,
   });
 };
 
-const edgeRankedSql = ({ rate, newOrGoneBy }: EdgeSpec): string => {
+const edgeRankedSql = ({ rate, newOrGoneBy, label = PATHNAME_LABEL, totalAs }: StepRanking): string => {
   const presence = newOrGoneBy === "sessions" ? ["sessions", "previous_sessions"] : ["denominator", "previous_denominator"];
+  const pathname = label.column;
+  const comparedTotals = totalAs === undefined ? "" : `
+            max(denominator) OVER () AS ${totalAs},
+            max(previous_denominator) OVER () AS previous_${totalAs},`;
+  const total = totalAs === undefined ? "" : `
+            max(current_denominator) OVER () AS ${totalAs},`;
   return `
         {% if ${edgeComparingSql} %}
         SELECT
-            pathname,
+            ${pathname},
             sessions,
             previous_sessions,
             toInt64(sessions) - toInt64(previous_sessions) AS sessions_change,
@@ -2234,11 +2257,11 @@ const edgeRankedSql = ({ rate, newOrGoneBy }: EdgeSpec): string => {
             END AS sessions_growth_percentage,
             ${edgeRateSql("numerator", "denominator")} AS ${rate}_percent,
             ${edgeRateSql("previous_numerator", "previous_denominator")} AS previous_${rate}_percent,
-            if(isNull(${rate}_percent) OR isNull(previous_${rate}_percent), NULL, round(${rate}_percent - previous_${rate}_percent, 2)) AS ${rate}_change,
+            if(isNull(${rate}_percent) OR isNull(previous_${rate}_percent), NULL, round(${rate}_percent - previous_${rate}_percent, 2)) AS ${rate}_change,${comparedTotals}
             greatest(max(sessions) OVER (), max(previous_sessions) OVER ()) AS scale
         FROM (
             SELECT
-                pathname,
+                ${pathname},
                 sum(sessions) AS sessions,
                 sum(numerator) AS numerator,
                 sum(denominator) AS denominator,
@@ -2246,26 +2269,26 @@ const edgeRankedSql = ({ rate, newOrGoneBy }: EdgeSpec): string => {
                 sum(previous_numerator) AS previous_numerator,
                 sum(previous_denominator) AS previous_denominator
             FROM (
-                SELECT pathname, current_sessions AS sessions, current_numerator AS numerator, current_denominator AS denominator, 0 AS previous_sessions, 0 AS previous_numerator, 0 AS previous_denominator
+                SELECT ${pathname}, current_sessions AS sessions, current_numerator AS numerator, current_denominator AS denominator, 0 AS previous_sessions, 0 AS previous_numerator, 0 AS previous_denominator
                 FROM current_period_data
                 UNION ALL
-                SELECT pathname, 0 AS sessions, 0 AS numerator, 0 AS denominator, previous_sessions, previous_numerator, previous_denominator
+                SELECT ${pathname}, 0 AS sessions, 0 AS numerator, 0 AS denominator, previous_sessions, previous_numerator, previous_denominator
                 FROM previous_period_data
             )
-            GROUP BY pathname
+            GROUP BY ${pathname}
         )
         WHERE sessions > 0 OR previous_sessions > 0
-        ORDER BY sessions DESC, previous_sessions DESC, pathname ASC
+        ORDER BY sessions DESC, previous_sessions DESC, ${pathname} ASC
         ${pageLimitSql(50)}
         {% else %}
         SELECT
-            pathname,
+            ${pathname},
             current_sessions AS sessions,
-            ${edgeRateSql("current_numerator", "current_denominator")} AS ${rate}_percent,
+            ${edgeRateSql("current_numerator", "current_denominator")} AS ${rate}_percent,${total}
             max(current_sessions) OVER () AS scale
         FROM current_period_data
         WHERE current_sessions > 0
-        ORDER BY current_sessions DESC, pathname ASC
+        ORDER BY current_sessions DESC, ${pathname} ASC
         ${pageLimitSql(50)}
         {% end %}
       `;
@@ -2704,3 +2727,123 @@ ${comparedWindowSql}
 
 export type FunnelParams = InferParams<typeof funnel>;
 export type FunnelOutput = InferOutputRow<typeof funnel>;
+
+export const CONVERSION_PATH_DEPTH = 3;
+const ENTRY_STEP = "(entry)";
+
+const GOAL_PATH_RAW = `{{ String(goal_path, description="Path of the goal page, e.g. /book/confirmed") }}`;
+
+/** Whether a touch reaches the goal: a view of the goal page, or an event the goal names or matches. */
+const goalTouchSql = `{% if defined(goal_path) %}(action = 'page_hit' AND path_key = ${pathKey(GOAL_PATH_RAW)}){% else %}${goalEventMatchSql}{% end %}`;
+
+const STEPS_LABEL: StepLabel = { column: "steps", emptySql: "CAST([] AS Array(String))" };
+
+const conversionPathSessionsSql = (period: "current" | "previous"): string => `
+        SELECT
+            steps,
+            count() AS ${period}_sessions,
+            count() AS ${period}_numerator,
+            any(converted) AS ${period}_denominator
+        FROM (
+            SELECT steps, count() OVER () AS converted
+            FROM conversion_paths_of_sessions
+            WHERE in_${period} = 1
+        )
+        GROUP BY steps`;
+
+/**
+ * Conversion paths - for one goal, the pages each converting session viewed before it first reached
+ * the goal, grouped into identical paths, most sessions first.
+ */
+export const conversionPaths = defineEndpoint("conversion_paths", {
+  description:
+    "For one goal (goal_path, goal_event or goal_event_match), the paths of pages that converting sessions took to the goal, most sessions first: the last pages before the first conversion, repeats collapsed, led by (entry) when the path reaches the start of the session; each path's share (percent of converting sessions)",
+  tokens: [{ token: dashboardToken, scope: "READ" }],
+  nodes: [
+    node({
+      name: "date_calculations",
+      description: "The range and the period it is compared with: the one asked for, or the equal-length period before it",
+      sql: `
+        SELECT
+            ${startAtFirstDataSql},
+            {% if defined(date_to) %} toDate({{ String(date_to, description="Last day, inclusive, read in tz") }}) {% else %} today() {% end %} AS current_end,
+            dateDiff('day', current_start, current_end) + 1 AS period_days,
+            current_start - period_days AS previous_start,
+${comparedWindowSql}
+      `,
+    }),
+    node({
+      name: "conversion_journeys",
+      description: "One row per session that reached the goal: the pages it viewed before it first did, in order, repeats collapsed",
+      sql: `
+        SELECT
+            toUInt8(1) AS in_current,
+            toUInt8(0) AS in_previous,
+            arrayCompact(arrayMap(touch -> touch.3, arraySlice(touches, 1, toInt64(goal_index) - 1))) AS journey
+        FROM (
+            SELECT
+                arraySort(touch -> (touch.1, touch.2), groupArrayIf((timestamp, is_goal, path_key), action = 'page_hit' OR is_goal = 1)) AS touches,
+                arrayFirstIndex(touch -> touch.2 = 1, touches) AS goal_index
+            FROM (
+                SELECT tenant_id, domain, ${SESSION_FUNNEL_UNIT.keySql}, timestamp, action,
+                    ${pathKey("pathname")} AS path_key,
+                    toUInt8(${goalTouchSql}) AS is_goal
+                FROM analytics_events
+                WHERE action != 'web_vital'
+                    AND ${SESSION_FUNNEL_UNIT.presentSql}
+                    AND ${withinPeriodSql("timestamp", "current")}${tenantScopeSql}
+                    {% if defined(domain) %}
+                    AND domain = {{ String(domain, description="Filter by domain") }}
+                    {% end %}
+            )
+            GROUP BY tenant_id, domain, ${SESSION_FUNNEL_UNIT.keySql}
+            HAVING goal_index > 0
+        )
+      `,
+    }),
+    node({
+      name: "conversion_paths_of_sessions",
+      description: "Each converting session's path: its last pages before the goal, led by (entry) when they reach back to the start of the session",
+      sql: `
+        SELECT
+            in_current,
+            in_previous,
+            if(
+                length(journey) <= ${CONVERSION_PATH_DEPTH},
+                arrayPushFront(journey, '${ENTRY_STEP}'),
+                arraySlice(journey, toInt64(length(journey)) - ${CONVERSION_PATH_DEPTH} + 1)
+            ) AS steps
+        FROM conversion_journeys
+      `,
+    }),
+    edgePeriodNode({ rate: "share", sessionsSql: conversionPathSessionsSql, label: STEPS_LABEL }, "current"),
+    edgePeriodNode({ rate: "share", sessionsSql: conversionPathSessionsSql, label: STEPS_LABEL }, "previous"),
+    node({
+      name: "ranked",
+      description: "Union both periods by path, mark new and gone paths, and work out each period's share of the converting sessions",
+      sql: edgeRankedSql({ rate: "share", newOrGoneBy: "sessions", sessionsSql: conversionPathSessionsSql, label: STEPS_LABEL, totalAs: "conversions" }),
+    }),
+    rankedBarPercentNode("steps"),
+  ],
+  params: {
+    date_from: p.string().optional().describe("Start date"),
+    date_to: p.string().optional().describe("End date"),
+    tenant_id: tenantParam,
+    domain: p.string().optional().describe("Filter by domain"),
+    ...goalTargetParams,
+    skip: p.int32().optional(0).describe("Skip for pagination"),
+    limit: p.int32().optional(50).describe("Limit for pagination"),
+    ...tzParam,
+    ...windowParams,
+  },
+  output: {
+    steps: t.array(t.string()),
+    sessions: t.uint64(),
+    share_percent: t.float64().nullable(),
+    conversions: t.uint64(),
+    bar_percent: t.float64(),
+  },
+});
+
+export type ConversionPathsParams = InferParams<typeof conversionPaths>;
+export type ConversionPathsOutput = InferOutputRow<typeof conversionPaths>;
