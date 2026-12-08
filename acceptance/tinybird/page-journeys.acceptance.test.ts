@@ -40,7 +40,11 @@ describe.concurrent('paths to and from a page', () => {
   const session = (
     scope: Scope,
     pages: readonly string[],
-    { now, userAgent }: { now?: Date; userAgent?: string } = {}
+    {
+      now,
+      userAgent,
+      location,
+    }: { now?: Date; userAgent?: string; location?: string } = {}
   ) => {
     const sessionId = crypto.randomUUID();
     return pages.map((pathname, index) =>
@@ -49,6 +53,7 @@ describe.concurrent('paths to and from a page', () => {
         pathname,
         sessionId,
         userAgent,
+        location,
         offsetSeconds: index * 30,
         now,
       })
@@ -227,6 +232,23 @@ describe.concurrent('paths to and from a page', () => {
 
       expect(summary(slashed)).toEqual([[pathOf('/a'), 2]]);
       expect(summary(accented)).toEqual([[pathOf('/c'), 1]]);
+    }
+  );
+
+  it.each(['paths_to_page', 'paths_from_page'] as const)(
+    '%s keeps only the sessions the filters keep, as the page figures do',
+    async pipe => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        ...session(scope, ['/fr', '/x', '/fr'], { location: 'FR' }),
+        ...session(scope, ['/es', '/x', '/es'], { location: 'ES' }),
+      ]);
+
+      const rows = await pathsOf(pipe, scope, '/x', 1, { location: 'FR' });
+
+      expect(summary(rows)).toEqual([
+        [pipe === 'paths_to_page' ? ['(entry)', '/fr'] : ['/fr', '(exit)'], 1],
+      ]);
     }
   );
 
