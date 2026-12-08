@@ -192,3 +192,30 @@ test('a builder with eight long steps does not scroll sideways on a phone', asyn
   );
   expect(spills).toEqual([]);
 });
+
+test('steps are reordered from the keyboard and focus stays with the moved step', async ({
+  page,
+}) => {
+  await stubApi(page, { funnel: funnelRows });
+  await signIn(page);
+  await page.goto(
+    `/funnels?steps=${encodeURIComponent(JSON.stringify([{ path: '/a' }, { path: '/b' }, { path: '/c' }]))}`
+  );
+
+  await builder(page).getByRole('button', { name: 'Move step 3 up' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(
+    builder(page).getByRole('button', { name: 'Move step 2 up' })
+  ).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(
+    builder(page).getByRole('button', { name: 'Move step 1 down' })
+  ).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(step(page, 1).getByLabel('Page path')).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await expect
+    .poll(() => stepsInUrl(page))
+    .toEqual([{ path: '/c' }, { path: '/a' }, { path: '/b' }]);
+});
