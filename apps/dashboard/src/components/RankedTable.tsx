@@ -59,7 +59,7 @@ export const RankedTable = ({
                   <span className="bar" style={{ width: `${Number(row.bar_percent ?? 0)}%` }} />
                   {comparing && <span className="bar ghost" aria-hidden="true" style={{ width: `${Number(row.previous_bar_percent ?? 0)}%` }} />}
                   {report.slug === "pages" ? (
-                    <Link href={hrefFor("/", { ...state, filters: { ...state.filters, page: label } })}><RowLabel value={label} /></Link>
+                    <Link href={hrefFor("/reports/paths", { ...state, filters: { ...state.filters, page: label } })}><RowLabel value={label} /></Link>
                   ) : (
                     <RowLabel value={label || "(direct)"} />
                   )}

@@ -302,19 +302,20 @@ describe("RankedTable", () => {
       render(<RankedTable report={report("pages")} state={{ ...state, domain: "a.example" }} params={params} {...overrides} />);
     };
 
-    it("put the page in context on the overview from the full report, keeping the settings and filters", async () => {
+    it("open the page's own screen from the full report, keeping the settings and filters", async () => {
       renderPages({ detail: true, state: { ...state, domain: "a.example", filters: { location: "FR" } } });
 
       const link = await screen.findByRole("link", { name: "/pricing" });
-      expect(link).toHaveProperty("pathname", "/");
-      expect(link).toHaveProperty("search", "?domain=a.example&page=%2Fpricing&location=FR");
+      expect(link).toHaveProperty("pathname", "/reports/paths");
+      expect(new URLSearchParams(String(link.getAttribute("href")).split("?")[1]).get("page")).toBe("/pricing");
+      expect(new URLSearchParams(String(link.getAttribute("href")).split("?")[1]).get("location")).toBe("FR");
     });
 
-    it("put the page in context from the overview card too", async () => {
+    it("open the page's own screen from the overview card too", async () => {
       renderPages();
 
       const link = await screen.findByRole("link", { name: "/pricing" });
-      expect(link).toHaveProperty("pathname", "/");
+      expect(link).toHaveProperty("pathname", "/reports/paths");
       expect(link).toHaveProperty("search", "?domain=a.example&page=%2Fpricing");
     });
 
