@@ -13,7 +13,7 @@ import {
 import { visitorClassSql } from "./payload-columns";
 import { crossFilterParams, crossFilters } from "./cross-filters";
 import { pageLimitSql, searchTextSql } from "./paging";
-import { hasPageSql, PAGE_PARAM_SQL, pageInContextSql, pagePathSql, pageViewsFilterSql, sessionFilterParams, sessionFilterSql } from "./session-filters";
+import { hasPageSql, hasSessionFilterSql, PAGE_PARAM_SQL, pageInContextSql, pagePathSql, pageViewsFilterSql, sessionFilterParams, sessionFilterSql } from "./session-filters";
 import { browserSql, deviceSql } from "./user-agent";
 import { tenantParam, tenantScopeSql } from "./tenant";
 import { dashboardToken } from "./tokens";
@@ -93,7 +93,7 @@ const whenPreviousHasSessionsSql = (figure: string): string => `if(previous_sess
  * the same shape, so one merge serves both paths.
  */
 const visitorStateSql = (period: "current" | "previous"): string => `
-        {% if defined(location) or defined(device) or defined(browser) or ${hasPageSql} %}
+        {% if defined(location) or defined(device) or defined(browser) or ${hasSessionFilterSql} %}
         SELECT
             toDate(toTimeZone(timestamp, ${tzSql})) AS date,
             '${period}' AS period,
@@ -1409,7 +1409,7 @@ const periodDataSql = (
   { label, labelSql, source, sessionsSql, hitsKept }: RankedSpec<string>,
   period: "current" | "previous",
 ): string => `
-        {% if ${hasPageSql} %}
+        {% if ${hasSessionFilterSql} %}
         SELECT
             ${labelSql},
             uniq(session_id) as ${period}_sessions,

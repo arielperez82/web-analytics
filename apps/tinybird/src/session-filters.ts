@@ -14,8 +14,14 @@ export const pagePathSql = (path: string): string =>
 /** A hit is a view of the page in context. */
 export const pageInContextSql = `${pagePathSql("pathname")} = ${pagePathSql(PAGE_PARAM_SQL)}`;
 
-/** True in a template when the request narrows to a page. */
+/** True in a template when the request narrows to a page: the page's own figures (views, bounce and exit) apply. */
 export const hasPageSql = "defined(page)";
+
+/**
+ * True in a template when the request narrows to some sessions, so a node must read session ids. Only a page does
+ * today; a session filter on sources, channels or campaigns would join it here.
+ */
+export const hasSessionFilterSql = `(${hasPageSql})`;
 
 /** Keeps only the views of the page in context, for counts of views, sessions and visitors. */
 export const pageViewsFilterSql = `
@@ -28,7 +34,7 @@ export const pageViewsFilterSql = `
  * window the caller scans. A session filter on sources, channels or campaigns would join it here.
  */
 export const sessionFilterSql = (window: string): string => `
-            {% if ${hasPageSql} %}
+            {% if ${hasSessionFilterSql} %}
             AND (tenant_id, session_id) IN (
                 SELECT tenant_id, session_id
                 FROM analytics_hits
