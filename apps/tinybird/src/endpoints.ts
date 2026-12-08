@@ -2874,10 +2874,8 @@ const conversionPathParams = {
   ...crossFilterParams,
   ...goalTargetParams,
   depth: p.int32().optional(CONVERSION_PATH_DEPTH).describe(`How many pages before the goal a path follows, 1 to ${CONVERSION_PATH_MAX_DEPTH}`),
-  include_previous_period: p.string().optional().describe("Include previous period"),
   ...tzParam,
   ...windowParams,
-  ...compareWindowParams,
 };
 
 /**
@@ -2903,6 +2901,8 @@ export const conversionPaths = defineEndpoint("conversion_paths", {
     ...conversionPathParams,
     skip: p.int32().optional(0).describe("Skip for pagination"),
     limit: p.int32().optional(50).describe("Limit for pagination"),
+    include_previous_period: p.string().optional().describe("Include previous period"),
+    ...compareWindowParams,
   },
   output: {
     steps: t.array(t.string()),
@@ -3014,3 +3014,143 @@ export const seenEventNames = defineEndpoint("seen_event_names", {
 
 export type SeenEventNamesParams = InferParams<typeof seenEventNames>;
 export type SeenEventNamesOutput = InferOutputRow<typeof seenEventNames>;
+
+export const CONVERSION_FLOW_PAGES_PER_STEP = 6;
+export const CONVERSION_FLOW_MAX_PAGES_PER_STEP = 10;
+const EARLIER_STEP = "(earlier)";
+const OTHER_STEP = "(other)";
+const GOAL_STEP = "(goal)";
+const FLOW_MARKERS_SQL = `('${ENTRY_STEP}', '${EARLIER_STEP}', '${GOAL_STEP}')`;
+
+const PAGES_PER_STEP_RAW = `Int32(pages_per_step, ${CONVERSION_FLOW_PAGES_PER_STEP})`;
+const PAGES_PER_STEP_REFUSAL = `pages_per_step must be 1 to ${CONVERSION_FLOW_MAX_PAGES_PER_STEP}`;
+const pagesPerStepGuardSql = `{% if ${PAGES_PER_STEP_RAW} < 1 or ${PAGES_PER_STEP_RAW} > ${CONVERSION_FLOW_MAX_PAGES_PER_STEP} %}{{ custom_error({'error': '${PAGES_PER_STEP_REFUSAL}'}) }}{% end %}`;
+
+/** How many steps before the goal a step of a chain sits: the goal is 0, the page before it 1, and so on. */
+const chainColumnSql = (position: string): string => `toUInt8(length(chain) - ${position})`;
+
+const flowSharePercentSql = (sessions: string): string => `round(${sessions} * 100.0 / conversions, 2)`;
+
+/**
+ * Conversion flows - the same converting sessions as conversion paths, as flows between steps for a
+ * Sankey diagram: columns count back from the goal, and each column keeps its busiest pages, the rest
+ * grouped into (other), so every figure a diagram shows comes from here.
+ */
+export const conversionFlows = defineEndpoint("conversion_flows", {
+  description:
+    `For one goal (goal_path, goal_event or goal_event_match), the converting sessions of conversion_paths as flows from one step to the next, for a flow diagram. A column counts steps back from the goal: (goal) is column 0, the last page before it column 1, and so on up to depth + 1. Each chain starts at (entry) when it reaches the start of the session, else at (earlier) for the pages before the depth. Each column keeps its pages_per_step busiest pages (${CONVERSION_FLOW_PAGES_PER_STEP} by default, at most ${CONVERSION_FLOW_MAX_PAGES_PER_STEP}) and groups the rest into (other), so flows into and out of a step add up to its sessions. Each row is one flow with its sessions and share of converting sessions, the sessions and share of the steps at both its ends, and the converting sessions in all; rows run from the leftmost column, most sessions first. The current period only.`,
+  tokens: [{ token: dashboardToken, scope: "READ" }],
+  nodes: [
+    ...conversionPathNodes(),
+    node({
+      name: "flow_chains",
+      description: "Each converting session's path in the current period as a chain of steps ending at (goal), led by (entry) or (earlier)",
+      sql: `
+        SELECT arrayConcat(if(steps[1] = '${ENTRY_STEP}', CAST([] AS Array(String)), ['${EARLIER_STEP}']), steps, ['${GOAL_STEP}']) AS chain
+        FROM conversion_paths_of_sessions
+        WHERE in_current = 1
+      `,
+    }),
+    node({
+      name: "flow_kept_pages",
+      description: "The busiest pages of each column, the ones not grouped into (other)",
+      sql: `
+        ${pagesPerStepGuardSql}
+        SELECT column, step
+        FROM (
+            SELECT column, step, row_number() OVER (PARTITION BY column ORDER BY sessions DESC, step ASC) AS rank
+            FROM (
+                SELECT ${chainColumnSql("position")} AS column, chain[position] AS step, count() AS sessions
+                FROM flow_chains
+                ARRAY JOIN arrayEnumerate(chain) AS position
+                WHERE chain[position] NOT IN ${FLOW_MARKERS_SQL}
+                GROUP BY column, step
+            )
+        )
+        WHERE rank <= least(greatest({{ ${PAGES_PER_STEP_RAW} }}, 1), ${CONVERSION_FLOW_MAX_PAGES_PER_STEP})
+      `,
+    }),
+    node({
+      name: "flow_grouped_chains",
+      description: "Each chain with the pages its column does not keep renamed (other)",
+      sql: `
+        WITH (SELECT groupArray((column, step)) FROM flow_kept_pages) AS kept
+        SELECT arrayMap(
+            position -> if(chain[position] IN ${FLOW_MARKERS_SQL} OR has(kept, (${chainColumnSql("position")}, chain[position])), chain[position], '${OTHER_STEP}'),
+            arrayEnumerate(chain)
+        ) AS chain
+        FROM flow_chains
+      `,
+    }),
+    node({
+      name: "flow_steps",
+      description: "Sessions through each step of each column",
+      sql: `
+        SELECT ${chainColumnSql("position")} AS column, chain[position] AS step, count() AS sessions
+        FROM flow_grouped_chains
+        ARRAY JOIN arrayEnumerate(chain) AS position
+        GROUP BY column, step
+      `,
+    }),
+    node({
+      name: "flow_links",
+      description: "Sessions from each step to the next",
+      sql: `
+        SELECT
+            ${chainColumnSql("position")} AS from_column,
+            chain[position] AS from_step,
+            toUInt8(from_column - 1) AS to_column,
+            chain[position + 1] AS to_step,
+            count() AS sessions
+        FROM flow_grouped_chains
+        ARRAY JOIN arrayEnumerate(arrayPopBack(chain)) AS position
+        GROUP BY from_column, from_step, to_column, to_step
+      `,
+    }),
+    node({
+      name: "endpoint",
+      description: "Each flow with the steps at both its ends and every share of the converting sessions",
+      sql: `
+        SELECT
+            links.from_column AS from_column,
+            links.from_step AS from_step,
+            links.to_column AS to_column,
+            links.to_step AS to_step,
+            links.sessions AS sessions,
+            ${flowSharePercentSql("links.sessions")} AS share_percent,
+            source.sessions AS from_sessions,
+            ${flowSharePercentSql("source.sessions")} AS from_share_percent,
+            target.sessions AS to_sessions,
+            ${flowSharePercentSql("target.sessions")} AS to_share_percent,
+            (SELECT count() FROM flow_chains) AS conversions
+        FROM flow_links AS links
+        INNER JOIN flow_steps AS source ON source.column = links.from_column AND source.step = links.from_step
+        INNER JOIN flow_steps AS target ON target.column = links.to_column AND target.step = links.to_step
+        ORDER BY from_column DESC, sessions DESC, from_step ASC, to_step ASC
+      `,
+    }),
+  ],
+  params: {
+    ...conversionPathParams,
+    pages_per_step: p
+      .int32()
+      .optional(CONVERSION_FLOW_PAGES_PER_STEP)
+      .describe(`How many of its busiest pages each column keeps before grouping the rest into (other), 1 to ${CONVERSION_FLOW_MAX_PAGES_PER_STEP}`),
+  },
+  output: {
+    from_column: t.uint8(),
+    from_step: t.string(),
+    to_column: t.uint8(),
+    to_step: t.string(),
+    sessions: t.uint64(),
+    share_percent: t.float64(),
+    from_sessions: t.uint64(),
+    from_share_percent: t.float64(),
+    to_sessions: t.uint64(),
+    to_share_percent: t.float64(),
+    conversions: t.uint64(),
+  },
+});
+
+export type ConversionFlowsParams = InferParams<typeof conversionFlows>;
+export type ConversionFlowsOutput = InferOutputRow<typeof conversionFlows>;
