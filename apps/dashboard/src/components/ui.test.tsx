@@ -26,6 +26,16 @@ describe("Panel", () => {
     expect(document.activeElement).toBe(region);
   });
 
+  it("becomes a named region without taking focus when only named", () => {
+    render(
+      <Panel title="Build the funnel" named>
+        steps
+      </Panel>,
+    );
+
+    expect(screen.getByRole("region", { name: "Build the funnel" }).hasAttribute("tabindex")).toBe(false);
+  });
+
   it("holds an aside in the same row as its title", () => {
     render(
       <Panel title="Sessions per day" aside={<span>legend</span>}>

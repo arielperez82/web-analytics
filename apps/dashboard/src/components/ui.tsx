@@ -13,6 +13,7 @@ export const Panel = ({
   children,
   ref,
   focusable = false,
+  named = false,
   aside,
 }: {
   title: ReactNode;
@@ -20,13 +21,15 @@ export const Panel = ({
   children: ReactNode;
   ref?: Ref<HTMLElement>;
   focusable?: boolean;
+  named?: boolean;
 }) => {
   const heading = useId();
   return (
     <section
       ref={ref}
       className="panel"
-      {...(focusable ? { "aria-labelledby": heading, tabIndex: -1 } : {})}
+      {...(focusable || named ? { "aria-labelledby": heading } : {})}
+      {...(focusable ? { tabIndex: -1 } : {})}
     >
       <div className="panel-head">
         <h2 id={heading}>{title}</h2>
