@@ -2788,6 +2788,98 @@ const CONVERSION_PATH_RANKING: StepRanking = {
   totalAs: "conversions",
 };
 
+/** Each converting session's path to the goal, shared by the paths and the flows, so both judge goal, depth, range and filters alike. */
+const conversionPathNodes = () => [
+  node({
+    name: "date_calculations",
+    description: "The range and the period it is compared with: the one asked for, or the equal-length period before it",
+    sql: `
+      ${depthGuardSql}
+      SELECT
+          ${startAtFirstDataSql},
+          {% if defined(date_to) %} toDate({{ String(date_to, description="Last day, inclusive, read in tz") }}) {% else %} today() {% end %} AS current_end,
+          dateDiff('day', current_start, current_end) + 1 AS period_days,
+          current_start - period_days AS previous_start,
+${comparedWindowSql}
+    `,
+  }),
+  node({
+    name: "conversion_journeys",
+    description:
+      "One row per session and period in which it reached the goal, judged on that period's events alone: the pages it viewed before it first did, in order, repeats collapsed, and where it first arrived from",
+    sql: `
+      ${goalChoiceSql}
+      SELECT
+          toUInt8(period = 'current') AS in_current,
+          toUInt8(period = 'previous') AS in_previous,
+          location,
+          user_agent,
+          is_bot,
+          arrayCompact(arrayMap(touch -> touch.3, arraySlice(touches, 1, toInt64(goal_index) - 1))) AS journey
+      FROM (
+          SELECT
+              period,
+              arraySort(touch -> (touch.1, touch.2), groupArrayIf((timestamp, is_goal, path_key), action = 'page_hit' OR is_goal = 1)) AS touches,
+              arrayFirstIndex(touch -> touch.2 = 1, touches) AS goal_index,${FIRST_TOUCH_COLUMNS}
+          FROM (
+              SELECT tenant_id, domain, ${SESSION_UNIT.keySql}, timestamp, action, location, user_agent, is_bot, period,
+                  ${pathKey("pathname")} AS path_key,
+                  toUInt8(${goalTouchSql}) AS is_goal
+              FROM analytics_events
+              ${eventPeriodsJoinSql}
+              WHERE action != 'web_vital'
+                  AND ${SESSION_UNIT.presentSql}
+                  ${eventInPeriodsSql}${tenantScopeSql}
+                  {% if defined(domain) %}
+                  AND domain = {{ String(domain, description="Filter by domain") }}
+                  {% end %}
+                  {% if defined(goal_event_match) %}
+                  AND ${goalMatchStructureSql} = 0
+                  {% end %}
+                  AND ${rangeCapSql(`Conversion paths cover at most ${FUNNEL_MAX_RANGE_DAYS} days`)} = 0
+          )
+          GROUP BY tenant_id, domain, ${SESSION_UNIT.keySql}, period
+          HAVING goal_index > 0
+      )
+    `,
+  }),
+  node({
+    name: "filtered_journeys",
+    description: "The converting sessions the filters keep, judged by where each first arrived from",
+    sql: `${firstTouchFilteredSql("in_current, in_previous, journey", "conversion_journeys")}
+    `,
+  }),
+  node({
+    name: "conversion_paths_of_sessions",
+    description: "Each converting session's path: its last pages before the goal, led by (entry) when they reach back to the start of the session",
+    sql: `
+      SELECT
+          in_current,
+          in_previous,
+          if(
+              length(journey) <= ${depthSql},
+              arrayPushFront(journey, '${ENTRY_STEP}'),
+              arraySlice(journey, toInt64(length(journey)) - ${depthSql} + 1)
+          ) AS steps
+      FROM filtered_journeys
+    `,
+  }),
+];
+
+const conversionPathParams = {
+  date_from: p.string().optional().describe("Start date"),
+  date_to: p.string().optional().describe("End date"),
+  tenant_id: tenantParam,
+  domain: p.string().optional().describe("Filter by domain"),
+  ...crossFilterParams,
+  ...goalTargetParams,
+  depth: p.int32().optional(CONVERSION_PATH_DEPTH).describe(`How many pages before the goal a path follows, 1 to ${CONVERSION_PATH_MAX_DEPTH}`),
+  include_previous_period: p.string().optional().describe("Include previous period"),
+  ...tzParam,
+  ...windowParams,
+  ...compareWindowParams,
+};
+
 /**
  * Conversion paths - for one goal, the pages each converting session viewed before it first reached
  * the goal, grouped into identical paths, most sessions first.
@@ -2797,80 +2889,7 @@ export const conversionPaths = defineEndpoint("conversion_paths", {
     "For one goal (goal_path, goal_event or goal_event_match), the paths of pages that converting sessions took to the goal, most sessions first: the last pages before the first conversion, repeats collapsed, led by (entry) when the path reaches the start of the session; each path's share (percent of converting sessions), the converting sessions in all and, with include_previous_period, the same for the period before with new and gone paths and the share's change in points",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
-    node({
-      name: "date_calculations",
-      description: "The range and the period it is compared with: the one asked for, or the equal-length period before it",
-      sql: `
-        ${depthGuardSql}
-        SELECT
-            ${startAtFirstDataSql},
-            {% if defined(date_to) %} toDate({{ String(date_to, description="Last day, inclusive, read in tz") }}) {% else %} today() {% end %} AS current_end,
-            dateDiff('day', current_start, current_end) + 1 AS period_days,
-            current_start - period_days AS previous_start,
-${comparedWindowSql}
-      `,
-    }),
-    node({
-      name: "conversion_journeys",
-      description:
-        "One row per session and period in which it reached the goal, judged on that period's events alone: the pages it viewed before it first did, in order, repeats collapsed, and where it first arrived from",
-      sql: `
-        ${goalChoiceSql}
-        SELECT
-            toUInt8(period = 'current') AS in_current,
-            toUInt8(period = 'previous') AS in_previous,
-            location,
-            user_agent,
-            is_bot,
-            arrayCompact(arrayMap(touch -> touch.3, arraySlice(touches, 1, toInt64(goal_index) - 1))) AS journey
-        FROM (
-            SELECT
-                period,
-                arraySort(touch -> (touch.1, touch.2), groupArrayIf((timestamp, is_goal, path_key), action = 'page_hit' OR is_goal = 1)) AS touches,
-                arrayFirstIndex(touch -> touch.2 = 1, touches) AS goal_index,${FIRST_TOUCH_COLUMNS}
-            FROM (
-                SELECT tenant_id, domain, ${SESSION_UNIT.keySql}, timestamp, action, location, user_agent, is_bot, period,
-                    ${pathKey("pathname")} AS path_key,
-                    toUInt8(${goalTouchSql}) AS is_goal
-                FROM analytics_events
-                ${eventPeriodsJoinSql}
-                WHERE action != 'web_vital'
-                    AND ${SESSION_UNIT.presentSql}
-                    ${eventInPeriodsSql}${tenantScopeSql}
-                    {% if defined(domain) %}
-                    AND domain = {{ String(domain, description="Filter by domain") }}
-                    {% end %}
-                    {% if defined(goal_event_match) %}
-                    AND ${goalMatchStructureSql} = 0
-                    {% end %}
-                    AND ${rangeCapSql(`Conversion paths cover at most ${FUNNEL_MAX_RANGE_DAYS} days`)} = 0
-            )
-            GROUP BY tenant_id, domain, ${SESSION_UNIT.keySql}, period
-            HAVING goal_index > 0
-        )
-      `,
-    }),
-    node({
-      name: "filtered_journeys",
-      description: "The converting sessions the filters keep, judged by where each first arrived from",
-      sql: `${firstTouchFilteredSql("in_current, in_previous, journey", "conversion_journeys")}
-      `,
-    }),
-    node({
-      name: "conversion_paths_of_sessions",
-      description: "Each converting session's path: its last pages before the goal, led by (entry) when they reach back to the start of the session",
-      sql: `
-        SELECT
-            in_current,
-            in_previous,
-            if(
-                length(journey) <= ${depthSql},
-                arrayPushFront(journey, '${ENTRY_STEP}'),
-                arraySlice(journey, toInt64(length(journey)) - ${depthSql} + 1)
-            ) AS steps
-        FROM filtered_journeys
-      `,
-    }),
+    ...conversionPathNodes(),
     edgePeriodNode(CONVERSION_PATH_RANKING, "current"),
     edgePeriodNode(CONVERSION_PATH_RANKING, "previous"),
     node({
@@ -2881,19 +2900,9 @@ ${comparedWindowSql}
     rankedBarPercentNode("steps", { ties: "by_label" }),
   ],
   params: {
-    date_from: p.string().optional().describe("Start date"),
-    date_to: p.string().optional().describe("End date"),
-    tenant_id: tenantParam,
-    domain: p.string().optional().describe("Filter by domain"),
-    ...crossFilterParams,
-    ...goalTargetParams,
-    depth: p.int32().optional(CONVERSION_PATH_DEPTH).describe(`How many pages before the goal a path follows, 1 to ${CONVERSION_PATH_MAX_DEPTH}`),
+    ...conversionPathParams,
     skip: p.int32().optional(0).describe("Skip for pagination"),
     limit: p.int32().optional(50).describe("Limit for pagination"),
-    include_previous_period: p.string().optional().describe("Include previous period"),
-    ...tzParam,
-    ...windowParams,
-    ...compareWindowParams,
   },
   output: {
     steps: t.array(t.string()),
