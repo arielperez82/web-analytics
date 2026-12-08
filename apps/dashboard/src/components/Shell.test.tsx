@@ -6,11 +6,11 @@ import { installFakeApi, removeFakeApi } from "@/test/fake-api";
 
 import { Shell } from "./Shell";
 
-const location = vi.hoisted(() => ({ pathname: "/" }));
+const location = vi.hoisted(() => ({ pathname: "/", search: "" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => location.pathname,
   useRouter: () => ({ replace: () => undefined }),
-  useSearchParams: () => new URLSearchParams(""),
+  useSearchParams: () => new URLSearchParams(location.search),
 }));
 vi.mock("next-auth/react", () => ({ signOut: () => undefined }));
 
@@ -19,6 +19,7 @@ afterEach(() => {
   removeFakeApi();
   window.localStorage.clear();
   location.pathname = "/";
+  location.search = "";
 });
 
 const renderShell = () => {
@@ -82,6 +83,23 @@ describe("Shell", () => {
     expect(screen.queryByRole("group", { name: "Quick ranges" })).toBeNull();
     expect(screen.queryByText("Showing all traffic.")).toBeNull();
   });
+  it("names each filter chip by what it filters, the page in context first", async () => {
+    location.search = "location=FR&page=%2Fpricing";
+    renderShell();
+
+    const chips = await screen.findAllByRole("button", { name: / ×$/ });
+    expect(chips.map((chip) => chip.textContent)).toEqual(["Page: /pricing ×", "Country: FR ×"]);
+  });
+
+  it.each(["/funnels", "/conversion-paths"])("leaves the page in context out of the chips on %s, where it does not apply", async (pathname) => {
+    location.pathname = pathname;
+    location.search = "location=FR&page=%2Fpricing";
+    renderShell();
+
+    const chips = await screen.findAllByRole("button", { name: / ×$/ });
+    expect(chips.map((chip) => chip.textContent)).toEqual(["Country: FR ×"]);
+  });
+
   it("titles the funnels page, marks its sidebar entry and offers the comparison", async () => {
     location.pathname = "/funnels";
     renderShell();
