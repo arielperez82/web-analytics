@@ -1,6 +1,8 @@
 import { type CampaignDimension, DEFAULT_CAMPAIGN_DIMENSIONS, parseCampaignDimensions, sameDimensions } from "./campaign-dimensions";
 import { type CompareChoice, isCompareChoice } from "./compare-window";
+import { isPathDepth } from "./conversion-paths";
 import type { Filters } from "./filters";
+import { MAX_GOAL_NAME_LENGTH } from "./goals";
 import { isValidTimeZone } from "./time-zone";
 
 export const DEFAULT_DAYS = 7;
@@ -45,6 +47,8 @@ export type DashboardState = {
   readonly campaignBy?: readonly CampaignDimension[];
   readonly page?: string;
   readonly steps?: string;
+  readonly goal?: string;
+  readonly depth?: number;
 };
 
 const FILTER_KEYS = ["location", "device", "browser"] as const;
@@ -75,6 +79,12 @@ const MAX_PAGE_LENGTH = 1000;
 const parsePage = (value: string | null): string | undefined =>
   value !== null && value.startsWith("/") && value.length <= MAX_PAGE_LENGTH ? value : undefined;
 
+const parseGoal = (value: string | null): string | undefined =>
+  value !== null && value !== "" && value.length <= MAX_GOAL_NAME_LENGTH ? value : undefined;
+
+const parseDepth = (value: string | null): number | undefined =>
+  value !== null && isPathDepth(value) ? Number(value) : undefined;
+
 export const parseState = (search: URLSearchParams): DashboardState => {
   const domain = search.get("domain");
   const tenant = search.get("tenant");
@@ -82,6 +92,8 @@ export const parseState = (search: URLSearchParams): DashboardState => {
   const campaignBy = parseCampaignDimensions(search.get("utm"));
   const page = parsePage(search.get("page"));
   const steps = search.get("steps");
+  const goal = parseGoal(search.get("goal"));
+  const depth = parseDepth(search.get("depth"));
   return {
     range: parseRange(search),
     ...(tenant !== null ? { tenant } : {}),
@@ -91,6 +103,8 @@ export const parseState = (search: URLSearchParams): DashboardState => {
     ...(campaignBy !== undefined ? { campaignBy } : {}),
     ...(page !== undefined ? { page } : {}),
     ...(steps ? { steps } : {}),
+    ...(goal !== undefined ? { goal } : {}),
+    ...(depth !== undefined ? { depth } : {}),
     ...(isCompare(search.get("compare")) ? { compare: search.get("compare") as Compare } : {}),
     ...(isGrain(search.get("grain")) ? { grain: search.get("grain") as Grain } : {}),
     filters: Object.fromEntries(
@@ -102,7 +116,7 @@ export const parseState = (search: URLSearchParams): DashboardState => {
   };
 };
 
-export const toSearch = ({ range, grain, compare, tenant, domain, filters, includeBots, tz, campaignBy, page, steps }: DashboardState): string =>
+export const toSearch = ({ range, grain, compare, tenant, domain, filters, includeBots, tz, campaignBy, page, steps, goal, depth }: DashboardState): string =>
   new URLSearchParams([
     ...("from" in range
       ? [["from", range.from], ["to", range.to]]
@@ -120,6 +134,8 @@ export const toSearch = ({ range, grain, compare, tenant, domain, filters, inclu
     ...(campaignBy !== undefined && !sameDimensions(campaignBy, DEFAULT_CAMPAIGN_DIMENSIONS) ? [["utm", campaignBy.join(",")]] : []),
     ...(page !== undefined ? [["page", page]] : []),
     ...(steps ? [["steps", steps]] : []),
+    ...(goal !== undefined ? [["goal", goal]] : []),
+    ...(depth !== undefined ? [["depth", String(depth)]] : []),
     ...FILTER_KEYS.flatMap((key) => {
       const value = filters[key];
       return value ? [[key, value]] : [];
