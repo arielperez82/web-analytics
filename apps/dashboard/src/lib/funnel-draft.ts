@@ -1,5 +1,5 @@
-import type { EventCondition, MatchOperator } from "./event-match";
-import { type FunnelStep, funnelStepsParam, parseFunnelSteps } from "./funnel-steps";
+import { type EventCondition, MAX_CONDITIONS, type MatchOperator } from "./event-match";
+import { type FunnelStep, funnelStepsParam, MAX_FUNNEL_STEPS, MIN_FUNNEL_STEPS, parseFunnelSteps } from "./funnel-steps";
 
 export type StepKind = "path" | "event" | "events";
 
@@ -55,17 +55,18 @@ const conditionCount = (step: FunnelStep): number => ("events" in step ? step.ev
 
 const keysFrom = (start: number, count: number): readonly number[] => Array.from({ length: count }, (_, index) => start + index);
 
-const draftFromSteps = (steps: readonly FunnelStep[]): FunnelDraft =>
-  steps.reduce<FunnelDraft>(
-    (draft, step) => {
-      const count = conditionCount(step);
-      const keys = keysFrom(draft.nextKey + 1, count);
-      return { steps: [...draft.steps, draftStep(step, draft.nextKey, keys)], nextKey: draft.nextKey + 1 + count };
-    },
-    { steps: [], nextKey: 0 },
-  );
+const appendStep = (draft: FunnelDraft, step: FunnelStep): FunnelDraft => {
+  const count = conditionCount(step);
+  return {
+    steps: [...draft.steps, draftStep(step, draft.nextKey, keysFrom(draft.nextKey + 1, count))],
+    nextKey: draft.nextKey + 1 + count,
+  };
+};
 
-const BLANK_STEPS: readonly FunnelStep[] = [{ path: "" }, { path: "" }];
+const draftFromSteps = (steps: readonly FunnelStep[]): FunnelDraft => steps.reduce(appendStep, { steps: [], nextKey: 0 });
+
+const BLANK_STEP: FunnelStep = { path: "" };
+const BLANK_STEPS: readonly FunnelStep[] = [BLANK_STEP, BLANK_STEP];
 
 export const draftFromParam = (raw: string | undefined): FunnelDraft => {
   const steps = raw === undefined ? undefined : parseFunnelSteps(raw);
@@ -89,3 +90,52 @@ export const checkDraft = (draft: FunnelDraft): CheckedDraft => {
   const parsed = parseFunnelSteps(param);
   return typeof parsed === "string" ? { error: parsed } : { steps: funnelStepsParam(parsed) };
 };
+
+export type StepChange = Partial<Pick<DraftStep, "kind" | "path" | "event">>;
+export type ConditionChange = Partial<Omit<DraftCondition, "key">>;
+
+export const canAddStep = (draft: FunnelDraft): boolean => draft.steps.length < MAX_FUNNEL_STEPS;
+export const canRemoveStep = (draft: FunnelDraft): boolean => draft.steps.length > MIN_FUNNEL_STEPS;
+export const canAddCondition = (step: DraftStep | undefined): boolean => step !== undefined && step.conditions.length < MAX_CONDITIONS;
+export const canRemoveCondition = (step: DraftStep | undefined): boolean => step !== undefined && step.conditions.length > 1;
+
+export const addStep = (draft: FunnelDraft): FunnelDraft => (canAddStep(draft) ? appendStep(draft, BLANK_STEP) : draft);
+
+export const removeStep = (draft: FunnelDraft, key: number): FunnelDraft =>
+  canRemoveStep(draft) ? { ...draft, steps: draft.steps.filter((step) => step.key !== key) } : draft;
+
+export const moveStep = (draft: FunnelDraft, key: number, offset: -1 | 1): FunnelDraft => {
+  const from = draft.steps.findIndex((step) => step.key === key);
+  const to = from + offset;
+  const moving = draft.steps[from];
+  const other = draft.steps[to];
+  if (from < 0 || moving === undefined || other === undefined) return draft;
+  return { ...draft, steps: draft.steps.map((step, index) => (index === from ? other : index === to ? moving : step)) };
+};
+
+const editStep = (draft: FunnelDraft, key: number, edit: (step: DraftStep) => DraftStep): FunnelDraft => ({
+  ...draft,
+  steps: draft.steps.map((step) => (step.key === key ? edit(step) : step)),
+});
+
+export const changeStep = (draft: FunnelDraft, key: number, change: StepChange): FunnelDraft =>
+  editStep(draft, key, (step) => ({ ...step, ...change }));
+
+export const addCondition = (draft: FunnelDraft, stepKey: number): FunnelDraft =>
+  canAddCondition(draft.steps.find((step) => step.key === stepKey))
+    ? {
+        ...editStep(draft, stepKey, (step) => ({ ...step, conditions: [...step.conditions, blankCondition(draft.nextKey)] })),
+        nextKey: draft.nextKey + 1,
+      }
+    : draft;
+
+export const removeCondition = (draft: FunnelDraft, stepKey: number, conditionKey: number): FunnelDraft =>
+  editStep(draft, stepKey, (step) =>
+    canRemoveCondition(step) ? { ...step, conditions: step.conditions.filter((condition) => condition.key !== conditionKey) } : step,
+  );
+
+export const changeCondition = (draft: FunnelDraft, stepKey: number, conditionKey: number, change: ConditionChange): FunnelDraft =>
+  editStep(draft, stepKey, (step) => ({
+    ...step,
+    conditions: step.conditions.map((condition) => (condition.key === conditionKey ? { ...condition, ...change } : condition)),
+  }));
