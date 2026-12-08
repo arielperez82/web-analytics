@@ -33,6 +33,7 @@ describe("the design system foundation", () => {
   it("scrolls the conversion flow sideways within its own box, so a phone page never does", () => {
     expect(ruleFor(".flow-box")).toContain("overflow-x:auto");
     expect(ruleFor(".flow-box")).toContain("max-width:100%");
+    expect(ruleFor(".flow-box")).toContain("contain:inline-size");
   });
 
   it("colours the conversion flow from the theme tokens alone", () => {
