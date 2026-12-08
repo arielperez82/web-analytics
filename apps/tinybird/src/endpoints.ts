@@ -2390,7 +2390,7 @@ const edgeRankedSql = ({ rate, newOrGoneBy, label = PATHNAME_LABEL, totalAs }: S
 
 const edgePages = (spec: EdgeSpec) =>
   defineEndpoint(spec.name, {
-    description: spec.description,
+    description: `${spec.description}. With page, only the sessions that viewed that page`,
     tokens: [{ token: dashboardToken, scope: "READ" }],
     nodes: [
       node({
@@ -2443,7 +2443,7 @@ ${comparedWindowSql}
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Filter by domain") }}
-            {% end %}${crossFilters}
+            {% end %}${crossFilters}${sessionFilterSql(withinEitherPeriodSql("timestamp"))}
         GROUP BY session_id, tenant_id, domain
       `,
       }),
@@ -2462,6 +2462,7 @@ ${comparedWindowSql}
       tenant_id: tenantParam,
       domain: p.string().optional().describe("Filter by domain"),
       ...crossFilterParams,
+      ...sessionFilterParams,
       ...(spec.chosenPage === undefined ? {} : { pathname: p.string().optional().describe("The page to follow, e.g. /pricing; a trailing slash is ignored") }),
       include_previous_period: p.string().optional().describe("Include previous period"),
       skip: p.int32().optional(0).describe("Skip for pagination"),

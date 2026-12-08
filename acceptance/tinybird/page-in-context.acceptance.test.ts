@@ -337,6 +337,8 @@ describe.concurrent('a page in context', () => {
       ['top_locations', 'location', 4, ['FR', 'US']],
       ['top_devices', 'device', 2, ['desktop']],
       ['top_browsers', 'browser', 2, ['chrome']],
+      ['entry_pages', 'pathname', 3, ['/blog', '/pricing']],
+      ['exit_pages', 'pathname', 4, ['/docs', '/pricing']],
     ])(
       '%s keeps the sessions that viewed the page',
       async (pipe, label, unfiltered, expected) => {
