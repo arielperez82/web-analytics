@@ -99,6 +99,73 @@ describe.concurrent('conversion paths', () => {
     ]);
   });
 
+  it('gives each path its share of the converting sessions, the total, and a bar sized against the busiest path', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, pages('/a', '/thanks')),
+      ...session(scope, pages('/a', '/thanks')),
+      ...session(scope, pages('/a', '/thanks')),
+      ...session(scope, pages('/b', '/thanks')),
+      ...session(scope, pages('/a', '/b')),
+    ]);
+
+    const rows = await pathsTo(scope, THANKS, atLeast(2));
+
+    expect(
+      rows.map(row => [
+        row.steps,
+        Number(row.share_percent),
+        Number(row.conversions),
+        Number(row.bar_percent),
+      ])
+    ).toEqual([
+      [['(entry)', '/a'], 75, 4, 100],
+      [['(entry)', '/b'], 25, 4, 33.33],
+    ]);
+  });
+
+  it('pages through the paths, keeping shares, totals and bars of the whole list', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...[1, 2, 3].flatMap(() => session(scope, pages('/a', '/thanks'))),
+      ...[1, 2].flatMap(() => session(scope, pages('/b', '/thanks'))),
+      ...session(scope, pages('/c', '/thanks')),
+    ]);
+    await pathsTo(scope, THANKS, atLeast(3));
+
+    const second = await pathsTo(scope, THANKS, atLeast(1), {
+      limit: '1',
+      skip: '1',
+    });
+
+    expect(
+      second.map(row => [
+        row.steps,
+        Number(row.sessions),
+        Number(row.share_percent),
+        Number(row.conversions),
+        Number(row.bar_percent),
+      ])
+    ).toEqual([[['(entry)', '/b'], 2, 33.33, 6, 66.67]]);
+  });
+
+  it('orders paths with as many sessions by their steps', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, pages('/c', '/thanks')),
+      ...session(scope, pages('/a', '/thanks')),
+      ...session(scope, pages('/b', '/thanks')),
+    ]);
+
+    const rows = await pathsTo(scope, THANKS, atLeast(3));
+
+    expect(summary(rows)).toEqual([
+      [['(entry)', '/a'], 1],
+      [['(entry)', '/b'], 1],
+      [['(entry)', '/c'], 1],
+    ]);
+  });
+
   it('keeps the last three pages by default, and no (entry) when the session began further back', async () => {
     const scope = createScope();
     await ingestEvents(env, [
