@@ -7,20 +7,66 @@ import { installFakeApi, removeFakeApi } from "@/test/fake-api";
 
 import { OverviewView } from "./OverviewView";
 
+const url = vi.hoisted(() => ({ search: "domain=a.example" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
   useRouter: () => ({ replace: () => undefined }),
-  useSearchParams: () => new URLSearchParams("domain=a.example"),
+  useSearchParams: () => new URLSearchParams(url.search),
 }));
 
 afterEach(() => {
   cleanup();
   removeFakeApi();
+  url.search = "domain=a.example";
 });
+
+const sections = () => screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent ?? "");
 
 const goals: readonly Goal[] = [{ name: "Signup", path: "/thanks" }];
 
 describe("OverviewView", () => {
+  describe("with a page in context", () => {
+    it("names the page above the key figures and says what they count", () => {
+      url.search = "domain=a.example&page=%2Fpricing";
+      installFakeApi({});
+      render(<OverviewView goals={[]} goalErrors={[]} />);
+
+      const heading = screen.getByRole("heading", { level: 2, name: "Page /pricing" });
+      expect(heading.compareDocumentPosition(screen.getByRole("group", { name: "Key figures" }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(screen.getByText(/views of this page and the sessions that viewed it/)).toBeTruthy();
+    });
+
+    it("shows where its sessions came from and went next, after the chart and before the breakdowns", () => {
+      url.search = "domain=a.example&page=%2Fpricing";
+      installFakeApi({});
+      render(<OverviewView goals={goals} goalErrors={[]} />);
+
+      const panels = sections();
+      expect(panels.slice(panels.indexOf("Paths through this page"), panels.indexOf("Paths through this page") + 3)).toEqual([
+        "Paths through this page",
+        "Previous pages",
+        "Next pages",
+      ]);
+      expect(panels.indexOf("Paths through this page")).toBeLessThan(panels.findIndex((text) => text.startsWith("Conversions")));
+    });
+
+    it("says the breakdowns are of the sessions that viewed the page", () => {
+      url.search = "domain=a.example&page=%2Fpricing";
+      installFakeApi({});
+      render(<OverviewView goals={[]} goalErrors={[]} />);
+
+      expect(sections()).toContain("Breakdowns of the sessions that viewed /pricing");
+    });
+  });
+
+  it("has no page heading or paths without a page in context", () => {
+    installFakeApi({});
+    render(<OverviewView goals={[]} goalErrors={[]} />);
+
+    expect(sections().filter((text) => text.startsWith("Page ") || text.startsWith("Paths"))).toEqual([]);
+    expect(sections()).toContain("Breakdowns");
+  });
+
   it("places conversions directly under the chart, before the breakdowns", () => {
     installFakeApi({});
     render(<OverviewView goals={goals} goalErrors={[]} />);
