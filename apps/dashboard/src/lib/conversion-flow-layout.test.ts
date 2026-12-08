@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type ConversionFlowRow, layoutConversionFlow } from "./conversion-flow-layout";
+import { type ConversionFlowRow, conversionFlowSize, layoutConversionFlow } from "./conversion-flow-layout";
 
 type Flow = readonly [from: string, to: string, sessions: number];
 
@@ -42,7 +42,7 @@ const ROWS: readonly ConversionFlowRow[] = (
   ] satisfies readonly Flow[]
 ).map(flowRow);
 
-const SIZE = { width: 800, height: 400 };
+const SIZE = { width: 800, height: 400, labelRoom: 120 };
 
 const nodeOf = (layout: ReturnType<typeof layoutConversionFlow>, id: string) => {
   const node = layout.nodes.find((candidate) => candidate.id === id);
@@ -53,7 +53,7 @@ const nodeOf = (layout: ReturnType<typeof layoutConversionFlow>, id: string) => 
 const heightOf = (node: { readonly y0: number; readonly y1: number }) => node.y1 - node.y0;
 
 describe("layoutConversionFlow", () => {
-  it("draws each step once, in its column counted back from the goal, the goal at the right edge", () => {
+  it("draws each step once, in its column counted back from the goal, the goal at the right leaving room for its label", () => {
     const layout = layoutConversionFlow(ROWS, SIZE);
 
     expect(layout.nodes.map((node) => node.id).toSorted()).toEqual(Object.keys(STEP_SESSIONS).toSorted());
@@ -64,14 +64,14 @@ describe("layoutConversionFlow", () => {
     expect([xOf("(entry)@3"), xOf("/home@2"), xOf("/pricing@1"), xOf("(goal)@0")]).toEqual(
       [xOf("(entry)@3"), xOf("/home@2"), xOf("/pricing@1"), xOf("(goal)@0")].toSorted((a, b) => a - b),
     );
-    expect(nodeOf(layout, "(goal)@0").x1).toBe(SIZE.width);
+    expect(nodeOf(layout, "(goal)@0").x1).toBe(SIZE.width - SIZE.labelRoom);
   });
 
   it("puts the first column at the left edge even when the deepest step is not entry", () => {
     const layout = layoutConversionFlow([flowRow(["(earlier)@2", "/a@1", 1]), flowRow(["/a@1", "(goal)@0", 1])], SIZE);
 
     expect(nodeOf(layout, "(earlier)@2").x0).toBe(0);
-    expect(nodeOf(layout, "(goal)@0").x1).toBe(SIZE.width);
+    expect(nodeOf(layout, "(goal)@0").x1).toBe(SIZE.width - SIZE.labelRoom);
   });
 
   it("carries the API's sessions and shares onto every step and flow, unchanged", () => {
@@ -120,13 +120,25 @@ describe("layoutConversionFlow", () => {
     expect(column).toEqual(["/y", "/z", "(other)", "(earlier)", "(entry)"]);
   });
 
-  it("places each label beside its step, on the left of the goal and on the right of the others", () => {
+  it("places each label just right of its step, level with its middle", () => {
     const layout = layoutConversionFlow(ROWS, SIZE);
     const goal = nodeOf(layout, "(goal)@0");
     const home = nodeOf(layout, "/home@2");
 
-    expect(goal.label).toEqual({ x: goal.x0 - 6, y: (goal.y0 + goal.y1) / 2, anchor: "end" });
-    expect(home.label).toEqual({ x: home.x1 + 6, y: (home.y0 + home.y1) / 2, anchor: "start" });
+    expect(goal.label).toEqual({ x: goal.x1 + 6, y: (goal.y0 + goal.y1) / 2 });
+    expect(home.label).toEqual({ x: home.x1 + 6, y: (home.y0 + home.y1) / 2 });
+  });
+
+  it("anchors a step's tip at its top right and a flow's at its middle", () => {
+    const layout = layoutConversionFlow(ROWS, SIZE);
+    const home = nodeOf(layout, "/home@2");
+    const pricing = nodeOf(layout, "/pricing@1");
+    const flow = layout.links.find((link) => link.id === "/home@2>/pricing@1");
+
+    expect(home.tip).toEqual({ x: home.x1, y: home.y0 });
+    expect(flow?.tip.x).toBeCloseTo((home.x1 + pricing.x0) / 2);
+    expect(flow?.tip.y).toBeGreaterThanOrEqual(Math.min(home.y0, pricing.y0));
+    expect(flow?.tip.y).toBeLessThanOrEqual(Math.max(home.y1, pricing.y1));
   });
 
   it("leaves the API's rows as they were", () => {
@@ -135,6 +147,18 @@ describe("layoutConversionFlow", () => {
     layoutConversionFlow(rows, SIZE);
 
     expect(rows).toEqual(ROWS);
+  });
+
+  it("makes room for every column and for the busiest column's steps", () => {
+    const shallow = conversionFlowSize([flowRow(["(entry)@1", "(goal)@0", 1])]);
+    const deep = conversionFlowSize(ROWS);
+    const crowded = conversionFlowSize(
+      Array.from({ length: 12 }, (_, index) => flowRow([`/p${String(index)}@1`, "(goal)@0", 1])),
+    );
+
+    expect(deep.width).toBeGreaterThan(shallow.width);
+    expect(crowded.height).toBeGreaterThan(deep.height);
+    expect(deep.height).toBe(shallow.height);
   });
 
   it("has nothing to draw without flows", () => {
