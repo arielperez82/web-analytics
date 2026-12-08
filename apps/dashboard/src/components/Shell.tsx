@@ -54,7 +54,8 @@ const ShellFrame = ({
   const onOverview = pathname === "/";
   const onSettings = pathname === "/settings";
   const onFunnels = pathname === "/funnels";
-  const comparable = onOverview || onSpeed || onFunnels || pathname.startsWith("/reports/");
+  const onPaths = pathname === "/conversion-paths";
+  const comparable = onOverview || onSpeed || onFunnels || onPaths || pathname.startsWith("/reports/");
   const domains = useEndpoint<Row>("domains", { tenant_id: tenant }, settled);
   const online = useEndpoint<Row>("current_visitors", { tenant_id: tenant, domain: state.domain }, settled);
   const showTenants = scope.kind === "ready" && scope.tenants.length > 0;
@@ -63,6 +64,7 @@ const ShellFrame = ({
   const nav: SidebarNavProps["items"] = [
     { href: hrefFor("/", state), label: "Overview", icon: "chart", active: pathname === "/" || pathname.startsWith("/reports") },
     { href: hrefFor("/funnels", state), label: "Funnels", icon: "funnel", active: onFunnels },
+    { href: hrefFor("/conversion-paths", state), label: "Conversion paths", icon: "paths", active: onPaths },
     { href: hrefFor("/speed", state), label: "Speed Insights", icon: "gauge", active: onSpeed },
   ];
   return (
@@ -106,7 +108,7 @@ const ShellFrame = ({
       />
       <div className="app">
         <PageHeader
-          title={onSettings ? "Settings" : onSpeed ? "Speed Insights" : onFunnels ? "Funnels" : "Overview"}
+          title={onSettings ? "Settings" : onSpeed ? "Speed Insights" : onFunnels ? "Funnels" : onPaths ? "Conversion paths" : "Overview"}
           subtitle={
             onSettings
               ? "Preferences for this browser"
