@@ -302,19 +302,20 @@ describe("RankedTable", () => {
       render(<RankedTable report={report("pages")} state={{ ...state, domain: "a.example" }} params={params} {...overrides} />);
     };
 
-    it("link to the Page paths view with the page chosen, keeping the settings, on the full report", async () => {
-      renderPages({ detail: true });
+    it("put the page in context on the overview from the full report, keeping the settings and filters", async () => {
+      renderPages({ detail: true, state: { ...state, domain: "a.example", filters: { location: "FR" } } });
 
       const link = await screen.findByRole("link", { name: "/pricing" });
-      expect(link).toHaveProperty("pathname", "/reports/paths");
-      expect(link).toHaveProperty("search", "?domain=a.example&page=%2Fpricing");
+      expect(link).toHaveProperty("pathname", "/");
+      expect(link).toHaveProperty("search", "?domain=a.example&page=%2Fpricing&location=FR");
     });
 
-    it("stay plain text on the overview card", async () => {
+    it("put the page in context from the overview card too", async () => {
       renderPages();
 
-      await screen.findByText("/pricing");
-      expect(screen.queryByRole("link", { name: "/pricing" })).toBeNull();
+      const link = await screen.findByRole("link", { name: "/pricing" });
+      expect(link).toHaveProperty("pathname", "/");
+      expect(link).toHaveProperty("search", "?domain=a.example&page=%2Fpricing");
     });
 
     it("stay plain text in the other reports", async () => {
