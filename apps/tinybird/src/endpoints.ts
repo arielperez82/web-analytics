@@ -140,7 +140,7 @@ const visitorStateSql = (period: "current" | "previous"): string => `
  */
 export const visitorCounts = defineEndpoint("visitor_counts", {
   description:
-    "Known visitors, anonymous visitors (person-days), legacy visitors and sessions over a range of days read in tz, with the previous period (the days or window given by the compare params, else the equal-length period before), the change from it (count), growth and consented share. Bots excluded unless include_bots=1",
+    "Known visitors, anonymous visitors (person-days), legacy visitors and sessions over a range of days read in tz, with the previous period (the days or window given by the compare params, else the equal-length period before), the change from it (count), growth and consented share. With page, only the sessions and visitors that viewed that page. Bots excluded unless include_bots=1",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -462,7 +462,7 @@ const chosenMetricSql = (alias: string): string => `multiIf(
  */
 export const dailySeries = defineEndpoint("daily_series", {
   description:
-    "One value per day, read in tz, for metric = sessions, known, anonymous or pageviews, with bar_percent against the busiest day. With compare (or the compared bounds) each day also carries the day at the same place in the compared period, as previous_date and previous_*. A compared period that would start on a day the zone skipped (Pacific/Apia, 2011-12-30) starts the day after but ends where it would have, so each day pairs one day later and the last compared day reads nothing. Bots excluded unless include_bots=1",
+    "One value per day, read in tz, for metric = sessions, known, anonymous or pageviews, with bar_percent against the busiest day. With page, the views of that page and the sessions and visitors that viewed it that day. With compare (or the compared bounds) each day also carries the day at the same place in the compared period, as previous_date and previous_*. A compared period that would start on a day the zone skipped (Pacific/Apia, 2011-12-30) starts the day after but ends where it would have, so each day pairs one day later and the last compared day reads nothing. Bots excluded unless include_bots=1",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -562,6 +562,7 @@ ${comparedWindowSql}
     date_to: p.string().optional().describe("Last day, inclusive, read in tz"),
     metric: p.string().optional("sessions").describe("sessions, known, anonymous or pageviews"),
     ...crossFilterParams,
+    ...sessionFilterParams,
     ...tzParam,
     ...compareWindowParams,
   },
@@ -608,7 +609,7 @@ const hourHitsSql = (period: Period): string => `
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Filter by domain") }}
-            {% end %}${crossFilters}
+            {% end %}${crossFilters}${pageViewsFilterSql}
         GROUP BY k`;
 
 const COUNT_COLUMNS: readonly SlotColumn[] = [
@@ -621,7 +622,7 @@ const COUNT_COLUMNS: readonly SlotColumn[] = [
 
 export const hourlySeries = defineEndpoint("hourly_series", {
   description:
-    "One value per bucket of hours for metric = sessions, known, anonymous or pageviews, with bar_percent against the busiest bucket. Whole days (date_from, date_to) are read on the local clock of tz, labelled in local time, with buckets of bucket_hours from local midnight (one hour up to 200 bars, else four); exact instants (from_at inclusive, to_at exclusive, ISO 8601) win when given and are cut from from_at. Local hours are whole hours from local midnight, so after a clock change of half an hour (Australia/Lord_Howe) the rest of that day's hours start on the half hour. Compared days that would start on a day the zone skipped (Pacific/Apia, 2011-12-30) start the day after but end where they would have, so each hour pairs one day later and the last compared day reads nothing. At most 744 buckets. Each session or visitor counts once per bucket. Bots excluded unless include_bots=1",
+    "One value per bucket of hours for metric = sessions, known, anonymous or pageviews, with bar_percent against the busiest bucket. Whole days (date_from, date_to) are read on the local clock of tz, labelled in local time, with buckets of bucket_hours from local midnight (one hour up to 200 bars, else four); exact instants (from_at inclusive, to_at exclusive, ISO 8601) win when given and are cut from from_at. Local hours are whole hours from local midnight, so after a clock change of half an hour (Australia/Lord_Howe) the rest of that day's hours start on the half hour. Compared days that would start on a day the zone skipped (Pacific/Apia, 2011-12-30) start the day after but end where they would have, so each hour pairs one day later and the last compared day reads nothing. At most 744 buckets. Each session or visitor counts once per bucket. With page, the views of that page and the sessions and visitors that viewed it in the bucket. Bots excluded unless include_bots=1",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -714,6 +715,7 @@ export const hourlySeries = defineEndpoint("hourly_series", {
     bucket_hours: p.int32().optional().describe("Hours per bucket, 1 to 24; from local midnight for days, from from_at for instants, so the last one may be shorter"),
     metric: p.string().optional("sessions").describe("sessions, known, anonymous or pageviews"),
     ...crossFilterParams,
+    ...sessionFilterParams,
     ...tzParam,
     ...compareWindowParams,
   },

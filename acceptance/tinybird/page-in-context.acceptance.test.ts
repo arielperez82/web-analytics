@@ -11,13 +11,23 @@ import { waitForRow } from '../../testing/tinybird/helpers/wait-for-row';
 
 type Row = Record<string, number | string | null>;
 
+const DAY_MS = 86_400_000;
+const daysFromNow = (days: number): Date =>
+  new Date(Date.now() + days * DAY_MS);
+const dayOf = (days: number): string =>
+  new Date(daysFromNow(days).getTime() - 60_000).toISOString().slice(0, 10);
+
 describe.concurrent('a page in context', () => {
   const env = inject('tinybird');
 
   const visit = (
     scope: Scope,
     pages: readonly string[],
-    visitor: { readonly visitorId?: string; readonly idMode?: string } = {}
+    visitor: {
+      readonly visitorId?: string;
+      readonly idMode?: string;
+      readonly now?: Date;
+    } = {}
   ) => {
     const sessionId = crypto.randomUUID();
     return pages.map((pathname, index) =>
@@ -28,6 +38,33 @@ describe.concurrent('a page in context', () => {
         sessionId,
         offsetSeconds: index * 10,
       })
+    );
+  };
+
+  const seedViewsOfPricing = (scope: Scope) =>
+    ingestEvents(env, [
+      ...visit(scope, ['/pricing', '/other', '/pricing']),
+      ...visit(scope, ['/pricing/']),
+      ...visit(scope, ['/other', '/home']),
+      ...visit(scope, ['/pricing'], { now: daysFromNow(-1) }),
+    ]);
+
+  const seriesRow = async (
+    pipe: string,
+    scope: Scope,
+    params: Readonly<Record<string, string>>
+  ): Promise<Row | undefined> => {
+    await firstRow(
+      pipe,
+      scope,
+      { date_from: dayOf(0), date_to: dayOf(0), ...params },
+      row => Number(row.pageviews) === 6
+    );
+    return firstRow(
+      pipe,
+      scope,
+      { date_from: dayOf(0), date_to: dayOf(0), page: '/pricing', ...params },
+      () => true
     );
   };
 
@@ -85,6 +122,43 @@ describe.concurrent('a page in context', () => {
         known: Number(row?.known_visitors),
         anonymous: Number(row?.anonymous_visitors),
       }).toEqual({ sessions: 2, known: 1, anonymous: 1 });
+    });
+  });
+
+  describe('the chart', () => {
+    it('gives each day the views of the page and the sessions that viewed it, compared with the day before', async () => {
+      const scope = createScope();
+      await seedViewsOfPricing(scope);
+
+      const row = await seriesRow('daily_series', scope, {
+        compare: 'previous_period',
+      });
+
+      expect({
+        pageviews: Number(row?.pageviews),
+        sessions: Number(row?.sessions),
+        previousPageviews: Number(row?.previous_pageviews),
+        previousSessions: Number(row?.previous_sessions),
+      }).toEqual({
+        pageviews: 3,
+        sessions: 2,
+        previousPageviews: 1,
+        previousSessions: 1,
+      });
+    });
+
+    it('gives each bucket of hours the views of the page and the sessions that viewed it', async () => {
+      const scope = createScope();
+      await seedViewsOfPricing(scope);
+
+      const row = await seriesRow('hourly_series', scope, {
+        bucket_hours: '24',
+      });
+
+      expect({
+        pageviews: Number(row?.pageviews),
+        sessions: Number(row?.sessions),
+      }).toEqual({ pageviews: 3, sessions: 2 });
     });
   });
 });
