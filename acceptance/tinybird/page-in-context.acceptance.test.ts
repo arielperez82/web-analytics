@@ -421,6 +421,54 @@ describe.concurrent('a page in context', () => {
     });
   });
 
+  describe('conversions', () => {
+    it.each(['conversion_summary', 'conversions'])(
+      '%s keeps the sessions that viewed the page, leaving out sessions that sent events alone',
+      async pipe => {
+        const scope = createScope();
+        const signedUp = (pages: readonly string[]) => {
+          const sessionId = crypto.randomUUID();
+          return [
+            ...pages.map((pathname, index) =>
+              createPageHitEvent({
+                ...scope,
+                pathname,
+                sessionId,
+                offsetSeconds: index * 10,
+              })
+            ),
+            createCustomEvent({ ...scope, action: 'signup', sessionId }),
+          ];
+        };
+        await ingestEvents(env, [
+          ...signedUp(['/pricing']),
+          ...visit(scope, ['/pricing']),
+          ...signedUp(['/home']),
+          ...signedUp([]),
+        ]);
+        await firstRow(
+          pipe,
+          scope,
+          { goal_event: 'signup' },
+          row => Number(row.conversions) === 3
+        );
+
+        const row = await firstRow(
+          pipe,
+          scope,
+          { goal_event: 'signup', page: '/pricing' },
+          () => true
+        );
+
+        expect([
+          Number(row?.sessions),
+          Number(row?.conversions),
+          Number(row?.conversion_rate_percent),
+        ]).toEqual([2, 1, 50]);
+      }
+    );
+  });
+
   describe('the chart', () => {
     it('gives each day the views of the page and the sessions that viewed it, compared with the day before', async () => {
       const scope = createScope();

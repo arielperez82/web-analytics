@@ -2027,7 +2027,7 @@ const goalEventOnlySessionsNode = (period: "current" | "previous" = "current") =
                 {% end %}
                 {% if ${botGuardSql(true)} %}
                 AND is_bot = 0
-                {% end %}${crossFilters}
+                {% end %}${crossFilters}${periodSessionFilterSql(period)}
         )
         WHERE (tenant_id, session_id) NOT IN (SELECT tenant_id, session_id FROM ${periodNode("every_page_view_session", period)})
         GROUP BY tenant_id, domain, session_id
@@ -2035,7 +2035,7 @@ const goalEventOnlySessionsNode = (period: "current" | "previous" = "current") =
   });
 
 const goalSessionsNodes = (period: "current" | "previous" = "current") => [
-  channelVisitsNode(goalConvertedColumn(period), period, periodNode("page_view_sessions", period), crossFilters),
+  channelVisitsNode(goalConvertedColumn(period), period, periodNode("page_view_sessions", period), `${crossFilters}${periodSessionFilterSql(period)}`, true),
   channelVisitsNode("", period, periodNode("every_page_view_session", period), "", true),
   goalEventOnlySessionsNode(period),
   node({
@@ -2210,7 +2210,7 @@ const goalOutput = {
  */
 export const conversions = defineEndpoint("conversions", {
   description:
-    "For one goal (a page, an event or event-name conditions): per acquisition channel, the sessions, the denominator chosen by goal_denominator (session by default, visitor, page_view, or none for no rate), the conversions and the conversion rate. The goal is a query parameter, so each site chooses its own.",
+    "For one goal (a page, an event or event-name conditions): per acquisition channel, the sessions, the denominator chosen by goal_denominator (session by default, visitor, page_view, or none for no rate), the conversions and the conversion rate. The goal is a query parameter, so each site chooses its own. With page, only the sessions that viewed that page",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     channelDateNode(comparedWindowSql),
@@ -2252,7 +2252,7 @@ export type ConversionsOutput = InferOutputRow<typeof conversions>;
  */
 export const conversionSummary = defineEndpoint("conversion_summary", {
   description:
-    "For one goal: sessions, the denominator chosen by goal_denominator, conversions and the overall conversion rate (percent) across every channel",
+    "For one goal: sessions, the denominator chosen by goal_denominator, conversions and the overall conversion rate (percent) across every channel. With page, only the sessions that viewed that page",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     channelDateNode(comparedWindowSql),
