@@ -78,6 +78,25 @@ describe("ConversionPathsReport", () => {
     expect(query?.get("include_previous_period")).toBeNull();
   });
 
+  it("draws the goal's flows at the chosen depth above the list, the list giving each path in words", async () => {
+    const api = installFakeApi({
+      conversion_paths: rows,
+      conversion_flows: [
+        { from_column: 1, from_step: "(entry)", to_column: 0, to_step: "(goal)", sessions: 80, share_percent: 100, from_sessions: 80, from_share_percent: 100, to_sessions: 80, to_share_percent: 100, conversions: 80 },
+      ],
+    });
+    render(report({ state: stateWith({ depth: 2 }), comparison }));
+
+    const diagram = await screen.findByRole("group", { name: /Flow of converting sessions to Signed up/ });
+    const list = await screen.findByRole("list", { name: "Conversion paths" });
+    expect(diagram.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText(/The list below gives each path in full/)).toBeTruthy();
+    const query = api.requestsTo("conversion_flows")[0];
+    expect(query?.get("depth")).toBe("2");
+    expect(query?.get("goal_path")).toBe("/welcome/done");
+    expect(query?.has("compare")).toBe(false);
+  });
+
   it("marks a path that began further back than the depth with a step standing for the earlier pages", async () => {
     installFakeApi({ conversion_paths: rows });
     render(report());
