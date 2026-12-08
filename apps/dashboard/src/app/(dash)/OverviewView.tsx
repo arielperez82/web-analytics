@@ -14,6 +14,7 @@ import { useDashboardState } from "@/lib/use-dashboard-state";
 
 export const OverviewView = ({ goals, goalErrors }: { goals: readonly Goal[]; goalErrors: readonly string[] }) => {
   const { state, update, params, comparison } = useDashboardState();
+  const { page } = state.filters;
   const breakdown = (report: Report) => (
     <RankedTable key={report.slug} report={report} state={state} params={params} comparison={comparison} />
   );
@@ -25,7 +26,27 @@ export const OverviewView = ({ goals, goalErrors }: { goals: readonly Goal[]; go
   ));
   return (
     <>
+      {page !== undefined && (
+        <>
+          <h2 className="section">
+            Page <code className="page-in-context">{page}</code>
+          </h2>
+          <p className="muted">
+            Figures count the views of this page and the sessions that viewed it; the breakdowns below show those sessions.
+          </p>
+        </>
+      )}
       <Kpis state={state} params={params} comparison={comparison} onChange={update} />
+      {page !== undefined && (
+        <>
+          <h2 className="section">Paths through this page</h2>
+          <div className="grid breakdowns">
+            {(["previous", "next"] as const).map((edge) => (
+              <EdgePagesTable key={edge} edge={edge} state={state} params={params} comparison={comparison} />
+            ))}
+          </div>
+        </>
+      )}
       {(goals.length > 0 || goalErrors.length > 0) && (
         <>
           <h2 className="section">Conversions</h2>
@@ -39,7 +60,7 @@ export const OverviewView = ({ goals, goalErrors }: { goals: readonly Goal[]; go
           </div>
         </>
       )}
-      <h2 className="section">Breakdowns</h2>
+      <h2 className="section">Breakdowns{page !== undefined && ` of the sessions that viewed ${page}`}</h2>
       <div className="grid breakdowns">
         {REPORTS.map((report) => {
           if (report.slug === "pages")

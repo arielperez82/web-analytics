@@ -26,6 +26,12 @@ describe("the design system foundation", () => {
     expect(ruleFor(".kpi .ds-badge")).toContain("white-space:nowrap");
   });
 
+  it("keeps the page in context as written, in the text colour, wrapping a long path rather than widening a phone page", () => {
+    expect(ruleFor("h2.section code.page-in-context")).toContain("text-transform:none");
+    expect(ruleFor("h2.section code.page-in-context")).toContain("color:var(--text)");
+    expect(ruleFor("h2.section code.page-in-context")).toContain("overflow-wrap:anywhere");
+  });
+
   it("sets breakdown rows a little smaller than the rest of the panel", () => {
     expect(ruleFor(".breakdowns td")).toContain("font-size:12.5px");
   });

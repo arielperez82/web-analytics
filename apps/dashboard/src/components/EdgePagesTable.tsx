@@ -17,8 +17,8 @@ export type Edge = "entry" | "exit" | "next" | "previous";
 const EDGES = {
   entry: { endpoint: "entry_pages", slug: "entry-pages", heading: "Entry pages", label: "Entry page", count: "Sessions", rate: "Bounce rate", rateKey: "bounce_rate" },
   exit: { endpoint: "exit_pages", slug: "exit-pages", heading: "Exit pages", label: "Exit page", count: "Exits", rate: "Exit rate", rateKey: "exit_rate" },
-  next: { endpoint: "next_pages", slug: undefined, heading: "Next pages", label: "Next page", count: "Sessions", rate: "Share", rateKey: "share" },
-  previous: { endpoint: "previous_pages", slug: undefined, heading: "Previous pages", label: "Previous page", count: "Sessions", rate: "Share", rateKey: "share" },
+  next: { endpoint: "next_pages", slug: "paths", heading: "Next pages", label: "Next page", count: "Sessions", rate: "Share", rateKey: "share" },
+  previous: { endpoint: "previous_pages", slug: "paths", heading: "Previous pages", label: "Previous page", count: "Sessions", rate: "Share", rateKey: "share" },
 } as const;
 
 const FOLLOWS_A_PAGE: readonly Edge[] = ["next", "previous"];
