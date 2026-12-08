@@ -30,6 +30,17 @@ describe("the design system foundation", () => {
     expect(ruleFor(".breakdowns td")).toContain("font-size:12.5px");
   });
 
+  it("scrolls the conversion flow sideways within its own box, so a phone page never does", () => {
+    expect(ruleFor(".flow-box")).toContain("overflow-x:auto");
+    expect(ruleFor(".flow-box")).toContain("max-width:100%");
+  });
+
+  it("colours the conversion flow from the theme tokens alone", () => {
+    const flowRules = css.split("\n").filter((line) => line.startsWith(".flow"));
+    expect(flowRules.length).toBeGreaterThan(0);
+    expect(flowRules.join("\n")).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i);
+  });
+
   it("sets text in Inter, the design system face", () => {
     expect(layout).toContain("Inter");
     expect(ruleFor("body")).toContain("var(--font-sans)");

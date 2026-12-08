@@ -11,6 +11,7 @@ import { describeGoal, type Goal } from "@/lib/goals";
 import type { ComparisonParams, QueryParams } from "@/lib/use-dashboard-state";
 import { useEndpoint } from "@/lib/use-endpoint";
 
+import { ConversionFlow } from "./ConversionFlow";
 import { PointsChangeBadge, presenceBadge, RowLabel } from "./ranked-cells";
 import { fmt, Panel, Status } from "./ui";
 
@@ -144,6 +145,16 @@ const PathsResult = ({
   );
 };
 
+const FlowFigure = ({ goal, depth, params, comparison }: { goal: Goal; depth: number; params: QueryParams; comparison?: ComparisonParams }) => (
+  <figure className="flow">
+    <ConversionFlow goal={goal} depth={depth} params={params} />
+    <figcaption className="muted">
+      {`Converting sessions flow left to right into ${goal.name}, each column a step nearer, widths by sessions. The list below gives each path in full.`}
+      {comparison === undefined ? "" : ` The diagram shows this period; the list compares it with the ${comparisonWords(comparison.compare)}.`}
+    </figcaption>
+  </figure>
+);
+
 const GoalErrors = ({ errors }: { errors: readonly string[] }) =>
   errors.length === 0 ? null : (
     <div className="state" role="alert">
@@ -190,6 +201,7 @@ export const ConversionPathsReport = ({ goals, goalErrors, state, params, compar
           onChange={(value) => onChange({ ...state, depth: Number(value) })}
         />
       </div>
+      <FlowFigure key={`${key}|${String(depth)}`} goal={goal} depth={depth} params={params} comparison={comparison} />
       <PathsResult key={`${key}|${String(depth)}|${comparison?.compare ?? ""}`} goal={goal} depth={depth} params={params} comparison={comparison} />
     </Panel>
   );
