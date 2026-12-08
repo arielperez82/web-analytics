@@ -26,6 +26,8 @@ export const ALLOWED_ENDPOINTS: readonly string[] = [
   "previous_pages",
   "funnel",
   "conversion_paths",
+  "seen_page_paths",
+  "seen_event_names",
   "conversions",
   "conversion_summary",
   "top_locations",
