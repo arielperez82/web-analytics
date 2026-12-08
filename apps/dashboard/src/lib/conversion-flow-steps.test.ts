@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { abbreviateStep, flowStepName } from "./conversion-flow-steps";
+import { abbreviateStep, flowStepKind, flowStepName } from "./conversion-flow-steps";
 
 describe("flowStepName", () => {
   it.each([
@@ -11,6 +11,18 @@ describe("flowStepName", () => {
     ["/pricing", "/pricing"],
   ])("names %s as %s", (step, name) => {
     expect(flowStepName(step, "Signed up")).toBe(name);
+  });
+});
+
+describe("flowStepKind", () => {
+  it.each([
+    ["(goal)", "goal"],
+    ["(entry)", "marker"],
+    ["(earlier)", "marker"],
+    ["(other)", "marker"],
+    ["/pricing", "page"],
+  ])("tells %s apart as a %s", (step, kind) => {
+    expect(flowStepKind(step)).toBe(kind);
   });
 });
 

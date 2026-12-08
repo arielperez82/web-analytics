@@ -29,6 +29,8 @@ export type FlowNode = {
   readonly x1: number;
   readonly y0: number;
   readonly y1: number;
+  readonly width: number;
+  readonly height: number;
   readonly label: FlowPoint;
   readonly tip: FlowTip;
 };
@@ -106,6 +108,8 @@ const laidOut = (width: number) => (node: LaidNode): FlowNode => {
     x1,
     y0,
     y1,
+    width: x1 - x0,
+    height: y1 - y0,
     label: { x: x1 + LABEL_GAP, y: (y0 + y1) / 2 },
     tip: tipAt({ x: x1, y: y0 }, width),
   };
