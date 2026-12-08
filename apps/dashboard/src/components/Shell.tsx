@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { PageHeader } from "@/ds/PageHeader";
 import { SidebarNav, type SidebarNavProps } from "@/ds/SidebarNav";
 import { DEFAULT_DAYS, hrefFor } from "@/lib/dashboard-state";
-import { activeFilters, toggleFilter } from "@/lib/filters";
+import { activeFilters, FILTER_TITLE, toggleFilter } from "@/lib/filters";
 import { resolveTenantScope, type TenantScope } from "@/lib/tenant-scope";
 import { TenantScopeContext, useDashboardState } from "@/lib/use-dashboard-state";
 import { useEndpoint } from "@/lib/use-endpoint";
@@ -59,7 +59,8 @@ const ShellFrame = ({
   const domains = useEndpoint<Row>("domains", { tenant_id: tenant }, settled);
   const online = useEndpoint<Row>("current_visitors", { tenant_id: tenant, domain: state.domain }, settled);
   const showTenants = scope.kind === "ready" && scope.tenants.length > 0;
-  const filters = activeFilters(state.filters);
+  const pageInContextApplies = !onFunnels && !onPaths;
+  const filters = activeFilters(state.filters).filter(({ key }) => pageInContextApplies || key !== "page");
   const custom = "from" in state.range ? state.range : undefined;
   const nav: SidebarNavProps["items"] = [
     { href: hrefFor("/", state), label: "Overview", icon: "chart", active: pathname === "/" || pathname.startsWith("/reports") },
@@ -152,7 +153,7 @@ const ShellFrame = ({
                 key={key}
                 onClick={() => update({ ...state, filters: toggleFilter(state.filters, key, value) })}
               >
-                {key}: {value} ×
+                {FILTER_TITLE[key]}: {value} ×
               </button>
             ))}
             {filters.length === 0 && onOverview && (

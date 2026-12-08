@@ -361,7 +361,7 @@ test('speed insights apply the same filters as the overview', async ({
   await expect
     .poll(() => api.requestsTo('web_vitals_current').at(-1)?.get('device'))
     .toBe('mobile-ios');
-  await expect(page.getByText('device: mobile-ios ×')).not.toHaveClass(
+  await expect(page.getByText('Device: mobile-ios ×')).not.toHaveClass(
     /inactive/
   );
   await expect(page.getByText(/don’t apply to Speed Insights/)).toHaveCount(0);
@@ -497,7 +497,7 @@ test('says whether the figures are filtered, and by what', async ({ page }) => {
 
   await expect(page.getByText('Showing all traffic.')).toHaveCount(0);
   await expect(
-    page.getByRole('button', { name: 'location: FR ×' })
+    page.getByRole('button', { name: 'Country: FR ×' })
   ).toBeVisible();
 });
 
