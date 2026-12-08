@@ -2907,13 +2907,16 @@ ${comparedWindowSql}
 export type ConversionPathsParams = InferParams<typeof conversionPaths>;
 export type ConversionPathsOutput = InferOutputRow<typeof conversionPaths>;
 
+/** How far back suggestions look: long enough to find a page or event seen now and then, short enough to drop ones gone for good. */
+const SUGGESTION_WINDOW_DAYS = 90;
+
 /**
  * Seen page paths - the pages a site was seen on lately, each written the way a funnel step or goal
  * matches it, most sessions first, to suggest steps from.
  */
 export const seenPagePaths = defineEndpoint("seen_page_paths", {
   description:
-    "Page paths seen lately, each as a funnel step matches it (decoded, without a trailing slash), most sessions first",
+    `Page paths seen in the last ${SUGGESTION_WINDOW_DAYS} days, bots left out, each as a funnel step matches it (decoded, without a trailing slash), most sessions first`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -2923,7 +2926,8 @@ export const seenPagePaths = defineEndpoint("seen_page_paths", {
             ${pathKey("pathname")} AS pathname,
             uniqMerge(visits) AS sessions
         FROM analytics_pages_mv
-        WHERE 1${tenantScopeSql}
+        WHERE bucket >= now() - INTERVAL ${SUGGESTION_WINDOW_DAYS} DAY
+            AND device != 'bot'${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Filter by domain") }}
             {% end %}
