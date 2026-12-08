@@ -54,6 +54,10 @@ export const ComboBox = ({ label, value, suggestions, onChange, onFocus, placeho
     className={className}
     inputValue={value}
     onInputChange={onChange}
+    selectedKey={suggestions.includes(value) ? value : null}
+    onSelectionChange={(key) => {
+      if (key !== null) onChange(String(key));
+    }}
     onFocus={onFocus}
     items={suggestions.map((id) => ({ id }))}
     allowsCustomValue

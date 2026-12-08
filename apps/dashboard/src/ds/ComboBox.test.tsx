@@ -112,4 +112,15 @@ describe("ComboBox", () => {
     expect(input.value).toBe("/pricing");
     expect(screen.queryByRole("listbox")).toBeNull();
   });
+
+  it("keeps a picked suggestion that was edited afterwards when the list is dismissed", async () => {
+    const { input, user } = renderBox();
+
+    await user.type(input, "/p{ArrowDown}{Enter}");
+    expect(input.value).toBe("/pricing");
+    await user.keyboard("-new{Escape}");
+    await user.tab();
+
+    expect(input.value).toBe("/pricing-new");
+  });
 });
