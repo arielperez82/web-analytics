@@ -239,4 +239,65 @@ describe.concurrent('funnel step suggestions', () => {
       ['signup', 1],
     ]);
   });
+
+  it('leaves out events sent only by bots, only more than 90 days ago, or only on another site or tenant', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      happened(scope, 'lately', { daysAgo: 89 }),
+      happened(scope, 'long_ago', { daysAgo: 91 }),
+      happened(scope, 'crawled', { userAgent: BOT_UA }),
+      happened(createSiblingSite(scope), 'sibling'),
+      happened(createRivalTenant(scope), 'rival'),
+      happened(scope, 'today'),
+    ]);
+
+    const rows = await eventsOf(scope, r => r.length >= 2);
+
+    expect(rows.map(row => row.event)).toEqual(['lately', 'today']);
+  });
+
+  it('narrows the events to those containing what was typed, ignoring case, 10 unless asked for up to 50', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      happened(scope, 'Signup_Started'),
+      happened(scope, 'newsletter_signup'),
+      happened(scope, 'newsletter_signup'),
+      happened(scope, 'purchase'),
+      ...Array.from({ length: 55 }, (_, index) =>
+        happened(scope, `event_${String(index).padStart(2, '0')}`)
+      ),
+    ]);
+    await eventsOf(scope, r => r.length >= 10);
+
+    const asked = (params: Record<string, string>) =>
+      pipeRows<EventRow>(env, 'seen_event_names', {
+        tenant_id: scope.tenantId,
+        domain: scope.domain,
+        ...params,
+      });
+
+    expect((await asked({ search: 'SIGNUP' })).map(row => row.event)).toEqual([
+      'newsletter_signup',
+      'Signup_Started',
+    ]);
+    expect(await asked({})).toHaveLength(10);
+    expect(await asked({ limit: '3' })).toHaveLength(3);
+    expect(await asked({ limit: '1000' })).toHaveLength(50);
+  });
+
+  it('suggests only events a funnel step can name: up to 100 letters, digits, _ . : or -', async () => {
+    const scope = createScope();
+    const longest = 'e'.repeat(100);
+    await ingestEvents(env, [
+      happened(scope, longest),
+      happened(scope, `${longest}e`),
+      happened(scope, 'with space'),
+      happened(scope, 'café'),
+      happened(scope, 'a.b:c-d_e'),
+    ]);
+
+    const rows = await eventsOf(scope, r => r.length >= 2);
+
+    expect(rows.map(row => row.event)).toEqual(['a.b:c-d_e', longest]);
+  });
 });

@@ -2919,6 +2919,8 @@ const suggestionsHavingSql = (column: string, acceptedSql: string): string => `
             AND positionCaseInsensitive(${column}, ${searchTextSql("Keep only suggestions containing this text, ignoring case")}) > 0
             {% end %}`;
 
+const STEP_EVENT_ACCEPTED_SQL = `length(event) <= ${FUNNEL_STEP_EVENT_MAX_LENGTH} AND match(event, '^[A-Za-z0-9_.:-]+$')`;
+
 const STEP_PATH_ACCEPTED_SQL = `startsWith(pathname, '/') AND lengthUTF8(pathname) <= ${FUNNEL_STEP_PATH_MAX_LENGTH} AND NOT match(pathname, '[%?#]')`;
 
 const suggestionLimitSql = `LIMIT least({{ Int32(limit, ${SUGGESTIONS}, description="How many suggestions, at most ${MAX_SUGGESTIONS}") }}, ${MAX_SUGGESTIONS})`;
@@ -2972,7 +2974,7 @@ export type SeenPagePathsOutput = InferOutputRow<typeof seenPagePaths>;
  * first, to suggest steps from.
  */
 export const seenEventNames = defineEndpoint("seen_event_names", {
-  description: "Event names sent lately, page views and web vitals aside, most sessions first",
+  description: `Event names sent in the last ${SUGGESTION_WINDOW_DAYS} days, page views, web vitals and bots left out, only those a funnel step can name, most sessions first`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -2982,19 +2984,19 @@ export const seenEventNames = defineEndpoint("seen_event_names", {
             action AS event,
             uniq(session_id) AS sessions
         FROM analytics_events
-        WHERE action NOT IN ('page_hit', 'web_vital')${tenantScopeSql}
+        WHERE timestamp >= now() - INTERVAL ${SUGGESTION_WINDOW_DAYS} DAY
+            AND action NOT IN ('page_hit', 'web_vital')
+            AND is_bot = 0${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Filter by domain") }}
             {% end %}
-        GROUP BY event
+        GROUP BY event${suggestionsHavingSql("event", STEP_EVENT_ACCEPTED_SQL)}
         ORDER BY sessions DESC, event ASC
+        ${suggestionLimitSql}
       `,
     }),
   ],
-  params: {
-    tenant_id: tenantParam,
-    domain: p.string().optional().describe("Filter by domain"),
-  },
+  params: suggestionParams,
   output: {
     event: t.string(),
     sessions: t.uint64(),
