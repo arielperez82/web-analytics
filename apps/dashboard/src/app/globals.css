@@ -52,6 +52,7 @@ h2.section code.page-in-context{text-transform:none;letter-spacing:0;font-size:1
 }
 @media (max-width:640px),(pointer:coarse){
 .theme-option{width:48px;height:44px}
+td.label>a{display:flex;align-items:center;min-height:44px;min-width:0}
 }
 
 .kpi .ds-badge{font-size:11px;white-space:nowrap}
