@@ -2906,3 +2906,41 @@ ${comparedWindowSql}
 
 export type ConversionPathsParams = InferParams<typeof conversionPaths>;
 export type ConversionPathsOutput = InferOutputRow<typeof conversionPaths>;
+
+/**
+ * Seen page paths - the pages a site was seen on lately, each written the way a funnel step or goal
+ * matches it, most sessions first, to suggest steps from.
+ */
+export const seenPagePaths = defineEndpoint("seen_page_paths", {
+  description:
+    "Page paths seen lately, each as a funnel step matches it (decoded, without a trailing slash), most sessions first",
+  tokens: [{ token: dashboardToken, scope: "READ" }],
+  nodes: [
+    node({
+      name: "endpoint",
+      sql: `
+        SELECT
+            ${pathKey("pathname")} AS pathname,
+            uniqMerge(visits) AS sessions
+        FROM analytics_pages_mv
+        WHERE 1${tenantScopeSql}
+            {% if defined(domain) %}
+            AND domain = {{ String(domain, description="Filter by domain") }}
+            {% end %}
+        GROUP BY pathname
+        ORDER BY sessions DESC, pathname ASC
+      `,
+    }),
+  ],
+  params: {
+    tenant_id: tenantParam,
+    domain: p.string().optional().describe("Filter by domain"),
+  },
+  output: {
+    pathname: t.string(),
+    sessions: t.uint64(),
+  },
+});
+
+export type SeenPagePathsParams = InferParams<typeof seenPagePaths>;
+export type SeenPagePathsOutput = InferOutputRow<typeof seenPagePaths>;
