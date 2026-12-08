@@ -2779,6 +2779,15 @@ const conversionPathSessionsSql = (period: "current" | "previous"): string => `
         )
         GROUP BY steps`;
 
+/** Paths rank like next and previous pages: sessions per path, each a share of the period's converting sessions. */
+const CONVERSION_PATH_RANKING: StepRanking = {
+  rate: "share",
+  newOrGoneBy: "sessions",
+  sessionsSql: conversionPathSessionsSql,
+  label: STEPS_LABEL,
+  totalAs: "conversions",
+};
+
 /**
  * Conversion paths - for one goal, the pages each converting session viewed before it first reached
  * the goal, grouped into identical paths, most sessions first.
@@ -2862,12 +2871,12 @@ ${comparedWindowSql}
         FROM filtered_journeys
       `,
     }),
-    edgePeriodNode({ rate: "share", sessionsSql: conversionPathSessionsSql, label: STEPS_LABEL }, "current"),
-    edgePeriodNode({ rate: "share", sessionsSql: conversionPathSessionsSql, label: STEPS_LABEL }, "previous"),
+    edgePeriodNode(CONVERSION_PATH_RANKING, "current"),
+    edgePeriodNode(CONVERSION_PATH_RANKING, "previous"),
     node({
       name: "ranked",
       description: "Union both periods by path, mark new and gone paths, and work out each period's share of the converting sessions",
-      sql: edgeRankedSql({ rate: "share", newOrGoneBy: "sessions", sessionsSql: conversionPathSessionsSql, label: STEPS_LABEL, totalAs: "conversions" }),
+      sql: edgeRankedSql(CONVERSION_PATH_RANKING),
     }),
     rankedBarPercentNode("steps", { ties: "by_label" }),
   ],
