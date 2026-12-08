@@ -16,6 +16,9 @@ export type ConversionFlowRow = {
 
 export type FlowPoint = { readonly x: number; readonly y: number };
 
+/** Where a tip opens from its point: above unless too near the top, and inward when near either side. */
+export type FlowTip = FlowPoint & { readonly placement: "above" | "below"; readonly align: "start" | "middle" | "end" };
+
 export type FlowNode = {
   readonly id: string;
   readonly step: string;
@@ -27,7 +30,7 @@ export type FlowNode = {
   readonly y0: number;
   readonly y1: number;
   readonly label: FlowPoint;
-  readonly tip: FlowPoint;
+  readonly tip: FlowTip;
 };
 
 export type FlowLink = {
@@ -38,7 +41,7 @@ export type FlowLink = {
   readonly sharePercent: number;
   readonly width: number;
   readonly path: string;
-  readonly tip: FlowPoint;
+  readonly tip: FlowTip;
 };
 
 export type FlowLayout = { readonly nodes: readonly FlowNode[]; readonly links: readonly FlowLink[] };
@@ -63,6 +66,8 @@ const DEFAULT_NODE_PADDING = 14;
 const COLUMN_SPACING = 190;
 const STEP_HEIGHT = 44;
 const MIN_HEIGHT = 240;
+const TIP_HEIGHT = 64;
+const TIP_HALF_WIDTH = 140;
 
 const STACKING: Readonly<Record<string, number>> = { "(other)": 1, "(earlier)": 2, "(entry)": 3 };
 
@@ -78,7 +83,18 @@ const stackOrder = (a: LaidNode, b: LaidNode): number =>
 
 const coordinates = (node: LaidNode) => ({ x0: node.x0 ?? 0, x1: node.x1 ?? 0, y0: node.y0 ?? 0, y1: node.y1 ?? 0 });
 
-const laidOut = (node: LaidNode): FlowNode => {
+const tipAlign = (x: number, width: number): FlowTip["align"] => {
+  if (x < TIP_HALF_WIDTH) return "start";
+  return x > width - TIP_HALF_WIDTH ? "end" : "middle";
+};
+
+const tipAt = (point: FlowPoint, width: number): FlowTip => ({
+  ...point,
+  placement: point.y < TIP_HEIGHT ? "below" : "above",
+  align: tipAlign(point.x, width),
+});
+
+const laidOut = (width: number) => (node: LaidNode): FlowNode => {
   const { x0, x1, y0, y1 } = coordinates(node);
   return {
     id: node.id,
@@ -91,13 +107,13 @@ const laidOut = (node: LaidNode): FlowNode => {
     y0,
     y1,
     label: { x: x1 + LABEL_GAP, y: (y0 + y1) / 2 },
-    tip: { x: x1, y: y0 },
+    tip: tipAt({ x: x1, y: y0 }, width),
   };
 };
 
 const linkPath = sankeyLinkHorizontal<StepFigures, FlowFigures>();
 
-const flowTip = (link: LaidLink, source: FlowNode, target: FlowNode): FlowPoint => ({
+const flowPoint = (link: LaidLink, source: FlowNode, target: FlowNode): FlowPoint => ({
   x: (source.x1 + target.x0) / 2,
   y: ((link.y0 ?? source.y0) + (link.y1 ?? target.y0)) / 2,
 });
@@ -143,7 +159,7 @@ export const layoutConversionFlow = (rows: readonly ConversionFlowRow[], size: F
       sharePercent: row.share_percent,
     })),
   });
-  const nodes = graph.nodes.map(laidOut);
+  const nodes = graph.nodes.map(laidOut(size.width));
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const endOf = (end: LaidLink["source"]): FlowNode => {
     const id = typeof end === "object" ? end.id : String(end);
@@ -162,8 +178,24 @@ export const layoutConversionFlow = (rows: readonly ConversionFlowRow[], size: F
       sharePercent: link.sharePercent,
       width: link.width ?? 0,
       path: linkPath(link) ?? "",
-      tip: flowTip(link, source, target),
+      tip: tipAt(flowPoint(link, source, target), size.width),
     };
   });
   return { nodes, links };
 };
+
+export type FlowItem =
+  | { readonly kind: "step"; readonly id: string; readonly node: FlowNode }
+  | { readonly kind: "flow"; readonly id: string; readonly link: FlowLink };
+
+/** The order a reader meets steps and flows in: column by column from the left, steps top to bottom, then the flows leaving them. */
+export const flowReadingOrder = ({ nodes, links }: FlowLayout): readonly FlowItem[] =>
+  [...new Set(nodes.map((node) => node.column))]
+    .toSorted((a, b) => b - a)
+    .flatMap((column) => [
+      ...nodes
+        .filter((node) => node.column === column)
+        .toSorted((a, b) => a.y0 - b.y0)
+        .map((node): FlowItem => ({ kind: "step", id: node.id, node })),
+      ...links.filter((link) => link.source.column === column).map((link): FlowItem => ({ kind: "flow", id: link.id, link })),
+    ]);
