@@ -225,7 +225,9 @@ through the page. Each path's share is of the sessions that viewed the page, so 
 the page as the page reports and `page` do: a trailing slash dropped, the path not decoded, so `/caf%C3%A9` and
 `/café` are two pages. `conversion_paths` with the page as `goal_path` does not: it decodes paths and drops every
 trailing slash, as funnels do, judges the filters by where the session first arrived from and each period on its own
-events.
+events. Asking for the encoded spelling does not reach it yet: Tinybird decodes the query parameter once
+more, so `pathname` and `page` of `/caf%C3%A9` read as `/café`, for both paths pipes and for `next_pages` and `previous_pages`
+alike.
 
 A filter on a session's source, channel or campaign would be another branch of `sessionFilterSql`.
 
