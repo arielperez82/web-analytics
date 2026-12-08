@@ -4,6 +4,7 @@ import {
   createCustomEvent,
   createPageHitEvent,
   createScope,
+  createWebVitalEvent,
   type Scope,
 } from '../../testing/tinybird/helpers/factories';
 import { pipeRows } from '../../testing/tinybird/helpers/pipe-rows';
@@ -467,6 +468,50 @@ describe.concurrent('a page in context', () => {
           Number(row?.conversions),
           Number(row?.conversion_rate_percent),
         ]).toEqual([2, 1, 50]);
+      }
+    );
+  });
+
+  describe('speed', () => {
+    it.each([
+      ['web_vitals_current', 2, 1],
+      ['web_vitals_routes', 2, 1],
+    ])(
+      '%s keeps the vitals measured on the page',
+      async (pipe, unfiltered, filtered) => {
+        const scope = createScope();
+        await ingestEvents(env, [
+          createWebVitalEvent({
+            ...scope,
+            name: 'LCP',
+            value: 1000,
+            pathname: '/pricing/',
+          }),
+          createWebVitalEvent({
+            ...scope,
+            name: 'LCP',
+            value: 5000,
+            pathname: '/home',
+          }),
+        ]);
+        const measured = (params: Readonly<Record<string, string>>) =>
+          pipeRows<Row>(env, pipe, {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            min_measurements: '1',
+            analysis_type: 'pathnames',
+            ...params,
+          });
+        const size = (rows: readonly Row[]) =>
+          pipe === 'web_vitals_current'
+            ? Number(rows[0]?.measurements ?? 0)
+            : rows.length;
+        await waitForRow(
+          () => measured({}),
+          rows => size(rows) === unfiltered
+        );
+
+        expect(size(await measured({ page: '/pricing' }))).toBe(filtered);
       }
     );
   });

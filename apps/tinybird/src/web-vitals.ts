@@ -11,6 +11,7 @@ import {
   type InferOutputRow,
 } from "@tinybirdco/sdk";
 import { crossFilterParams, crossFilters } from "./cross-filters";
+import { pageViewsFilterSql, sessionFilterParams } from "./session-filters";
 import { pageLimitSql } from "./paging";
 import { tenantParam, tenantScopeSql } from "./tenant";
 import { dashboardToken } from "./tokens";
@@ -72,10 +73,13 @@ const currentRangeSql = `{% if defined(from_at) or (defined(date_from) and defin
 const previousWindowRangeSql = `timestamp >= (SELECT previous_start_at FROM compare_window)
             AND timestamp < (SELECT previous_end_at FROM compare_window)`;
 
+/** The cross filters, and with a page in context the vitals measured on it. */
+const vitalsFilters = `${crossFilters}${pageViewsFilterSql}`;
+
 const vitalsScopeSql = `${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Domain to filter") }}
-            {% end %}${crossFilters}`;
+            {% end %}${vitalsFilters}`;
 
 const routeScopeSql = `${vitalsScopeSql}
             {% if defined(route) %}
@@ -267,7 +271,7 @@ export const webVitalsEvents = defineEndpoint("web_vitals_events", {
  */
 export const webVitalsCurrent = defineEndpoint("web_vitals_current", {
   description:
-    "Current web vitals metrics with average values, scores, and descriptions. With include_previous_period=true each vital also has its p75 over the comparison window (previous_p75), the change from it in the vital's own unit (p75_change) and in percent (p75_change_percent); all three are null when the vital was not measured then, and the percent also when the earlier p75 was zero",
+    "Current web vitals metrics with average values, scores, and descriptions. With include_previous_period=true each vital also has its p75 over the comparison window (previous_p75), the change from it in the vital's own unit (p75_change) and in percent (p75_change_percent); all three are null when the vital was not measured then, and the percent also when the earlier p75 was zero. With page, only the vitals measured on that page",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     vitalsCompareWindowNode(),
@@ -377,6 +381,7 @@ ${vitalsScopeSql}
   ],
   params: {
     ...crossFilterParams,
+    ...sessionFilterParams,
     ...tzParam,
     ...windowParams,
     days: p.int32().optional(1).describe("Number of days to analyze"),
@@ -421,7 +426,7 @@ export type WebVitalsCurrentOutput = InferOutputRow<typeof webVitalsCurrent>;
  */
 export const webVitalsDistribution = defineEndpoint("web_vitals_distribution", {
   description:
-    "Web vitals performance distribution with optional previous period comparison",
+    "Web vitals performance distribution with optional previous period comparison. With page, only the vitals measured on that page",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -468,7 +473,7 @@ ${currentWindowSql}
             AND timestamp < (SELECT current_end_at FROM date_calculations)${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Domain to filter") }}
-            {% end %}${crossFilters}
+            {% end %}${vitalsFilters}
             AND performance_category != 'unknown'
       `,
     }),
@@ -494,7 +499,7 @@ ${currentWindowSql}
             AND timestamp < toDateTime(toDate((SELECT previous_end FROM date_calculations)) + 1, ${tzSql})${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Domain to filter") }}
-            {% end %}${crossFilters}
+            {% end %}${vitalsFilters}
             AND performance_category != 'unknown'
         {% else %}
         SELECT '' as metric_name, 0 as value, '' as performance_category, 0 as score, '' as units,
@@ -669,6 +674,7 @@ ${currentWindowSql}
   ],
   params: {
     ...crossFilterParams,
+    ...sessionFilterParams,
     ...tzParam,
     date_from: p.string().optional().describe("Start date"),
     date_to: p.string().optional().describe("End date"),
@@ -720,7 +726,7 @@ export type WebVitalsDistributionOutput = InferOutputRow<
  */
 export const webVitalsRoutes = defineEndpoint("web_vitals_routes", {
   description:
-    "Routes with web vitals scores, sortable by performance. With include_previous_period=true each row also has its overall score over the comparison window (previous_overall_score) and the change from it in score points (overall_score_change); both are null when the route had too few measurements then",
+    "Routes with web vitals scores, sortable by performance. With include_previous_period=true each row also has its overall score over the comparison window (previous_overall_score) and the change from it in score points (overall_score_change); both are null when the route had too few measurements then. With page, only the vitals measured on that page",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     vitalsCompareWindowNode(),
@@ -901,6 +907,7 @@ ${routeScopeSql}
   ],
   params: {
     ...crossFilterParams,
+    ...sessionFilterParams,
     ...tzParam,
     ...windowParams,
     days: p.int32().optional(1).describe("Number of days to analyze"),
@@ -956,7 +963,7 @@ export type WebVitalsRoutesOutput = InferOutputRow<typeof webVitalsRoutes>;
  * Web vitals timeseries - hourly quantile values
  */
 export const webVitalsTimeseries = defineEndpoint("web_vitals_timeseries", {
-  description: "Hourly time series of web vitals quantile values",
+  description: "Hourly time series of web vitals quantile values. With page, only the vitals measured on that page",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -981,7 +988,7 @@ export const webVitalsTimeseries = defineEndpoint("web_vitals_timeseries", {
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Domain to filter") }}
-            {% end %}${crossFilters}
+            {% end %}${vitalsFilters}
       `,
     }),
     node({
@@ -1006,6 +1013,7 @@ export const webVitalsTimeseries = defineEndpoint("web_vitals_timeseries", {
   ],
   params: {
     ...crossFilterParams,
+    ...sessionFilterParams,
     ...tzParam,
     date_from: p.date().optional().describe("Start date"),
     date_to: p.date().optional().describe("End date"),
