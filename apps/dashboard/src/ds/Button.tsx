@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from "react";
+import type { ReactNode } from "react";
 
 export type ButtonProps = {
   readonly children: ReactNode;
@@ -7,12 +7,12 @@ export type ButtonProps = {
   readonly disabled?: boolean;
   readonly type?: "button" | "submit";
   readonly label?: string;
-  readonly ref?: Ref<HTMLButtonElement>;
+  readonly id?: string;
 };
 
-export const Button = ({ children, onClick, pressed, disabled, type = "button", label, ref }: ButtonProps) => (
+export const Button = ({ children, onClick, pressed, disabled, type = "button", label, id }: ButtonProps) => (
   <button
-    ref={ref}
+    id={id}
     type={type}
     className="ds-btn"
     aria-pressed={pressed}
