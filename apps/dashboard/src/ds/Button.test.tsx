@@ -22,6 +22,16 @@ describe("Button", () => {
     expect(screen.getByRole("button", { name: "Apply" }).getAttribute("type")).toBe("button");
   });
 
+  it("submits its form when asked to and can carry a fuller name than its text", () => {
+    render(
+      <Button type="submit" label="Move step 2 up">
+        Up
+      </Button>,
+    );
+
+    expect(screen.getByRole("button", { name: "Move step 2 up" }).getAttribute("type")).toBe("submit");
+  });
+
   it("reports a toggled state only when it is a toggle", () => {
     render(
       <>
