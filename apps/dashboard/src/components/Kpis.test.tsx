@@ -665,6 +665,70 @@ describe("Kpis", () => {
     });
   });
 
+  describe("with a page in context", () => {
+    const pageState: DashboardState = { range: { days: 7 }, filters: { page: "/pricing" } };
+    const pageEngagement: ApiRow = {
+      ...engagement,
+      exit_rate_percent: 60,
+      previous_exit_rate_percent: 50,
+      exit_rate_growth_percent: 20,
+      exit_rate_change: 10,
+    };
+    const renderPage = (rows: ApiRow = pageEngagement) => {
+      installFakeApi({
+        visitor_counts: [counts],
+        engagement: [rows],
+        series: { sessions: days, exit_rate: days },
+      });
+      render(
+        <Kpis state={pageState} params={{ ...params, page: "/pricing" }} comparison={comparison} onChange={() => undefined} />,
+      );
+    };
+
+    it("adds the page's exit rate as a key figure, as the API computed it, a rise read as worse", async () => {
+      renderPage();
+
+      const exit = within(await card("Exit rate"));
+      await waitFor(() => expect(exit.getByText("60%")).toBeTruthy());
+      const badge = exit.getByText("+20% (+10 pp)").closest(".ds-badge");
+      expect(badge?.getAttribute("data-tone")).toBe("bad");
+    });
+
+    it("says what the page's bounce, exit and page view figures count", async () => {
+      renderPage();
+
+      expect(within(await card("Bounce rate")).getByText(/sessions that started on this page/)).toBeTruthy();
+      expect(within(await card("Exit rate")).getByText(/sessions that viewed this page/)).toBeTruthy();
+      expect(within(await card("Pageviews")).getByText(/Views of this page/)).toBeTruthy();
+      expect(within(await card("Sessions")).getByText(/Sessions that viewed this page/)).toBeTruthy();
+    });
+
+    it("shows no bounce rate, rather than zero, when no session started on the page", async () => {
+      renderPage({ ...pageEngagement, bounce_rate_percent: null, bounce_rate_change: null, bounce_rate_growth_percent: null });
+
+      const bounce = within(await card("Bounce rate"));
+      await waitFor(() => expect(bounce.getByText("—")).toBeTruthy());
+      expect(bounce.queryByText("0%")).toBeNull();
+    });
+
+    it("charts the exit rate when its card is picked", async () => {
+      renderPage();
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole("button", { name: /^Exit rate/ }));
+
+      expect(await screen.findByRole("heading", { name: "Exit rate per day" })).toBeTruthy();
+      expect(within(screen.getByRole("group", { name: "Exit rate chart" })).getByLabelText("2026-11-10: 40% · 2026-11-03: 20%")).toBeTruthy();
+    });
+
+    it("has no exit rate card without a page in context", async () => {
+      renderKpis();
+
+      await card("Bounce rate");
+      expect(screen.queryByText("Exit rate", { selector: "span" })).toBeNull();
+    });
+  });
+
   it("asks to switch the grain when Hour or Day is clicked", async () => {
     const picked: DashboardState[] = [];
     renderKpis({ onChange: (next) => picked.push(next) });

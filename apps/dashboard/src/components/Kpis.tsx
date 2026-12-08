@@ -46,7 +46,17 @@ const CHARTED: readonly {
   { key: "pageviews", label: "Pageviews", format: formatNumber },
   { key: "bounce_rate", label: "Bounce rate", format: formatPercent },
   { key: "avg_session", label: "Avg session", format: formatSeconds },
+  { key: "exit_rate", label: "Exit rate", format: formatPercent },
 ];
+
+const NO_FIGURE = "—";
+
+const PAGE_CAPTIONS = {
+  sessions: "Sessions that viewed this page",
+  pageviews: "Views of this page",
+  bounce: "Of the sessions that started on this page, the share that viewed one page and did nothing else",
+  exit: "Of the sessions that viewed this page, the share that ended on it",
+} as const;
 
 const GRAINS: readonly { readonly key: Grain; readonly label: string }[] = [
   { key: "day", label: "Day" },
@@ -55,6 +65,9 @@ const GRAINS: readonly { readonly key: Grain; readonly label: string }[] = [
 
 const field = (row: Row | undefined, key: string): number =>
   Number(row?.[key] ?? 0);
+
+const rateFigure = (row: Row | undefined, key: string): string =>
+  row !== undefined && row[key] === null ? NO_FIGURE : formatPercent(field(row, key));
 
 type Growth = (Spoken & { readonly delta: Delta; readonly against: CompareChoice }) | "no-previous-data";
 
@@ -145,7 +158,10 @@ export const Kpis = ({
   comparison?: ComparisonParams;
   onChange: (next: DashboardState) => void;
 }) => {
-  const [metric, setMetric] = useState<Trend>("sessions");
+  const [picked, setMetric] = useState<Trend>("sessions");
+  const inContext = state.filters.page !== undefined;
+  const metric: Trend = picked === "exit_rate" && !inContext ? "sessions" : picked;
+  const pageCaption = (caption: string) => (inContext ? caption : undefined);
   const chartPanel = useRef<HTMLElement>(null);
   const compared = { ...params, ...comparison };
   const countsFeed = useEndpoint<Row>("visitor_counts", compared);
@@ -220,6 +236,7 @@ export const Kpis = ({
           {...pick("sessions")}
           value={formatNumber(field(counts, "sessions"))}
           growth={growthFor({ row: counts, key: "sessions", format: spokenSignedNumber })}
+          caption={pageCaption(PAGE_CAPTIONS.sessions)}
           approximate
         />
         <SelectableCard
@@ -227,13 +244,24 @@ export const Kpis = ({
           {...pick("pageviews")}
           value={formatNumber(field(engagement, "pageviews"))}
           growth={growthFor({ row: engagement, key: "pageviews", format: spokenSignedNumber })}
+          caption={pageCaption(PAGE_CAPTIONS.pageviews)}
         />
         <SelectableCard
           label="Bounce rate"
           {...pick("bounce_rate")}
-          value={formatPercent(field(engagement, "bounce_rate_percent"))}
+          value={rateFigure(engagement, "bounce_rate_percent")}
           growth={growthFor({ row: engagement, key: "bounce_rate", format: spokenSignedPoints, higherIsBetter: false })}
+          caption={pageCaption(PAGE_CAPTIONS.bounce)}
         />
+        {inContext && (
+          <SelectableCard
+            label="Exit rate"
+            {...pick("exit_rate")}
+            value={rateFigure(engagement, "exit_rate_percent")}
+            growth={growthFor({ row: engagement, key: "exit_rate", format: spokenSignedPoints, higherIsBetter: false })}
+            caption={PAGE_CAPTIONS.exit}
+          />
+        )}
         <SelectableCard
           label="Avg session"
           {...pick("avg_session")}
