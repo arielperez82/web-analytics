@@ -156,7 +156,10 @@ Point the client at it with `proxy: 'https://<dashboard-host>'` (the client appe
 Range, domain and filters live in the query string (`?days=30&domain=…&device=mobile-ios`, or
 `?from=2026-11-05&to=2026-11-05` for a single day), so any view can be shared or bookmarked.
 
-A page in context (`?page=/pricing`) is a filter too: picked from the Pages card, its full report or the filter menu,
-and removed with its chip. The overview then shows that page's figures and chart, with its exit rate, the pages before
-and after it, and breakdowns of the sessions that viewed it (see `docs/visitor-counting.md`, "A page in context"). The
-funnel and conversion path pages do not narrow to it, so they show no chip for it.
+A page has its own screen, `/reports/paths?page=/pricing`, opened from a row of the Pages card or its full list. It
+shows, for that page: the key figures and chart, with its exit rate; Sources, Channels, Campaigns, Locations, Devices
+and Speed for the sessions that viewed it; the paths sessions took to it (`paths_to_page`) and on from it
+(`paths_from_page`); and the pages right before and after it. Every request on the screen carries the API's `page`
+filter (see `docs/visitor-counting.md`, "A page in context"), together with the other filters, which can still be
+picked there. Its widgets have no See all, since the full reports are not narrowed to the page. The page is not a
+filter chip, and the overview never narrows to it: an old `/?page=/pricing` link opens the page's screen instead.
