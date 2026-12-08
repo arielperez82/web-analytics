@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { DashboardState } from "@/lib/dashboard-state";
+import { MAX_CONDITIONS } from "@/lib/event-match";
 import { MAX_FUNNEL_STEPS, MIN_FUNNEL_STEPS } from "@/lib/funnel-steps";
 
 import { FunnelBuilder } from "./FunnelBuilder";
@@ -32,6 +33,9 @@ const button = (name: string) => within(builder()).getByRole("button", { name })
 const paths = () => within(builder()).getAllByLabelText<HTMLInputElement>("Page path").map((input) => input.value);
 const announced = () => within(builder()).getByRole("status").textContent;
 const threeSteps = wire([{ path: "/a" }, { path: "/b" }, { path: "/c" }]);
+const conditionField = (stepNumber: number, number: number, label: string) =>
+  within(within(step(stepNumber)).getByRole("group", { name: `Condition ${String(number)}` })).getByLabelText<HTMLInputElement>(label);
+const paid = { op: "starts_with", values: ["checkout_", "pay_"], not: true, ignore_case: true };
 const showFunnel = () => within(builder()).getByRole("button", { name: "Show funnel" });
 
 describe("FunnelBuilder", () => {
@@ -159,5 +163,63 @@ describe("FunnelBuilder", () => {
 
     await user.click(showFunnel());
     expect(picked.at(-1)?.steps).toBe(wire([{ path: "/c" }, { path: "/b" }, { path: "/a" }]));
+  });
+
+  it("builds an event-matching step from conditions and writes them", async () => {
+    const { picked, user } = renderBuilder(stateWith(wire([{ path: "/" }, { path: "/b" }])));
+
+    await user.selectOptions(within(step(2)).getByLabelText("Step type"), "Event matching");
+    await user.selectOptions(conditionField(2, 1, "Match"), "starts with");
+    await user.type(conditionField(2, 1, "Values"), "signup_, register_");
+    await user.click(conditionField(2, 1, "Any case"));
+    await user.click(within(step(2)).getByRole("button", { name: "Add a condition" }));
+    expect(document.activeElement).toBe(conditionField(2, 2, "Match"));
+    await user.selectOptions(conditionField(2, 2, "Match"), "ends with");
+    await user.type(conditionField(2, 2, "Values"), "_test");
+    await user.click(conditionField(2, 2, "Not"));
+    await user.click(showFunnel());
+
+    expect(picked.at(-1)?.steps).toBe(
+      wire([
+        { path: "/" },
+        {
+          events: [
+            { op: "starts_with", values: ["signup_", "register_"], not: false, ignore_case: true },
+            { op: "ends_with", values: ["_test"], not: true, ignore_case: false },
+          ],
+        },
+      ]),
+    );
+  });
+
+  it("shows the conditions from the address and writes them back unchanged", async () => {
+    const steps = wire([{ events: [paid, { op: "glob", values: ["a*"], not: false, ignore_case: false }] }, { event: "x" }]);
+    const { picked, user } = renderBuilder(stateWith(steps));
+
+    expect(conditionField(1, 1, "Match").value).toBe("startsWith");
+    expect(conditionField(1, 1, "Values").value).toBe("checkout_, pay_");
+    expect(conditionField(1, 1, "Not").checked).toBe(true);
+    expect(conditionField(1, 1, "Any case").checked).toBe(true);
+    expect(conditionField(1, 2, "Match").value).toBe("glob");
+    await user.click(showFunnel());
+
+    expect(picked.at(-1)?.steps).toBe(steps);
+  });
+
+  it(`keeps one to ${MAX_CONDITIONS} conditions and moves focus to Add after a removal`, async () => {
+    const { user } = renderBuilder(stateWith(wire([{ events: [paid, { ...paid, op: "contains" }] }, { event: "x" }])));
+    const conditionButton = (name: string) => within(step(1)).getByRole("button", { name });
+
+    await user.click(conditionButton("Remove condition 1"));
+    expect(conditionField(1, 1, "Match").value).toBe("contains");
+    expect(document.activeElement).toBe(conditionButton("Add a condition"));
+    expect(conditionButton("Remove condition 1").hasAttribute("disabled")).toBe(true);
+
+    await Array.from({ length: MAX_CONDITIONS - 1 }).reduce<Promise<void>>(
+      (previous) => previous.then(() => user.click(conditionButton("Add a condition"))),
+      Promise.resolve(),
+    );
+    expect(within(step(1)).getAllByRole("group", { name: /^Condition \d$/ })).toHaveLength(MAX_CONDITIONS);
+    expect(conditionButton("Add a condition").hasAttribute("disabled")).toBe(true);
   });
 });

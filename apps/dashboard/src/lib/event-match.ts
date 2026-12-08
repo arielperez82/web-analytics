@@ -13,6 +13,10 @@ const OPERATORS = [
 
 export type MatchOperator = (typeof OPERATORS)[number]["operator"];
 
+export const MATCH_OPERATORS: readonly { readonly operator: MatchOperator; readonly words: string }[] = OPERATORS.map(
+  ({ operator, words }) => ({ operator, words }),
+);
+
 export type EventCondition = {
   readonly operator: MatchOperator;
   readonly values: readonly string[];
