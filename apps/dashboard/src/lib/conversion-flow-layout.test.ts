@@ -100,25 +100,19 @@ describe("layoutConversionFlow", () => {
     expect(wide?.path).toMatch(/^M[\d.]+,[\d.]+C/);
   });
 
-  it("stacks each column busiest page first, then (other), then where sessions began", () => {
+  it("orders each column so flows from the steps before do not cross where they need not", () => {
     const layout = layoutConversionFlow(
       [
-        flowRow(["(entry)@2", "/b@1", 1]),
-        flowRow(["(earlier)@2", "/a@1", 1]),
-        flowRow(["(other)@2", "/a@1", 1]),
-        flowRow(["/z@2", "/a@1", 1]),
-        flowRow(["/y@2", "/a@1", 3]),
-        flowRow(["/a@1", "(goal)@0", 6]),
-        flowRow(["/b@1", "(goal)@0", 1]),
-      ].map((row) => ({ ...row, from_sessions: row.sessions })),
+        { ...flowRow(["(entry)@2", "/home@1", 4]), from_sessions: 4, to_sessions: 4 },
+        { ...flowRow(["(earlier)@2", "/blog@1", 1]), from_sessions: 1, to_sessions: 1 },
+        { ...flowRow(["/home@1", "(goal)@0", 4]), from_sessions: 4, to_sessions: 5 },
+        { ...flowRow(["/blog@1", "(goal)@0", 1]), from_sessions: 1, to_sessions: 5 },
+      ],
       SIZE,
     );
-    const column = layout.nodes
-      .filter((node) => node.column === 2)
-      .toSorted((a, b) => a.y0 - b.y0)
-      .map((node) => node.step);
+    const above = (upper: string, lower: string) => nodeOf(layout, upper).y0 < nodeOf(layout, lower).y0;
 
-    expect(column).toEqual(["/y", "/z", "(other)", "(earlier)", "(entry)"]);
+    expect(above("(entry)@2", "(earlier)@2")).toBe(above("/home@1", "/blog@1"));
   });
 
   it("places each label just right of its step, level with its middle", () => {

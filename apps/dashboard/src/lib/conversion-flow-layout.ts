@@ -80,7 +80,7 @@ const stepsOf = (row: ConversionFlowRow): readonly StepFigures[] => [
   { id: stepId(row.to_step, row.to_column), step: row.to_step, column: row.to_column, sessions: row.to_sessions, sharePercent: row.to_share_percent },
 ];
 
-const stackOrder = (a: LaidNode, b: LaidNode): number =>
+const stackOrder = (a: StepFigures, b: StepFigures): number =>
   (STACKING[a.step] ?? 0) - (STACKING[b.step] ?? 0) || b.sessions - a.sessions || a.step.localeCompare(b.step);
 
 const coordinates = (node: LaidNode) => ({ x0: node.x0 ?? 0, x1: node.x1 ?? 0, y0: node.y0 ?? 0, y1: node.y1 ?? 0 });
@@ -137,7 +137,9 @@ export const conversionFlowSize = (rows: readonly ConversionFlowRow[]): { readon
 
 /**
  * Places the API's flows as a Sankey diagram: each step in its column counted back from the goal, the goal at the
- * right, heights and widths scaled from the API's sessions. Geometry only; every figure is the API's, carried over.
+ * right, heights and widths scaled from the API's sessions. Each column starts busiest page first, then (other),
+ * (earlier) and (entry), and d3-sankey may reorder it to keep flows from crossing. Geometry only; every figure is the
+ * API's, carried over.
  */
 export const layoutConversionFlow = (rows: readonly ConversionFlowRow[], size: FlowSize): FlowLayout => {
   if (rows.length === 0) return { nodes: [], links: [] };
@@ -146,14 +148,13 @@ export const layoutConversionFlow = (rows: readonly ConversionFlowRow[], size: F
   const graph = sankey<StepFigures, FlowFigures>()
     .nodeId((node) => node.id)
     .nodeAlign((node) => deepest - node.column)
-    .nodeSort(stackOrder)
     .nodeWidth(size.nodeWidth ?? DEFAULT_NODE_WIDTH)
     .nodePadding(size.nodePadding ?? DEFAULT_NODE_PADDING)
     .extent([
       [0, 0],
       [size.width - (size.labelRoom ?? DEFAULT_LABEL_ROOM), size.height],
     ])({
-    nodes: steps.map((step) => ({ ...step })),
+    nodes: steps.toSorted(stackOrder).map((step) => ({ ...step })),
     links: rows.map((row) => ({
       id: `${stepId(row.from_step, row.from_column)}>${stepId(row.to_step, row.to_column)}`,
       source: stepId(row.from_step, row.from_column),

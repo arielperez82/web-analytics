@@ -229,18 +229,17 @@ test('the flows to the goal are drawn above the paths, each step and flow tellin
 
   await page.mouse.move(0, 0);
   await diagram.getByRole('img').first().focus();
+  await page.keyboard.press('End');
   await expect(
-    diagram.getByRole('img', { name: /^Earlier pages, 3 steps before/ })
+    diagram.getByRole('img', { name: /^Signed up: 80 sessions/ })
   ).toBeFocused();
-  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
   await expect(
-    diagram.getByRole('img', { name: /^Entry, 3 steps before/ })
+    diagram.getByRole('img', {
+      name: /^From \/pricing to Signed up: 50 sessions/,
+    })
   ).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await expect(
-    diagram.getByRole('img', { name: /^From Entry to \/home: 40 sessions/ })
-  ).toBeFocused();
-  await expect(page.getByRole('tooltip')).toContainText('Entry → /home');
+  await expect(page.getByRole('tooltip')).toContainText('/pricing → Signed up');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('tooltip')).toHaveCount(0);
   const query = api.requestsTo('conversion_flows').at(-1);
