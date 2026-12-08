@@ -2803,25 +2803,31 @@ ${comparedWindowSql}
     }),
     node({
       name: "conversion_journeys",
-      description: "One row per session that reached the goal: the pages it viewed before it first did, in order, repeats collapsed",
+      description:
+        "One row per session and period in which it reached the goal, judged on that period's events alone: the pages it viewed before it first did, in order, repeats collapsed, and where it first arrived from",
       sql: `
         ${goalChoiceSql}
         SELECT
-            toUInt8(1) AS in_current,
-            toUInt8(0) AS in_previous,
+            toUInt8(period = 'current') AS in_current,
+            toUInt8(period = 'previous') AS in_previous,
+            location,
+            user_agent,
+            is_bot,
             arrayCompact(arrayMap(touch -> touch.3, arraySlice(touches, 1, toInt64(goal_index) - 1))) AS journey
         FROM (
             SELECT
+                period,
                 arraySort(touch -> (touch.1, touch.2), groupArrayIf((timestamp, is_goal, path_key), action = 'page_hit' OR is_goal = 1)) AS touches,
-                arrayFirstIndex(touch -> touch.2 = 1, touches) AS goal_index
+                arrayFirstIndex(touch -> touch.2 = 1, touches) AS goal_index,${FIRST_TOUCH_COLUMNS}
             FROM (
-                SELECT tenant_id, domain, ${SESSION_UNIT.keySql}, timestamp, action,
+                SELECT tenant_id, domain, ${SESSION_UNIT.keySql}, timestamp, action, location, user_agent, is_bot, period,
                     ${pathKey("pathname")} AS path_key,
                     toUInt8(${goalTouchSql}) AS is_goal
                 FROM analytics_events
+                ${eventPeriodsJoinSql}
                 WHERE action != 'web_vital'
                     AND ${SESSION_UNIT.presentSql}
-                    AND ${withinPeriodSql("timestamp", "current")}${tenantScopeSql}
+                    ${eventInPeriodsSql}${tenantScopeSql}
                     {% if defined(domain) %}
                     AND domain = {{ String(domain, description="Filter by domain") }}
                     {% end %}
@@ -2829,9 +2835,15 @@ ${comparedWindowSql}
                     AND ${goalMatchStructureSql} = 0
                     {% end %}
             )
-            GROUP BY tenant_id, domain, ${SESSION_UNIT.keySql}
+            GROUP BY tenant_id, domain, ${SESSION_UNIT.keySql}, period
             HAVING goal_index > 0
         )
+      `,
+    }),
+    node({
+      name: "filtered_journeys",
+      description: "The converting sessions the filters keep, judged by where each first arrived from",
+      sql: `${firstTouchFilteredSql("in_current, in_previous, journey", "conversion_journeys")}
       `,
     }),
     node({
@@ -2846,7 +2858,7 @@ ${comparedWindowSql}
                 arrayPushFront(journey, '${ENTRY_STEP}'),
                 arraySlice(journey, toInt64(length(journey)) - ${depthSql} + 1)
             ) AS steps
-        FROM conversion_journeys
+        FROM filtered_journeys
       `,
     }),
     edgePeriodNode({ rate: "share", sessionsSql: conversionPathSessionsSql, label: STEPS_LABEL }, "current"),
@@ -2863,6 +2875,7 @@ ${comparedWindowSql}
     date_to: p.string().optional().describe("End date"),
     tenant_id: tenantParam,
     domain: p.string().optional().describe("Filter by domain"),
+    ...crossFilterParams,
     ...goalTargetParams,
     depth: p.int32().optional(CONVERSION_PATH_DEPTH).describe(`How many pages before the goal a path follows, 1 to ${CONVERSION_PATH_MAX_DEPTH}`),
     skip: p.int32().optional(0).describe("Skip for pagination"),

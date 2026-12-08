@@ -4,7 +4,9 @@ import {
   type AnalyticsEventRow,
   createCustomEvent,
   createPageHitEvent,
+  createRivalTenant,
   createScope,
+  createSiblingSite,
   type Scope,
 } from '../../testing/tinybird/helpers/factories';
 import { pipeRows } from '../../testing/tinybird/helpers/pipe-rows';
@@ -27,12 +29,18 @@ type Goal = Readonly<Record<string, string>>;
 
 const THANKS: Goal = { goal_path: '/thanks' };
 
+const MOBILE_UA =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+const BOT_UA =
+  'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
+
 describe.concurrent('conversion paths', () => {
   const env = inject('tinybird');
 
   const session = (
     scope: Scope,
-    touches: readonly Touch[]
+    touches: readonly Touch[],
+    extra: { readonly userAgent?: string } = {}
   ): readonly AnalyticsEventRow[] => {
     const sessionId = crypto.randomUUID();
     const start = Date.now();
@@ -45,6 +53,9 @@ describe.concurrent('conversion paths', () => {
           sessionId,
           offsetSeconds,
           now: new Date(start),
+          ...(extra.userAgent === undefined
+            ? {}
+            : { userAgent: extra.userAgent }),
         });
       return createCustomEvent({
         ...scope,
@@ -349,6 +360,116 @@ describe.concurrent('conversion paths', () => {
     );
 
     expect(summary(rows)).toEqual([[['(entry)', '/a'], 2]]);
+  });
+
+  it('narrows to sessions by the country they first arrived from, even when they move on', async () => {
+    const scope = createScope();
+    const hits = (
+      visits: readonly (readonly [string, string])[]
+    ): readonly AnalyticsEventRow[] => {
+      const sessionId = crypto.randomUUID();
+      return visits.map(([pathname, location], index) =>
+        createPageHitEvent({
+          ...scope,
+          pathname,
+          location,
+          sessionId,
+          offsetSeconds: index * 30,
+        })
+      );
+    };
+    await ingestEvents(env, [
+      ...hits([
+        ['/from-spain', 'ES'],
+        ['/thanks', 'US'],
+      ]),
+      ...hits([
+        ['/unknown-first', ''],
+        ['/from-spain-later', 'ES'],
+        ['/thanks', 'US'],
+      ]),
+      ...hits([
+        ['/from-us', 'US'],
+        ['/thanks', 'US'],
+      ]),
+    ]);
+
+    const spain = await pathsTo(scope, THANKS, atLeast(2), { location: 'ES' });
+    const us = await pathsTo(scope, THANKS, atLeast(1), { location: 'US' });
+
+    expect(summary(spain)).toEqual([
+      [['(entry)', '/from-spain'], 1],
+      [['(entry)', '/unknown-first', '/from-spain-later'], 1],
+    ]);
+    expect(summary(us)).toEqual([[['(entry)', '/from-us'], 1]]);
+  });
+
+  it('narrows to sessions on the filtered device', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, pages('/phone', '/thanks'), { userAgent: MOBILE_UA }),
+      ...session(scope, pages('/desk', '/thanks')),
+    ]);
+
+    const rows = await pathsTo(scope, THANKS, atLeast(1), {
+      device: 'mobile-ios',
+    });
+
+    expect(summary(rows)).toEqual([[['(entry)', '/phone'], 1]]);
+  });
+
+  it('leaves bots out unless asked to include them', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, pages('/human', '/thanks')),
+      ...session(scope, pages('/crawler', '/thanks'), { userAgent: BOT_UA }),
+    ]);
+
+    const withBots = await pathsTo(scope, THANKS, atLeast(2), {
+      include_bots: '1',
+    });
+    const humans = await pathsTo(scope, THANKS, atLeast(1));
+
+    expect(summary(withBots)).toEqual([
+      [['(entry)', '/crawler'], 1],
+      [['(entry)', '/human'], 1],
+    ]);
+    expect(summary(humans)).toEqual([[['(entry)', '/human'], 1]]);
+  });
+
+  it('never follows the sessions of another tenant on the same domain, or of a sibling site, nor events without a session', async () => {
+    const mine = createScope();
+    const rival = createRivalTenant(mine);
+    const sibling = createSiblingSite(mine);
+    await ingestEvents(env, [
+      ...session(mine, pages('/mine', '/thanks')),
+      ...session(rival, pages('/secret', '/thanks')),
+      ...session(sibling, pages('/secret', '/thanks')),
+      createPageHitEvent({ ...mine, pathname: '/nobody', sessionId: '' }),
+      createPageHitEvent({
+        ...mine,
+        pathname: '/thanks',
+        sessionId: '',
+        offsetSeconds: 30,
+      }),
+    ]);
+    await pathsTo(rival, THANKS, atLeast(1));
+
+    const rows = await pathsTo(mine, THANKS, atLeast(1));
+    const acrossSites = await waitForRow(
+      () =>
+        pipeRows<PathRow>(env, 'conversion_paths', {
+          tenant_id: mine.tenantId,
+          ...THANKS,
+        }),
+      atLeast(2)
+    );
+
+    expect(summary(rows)).toEqual([[['(entry)', '/mine'], 1]]);
+    expect(summary(acrossSites)).toEqual([
+      [['(entry)', '/mine'], 1],
+      [['(entry)', '/secret'], 1],
+    ]);
   });
 
   describe('refuses a goal it cannot judge', () => {
