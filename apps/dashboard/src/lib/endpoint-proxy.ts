@@ -24,6 +24,8 @@ export const ALLOWED_ENDPOINTS: readonly string[] = [
   "exit_pages",
   "next_pages",
   "previous_pages",
+  "paths_to_page",
+  "paths_from_page",
   "funnel",
   "conversion_paths",
   "seen_page_paths",

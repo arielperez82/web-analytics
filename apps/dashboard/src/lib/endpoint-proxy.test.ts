@@ -379,6 +379,8 @@ describe("proxyEndpoint", () => {
     ["channels", "domain=a.com", "tenant_id=acme&domain=a.com"],
     ["next_pages", "pathname=%2Fpricing&limit=5", "tenant_id=acme&limit=5&pathname=%2Fpricing"],
     ["previous_pages", "pathname=%2Fpricing&limit=5", "tenant_id=acme&limit=5&pathname=%2Fpricing"],
+    ["paths_to_page", "pathname=%2Fpricing&page=%2Fpricing&depth=4&limit=10", "tenant_id=acme&limit=10&pathname=%2Fpricing&page=%2Fpricing&depth=4"],
+    ["paths_from_page", "pathname=%2Fpricing&depth=2&limit=10", "tenant_id=acme&limit=10&pathname=%2Fpricing&depth=2"],
     ["entry_pages", "date_from=2026-11-10&date_to=2026-11-16&include_previous_period=true&compare=previous_period&limit=5", "date_from=2026-11-10&date_to=2026-11-16&tenant_id=acme&limit=5&include_previous_period=true&compare=previous_period"],
     ["exit_pages", "date_from=2026-11-10&date_to=2026-11-16&include_previous_period=true&compare=previous_period&limit=5", "date_from=2026-11-10&date_to=2026-11-16&tenant_id=acme&limit=5&include_previous_period=true&compare=previous_period"],
     [
