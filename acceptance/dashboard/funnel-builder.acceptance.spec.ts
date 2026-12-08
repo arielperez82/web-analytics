@@ -219,3 +219,82 @@ test('steps are reordered from the keyboard and focus stays with the moved step'
     .poll(() => stepsInUrl(page))
     .toEqual([{ path: '/c' }, { path: '/a' }, { path: '/b' }]);
 });
+
+const seen =
+  (column: string, values: readonly string[]) =>
+  (query: URLSearchParams): readonly ApiRow[] =>
+    values
+      .filter(value =>
+        value.toLowerCase().includes((query.get('search') ?? '').toLowerCase())
+      )
+      .map((value, index) => ({ [column]: value, sessions: 70 - index }));
+
+const suggestions = {
+  funnel: funnelRows,
+  seen_page_paths: seen('pathname', ['/', '/pricing', '/pricing/team']),
+  seen_event_names: seen('event', ['signup', 'signup_started', 'purchase']),
+};
+
+const listed = (page: Page): Locator =>
+  page.getByRole('listbox').getByRole('option');
+
+test('steps are picked from the pages and events seen on the site, from the keyboard', async ({
+  page,
+}) => {
+  const api = await stubApi(page, suggestions);
+  await signIn(page);
+  await page.goto('/funnels');
+
+  const path = step(page, 1).getByRole('combobox', { name: 'Page path' });
+  await path.click();
+  await path.pressSequentially('/pri');
+  await expect(listed(page)).toHaveText(['/pricing', '/pricing/team']);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(path).toHaveValue('/pricing/team');
+  await expect(page.getByRole('listbox')).toBeHidden();
+
+  await step(page, 2).getByLabel('Step type').selectOption('Event');
+  const event = step(page, 2).getByRole('combobox', { name: 'Event name' });
+  await event.focus();
+  await event.pressSequentially('SIGN');
+  await expect(listed(page)).toHaveText(['signup', 'signup_started']);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(event).toHaveValue('signup');
+  await page.keyboard.press('Enter');
+
+  await expect
+    .poll(() => stepsInUrl(page))
+    .toEqual([{ path: '/pricing/team' }, { event: 'signup' }]);
+  const asked = api.requestsTo('seen_event_names').at(-1);
+  expect(asked?.get('search')).toBe('SIGN');
+});
+
+test('a page never seen on the site can still be typed in as a step', async ({
+  page,
+}) => {
+  await stubApi(page, suggestions);
+  await signIn(page);
+  await page.goto('/funnels');
+
+  const first = step(page, 1).getByRole('combobox', { name: 'Page path' });
+  await first.focus();
+  await first.pressSequentially('/pricing');
+  await expect(listed(page)).toHaveText(['/pricing', '/pricing/team']);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox')).toBeHidden();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  const second = step(page, 2).getByRole('combobox', { name: 'Page path' });
+  await expect(second).toBeFocused();
+  await second.pressSequentially('/brand-new');
+  await page.keyboard.press('Enter');
+
+  await expect
+    .poll(() => stepsInUrl(page))
+    .toEqual([{ path: '/pricing' }, { path: '/brand-new' }]);
+  await expect(second).toHaveValue('/brand-new');
+});
