@@ -131,6 +131,66 @@ describe.concurrent('conversion paths', () => {
     expect(summary(shallowest)).toEqual([[['/f'], 1]]);
   });
 
+  it('collapses a reload into one step but keeps a page visited again later', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, pages('/a', '/a', '/b', '/a', '/thanks')),
+    ]);
+
+    const rows = await pathsTo(scope, THANKS, atLeast(1));
+
+    expect(summary(rows)).toEqual([[['(entry)', '/a', '/b', '/a'], 1]]);
+  });
+
+  it('ends a path at the first conversion and counts the session once', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, pages('/a', '/thanks', '/b', '/c', '/thanks')),
+    ]);
+
+    const rows = await pathsTo(scope, THANKS, atLeast(1));
+
+    expect(summary(rows)).toEqual([[['(entry)', '/a'], 1]]);
+  });
+
+  it('gives a session that landed on the goal page a path of (entry) alone', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [...session(scope, pages('/thanks', '/home'))]);
+
+    const rows = await pathsTo(scope, THANKS, atLeast(1));
+
+    expect(summary(rows)).toEqual([[['(entry)'], 1]]);
+  });
+
+  it('follows the order the pages were viewed in, not the order they arrived in', async () => {
+    const scope = createScope();
+    const sessionId = crypto.randomUUID();
+    const view = (pathname: string, offsetSeconds: number) =>
+      createPageHitEvent({ ...scope, pathname, sessionId, offsetSeconds });
+    await ingestEvents(env, [
+      view('/thanks', 90),
+      view('/b', 30),
+      view('/c', 60),
+      view('/a', 0),
+    ]);
+
+    const rows = await pathsTo(scope, THANKS, atLeast(1));
+
+    expect(summary(rows)).toEqual([[['(entry)', '/a', '/b', '/c'], 1]]);
+  });
+
+  it('treats a trailing slash as the same page, in the goal and in the path', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, pages('/pricing/', '/thanks')),
+      ...session(scope, pages('/pricing', '/thanks/')),
+    ]);
+
+    const rows = await pathsTo(scope, { goal_path: '/thanks/' }, atLeast(1));
+
+    expect(summary(rows)).toEqual([[['(entry)', '/pricing'], 2]]);
+  });
+
   it.each(['0', '6', '-1'])('refuses a depth of %s', async depth => {
     const scope = createScope();
 
