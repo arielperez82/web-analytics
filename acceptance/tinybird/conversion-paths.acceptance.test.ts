@@ -19,6 +19,11 @@ type PathRow = {
   share_percent: number | null;
   bar_percent: number;
   conversions: number | string;
+  previous_sessions?: number | string;
+  previous_share_percent?: number | null;
+  share_change?: number | null;
+  previous_conversions?: number | string;
+  status?: string;
 };
 
 type Touch =
@@ -28,6 +33,10 @@ type Touch =
 type Goal = Readonly<Record<string, string>>;
 
 const THANKS: Goal = { goal_path: '/thanks' };
+
+const DAY_MS = 86_400_000;
+const dayOf = (days: number): string =>
+  new Date(Date.now() + days * DAY_MS - 60_000).toISOString().slice(0, 10);
 
 const MOBILE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
@@ -40,10 +49,10 @@ describe.concurrent('conversion paths', () => {
   const session = (
     scope: Scope,
     touches: readonly Touch[],
-    extra: { readonly userAgent?: string } = {}
+    extra: { readonly userAgent?: string; readonly daysAgo?: number } = {}
   ): readonly AnalyticsEventRow[] => {
     const sessionId = crypto.randomUUID();
-    const start = Date.now();
+    const start = Date.now() - (extra.daysAgo ?? 0) * DAY_MS;
     return touches.map((touch, index) => {
       const offsetSeconds = index * 30;
       if ('page' in touch)
@@ -470,6 +479,83 @@ describe.concurrent('conversion paths', () => {
       [['(entry)', '/mine'], 1],
       [['(entry)', '/secret'], 1],
     ]);
+  });
+
+  it('compares with the period before: new and gone paths, shares, their change in points and both totals', async () => {
+    const scope = createScope();
+    const yesterday = { daysAgo: 1 };
+    await ingestEvents(env, [
+      ...session(scope, pages('/a', '/thanks')),
+      ...session(scope, pages('/a', '/thanks')),
+      ...session(scope, pages('/new', '/thanks')),
+      ...session(scope, pages('/a', '/thanks'), yesterday),
+      ...session(scope, pages('/old', '/thanks'), yesterday),
+    ]);
+
+    const rows = await pathsTo(
+      scope,
+      THANKS,
+      r => r.length >= 3 && r.some(row => Number(row.previous_sessions) > 0),
+      {
+        date_from: dayOf(0),
+        date_to: dayOf(0),
+        include_previous_period: 'true',
+        compare_from: dayOf(-1),
+        compare_to: dayOf(-1),
+      }
+    );
+
+    const row = (path: string) =>
+      rows.find(found => found.steps.join(' ') === `(entry) ${path}`);
+    expect(row('/a')).toMatchObject({
+      sessions: 2,
+      previous_sessions: 1,
+      share_percent: 66.67,
+      previous_share_percent: 50,
+      share_change: 16.67,
+      conversions: 3,
+      previous_conversions: 2,
+      status: '',
+    });
+    expect(row('/new')).toMatchObject({
+      status: 'new',
+      previous_share_percent: null,
+    });
+    expect(row('/old')).toMatchObject({
+      status: 'gone',
+      sessions: 0,
+      share_percent: null,
+      share_change: null,
+    });
+    expect(rows.map(found => found.steps.at(-1))).toEqual([
+      '/a',
+      '/new',
+      '/old',
+    ]);
+  });
+
+  it('judges each period on its own events, so pages before the range are no part of a path in it', async () => {
+    const scope = createScope();
+    const midnight = new Date(
+      `${new Date().toISOString().slice(0, 10)}T00:00:00Z`
+    );
+    const sessionId = crypto.randomUUID();
+    const at = (pathname: string, secondsFromMidnight: number) =>
+      createPageHitEvent({
+        ...scope,
+        pathname,
+        sessionId,
+        now: new Date(midnight.getTime() + 60_000 + secondsFromMidnight * 1000),
+      });
+    await ingestEvents(env, [at('/late', -30), at('/thanks', 30)]);
+    const today = midnight.toISOString().slice(0, 10);
+
+    const rows = await pathsTo(scope, THANKS, atLeast(1), {
+      date_from: today,
+      date_to: today,
+    });
+
+    expect(summary(rows)).toEqual([[['(entry)'], 1]]);
   });
 
   describe('refuses a goal it cannot judge', () => {

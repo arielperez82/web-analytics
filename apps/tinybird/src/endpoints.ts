@@ -2785,7 +2785,7 @@ const conversionPathSessionsSql = (period: "current" | "previous"): string => `
  */
 export const conversionPaths = defineEndpoint("conversion_paths", {
   description:
-    "For one goal (goal_path, goal_event or goal_event_match), the paths of pages that converting sessions took to the goal, most sessions first: the last pages before the first conversion, repeats collapsed, led by (entry) when the path reaches the start of the session; each path's share (percent of converting sessions)",
+    "For one goal (goal_path, goal_event or goal_event_match), the paths of pages that converting sessions took to the goal, most sessions first: the last pages before the first conversion, repeats collapsed, led by (entry) when the path reaches the start of the session; each path's share (percent of converting sessions), the converting sessions in all and, with include_previous_period, the same for the period before with new and gone paths and the share's change in points",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -2880,8 +2880,10 @@ ${comparedWindowSql}
     depth: p.int32().optional(CONVERSION_PATH_DEPTH).describe(`How many pages before the goal a path follows, 1 to ${CONVERSION_PATH_MAX_DEPTH}`),
     skip: p.int32().optional(0).describe("Skip for pagination"),
     limit: p.int32().optional(50).describe("Limit for pagination"),
+    include_previous_period: p.string().optional().describe("Include previous period"),
     ...tzParam,
     ...windowParams,
+    ...compareWindowParams,
   },
   output: {
     steps: t.array(t.string()),
