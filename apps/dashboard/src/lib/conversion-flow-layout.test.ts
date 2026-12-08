@@ -50,7 +50,7 @@ const nodeOf = (layout: ReturnType<typeof layoutConversionFlow>, id: string) => 
   return node;
 };
 
-const heightOf = (node: { readonly y0: number; readonly y1: number }) => node.y1 - node.y0;
+const heightOf = (node: { readonly height: number }) => node.height;
 
 describe("layoutConversionFlow", () => {
   it("draws each step once, in its column counted back from the goal, the goal at the right leaving room for its label", () => {
@@ -93,6 +93,7 @@ describe("layoutConversionFlow", () => {
     const layout = layoutConversionFlow(ROWS, SIZE);
 
     expect(heightOf(nodeOf(layout, "/home@2"))).toBeCloseTo(2 * heightOf(nodeOf(layout, "(other)@2")));
+    expect(nodeOf(layout, "/home@2")).toMatchObject({ width: 12, height: nodeOf(layout, "/home@2").y1 - nodeOf(layout, "/home@2").y0 });
     expect(heightOf(nodeOf(layout, "(goal)@0"))).toBeCloseTo(3 * heightOf(nodeOf(layout, "/blog@1")));
     const [wide, narrow] = layout.links;
     expect(wide?.width).toBeCloseTo(2 * (narrow?.width ?? 0));
