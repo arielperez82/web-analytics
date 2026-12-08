@@ -2493,13 +2493,56 @@ export const FUNNEL_MAX_RANGE_DAYS = 366;
 const SECONDS_PER_DAY = 86_400;
 /** A day longer than the longest range, so a range of whole local days stays inside it across a clock change. */
 const FUNNEL_WINDOW_SECONDS = (FUNNEL_MAX_RANGE_DAYS + 1) * SECONDS_PER_DAY;
-type FunnelUnit = { readonly keySql: string; readonly presentSql: string; readonly windowSeconds: number };
+/**
+ * What one journey belongs to: the key its events share, the test that an event has one, and how long a
+ * journey may last. Funnels and conversion paths follow sessions; a visitor over a window of days would be
+ * another unit.
+ */
+type JourneyUnit = { readonly keySql: string; readonly presentSql: string; readonly windowSeconds: number };
 
-const SESSION_FUNNEL_UNIT: FunnelUnit = {
+const SESSION_UNIT: JourneyUnit = {
   keySql: "session_id",
   presentSql: "session_id IS NOT NULL AND session_id != ''",
   windowSeconds: FUNNEL_WINDOW_SECONDS,
 };
+
+/** Each event once per period it falls in, so a journey is judged on that period's events alone. */
+const eventPeriodsJoinSql = `ARRAY JOIN arrayFilter(p -> p != '', [
+                if(${withinPeriodSql("timestamp", "current")}, 'current', ''),
+                if(${withinPeriodSql("timestamp", "previous")}, 'previous', '')
+            ]) AS period`;
+
+const eventInPeriodsSql = `{% if ${isComparingSql} %}
+                AND ${withinEitherPeriodSql("timestamp")}
+                {% else %}
+                AND ${withinPeriodSql("timestamp", "current")}
+                {% end %}`;
+
+/** Where a journey first arrived from, past touches that do not say: its country, its browser, and whether a bot made it. */
+const FIRST_TOUCH_COLUMNS = `
+            argMin(location, (location = '', timestamp)) AS location,
+            argMin(user_agent, (user_agent = '', timestamp)) AS user_agent,
+            max(is_bot) AS is_bot`;
+
+/** The journeys of a source the filters keep, judged by where each first arrived from. */
+const firstTouchFilteredSql = (columns: string, source: string): string => `
+        SELECT ${columns}
+        FROM (
+            SELECT ${columns}, location, is_bot,
+                ${deviceSql} AS device,
+                ${browserSql} AS browser
+            FROM ${source}
+        )
+        WHERE 1
+            {% if Int32(include_bots, 0) != 1 and String(device, '') != 'bot' %}
+            AND is_bot = 0
+            {% end %}${crossFilters}`;
+
+const rangeCapSql = (refusal: string): string => `(SELECT throwIf(
+                {% if defined(from_at) %} dateDiff('second', current_start_at, current_end_at) > ${FUNNEL_MAX_RANGE_DAYS * SECONDS_PER_DAY}
+                {% else %} dateDiff('day', current_start_at, current_end_at, ${tzSql}) > ${FUNNEL_MAX_RANGE_DAYS} {% end %},
+                '${refusal}'
+            ) FROM date_calculations)`;
 
 const FUNNEL_STEPS_RAW = `{{ String(steps, description="JSON list of ${FUNNEL_MIN_STEPS} to ${FUNNEL_MAX_STEPS} steps, each an object with one of path, event or events as goals take them", required=True) }}`;
 const funnelStepsSql = `JSONExtractArrayRaw(${FUNNEL_STEPS_RAW})`;
@@ -2547,11 +2590,7 @@ const funnelStepsGuardSql = `(SELECT throwIf(
                 'steps must be a list of ${FUNNEL_MIN_STEPS} to ${FUNNEL_MAX_STEPS} steps, each exactly one of a path, an event or a list of event conditions, with no step repeating the one before'
             ))`;
 
-const funnelRangeGuardSql = `(SELECT throwIf(
-                {% if defined(from_at) %} dateDiff('second', current_start_at, current_end_at) > ${FUNNEL_MAX_RANGE_DAYS * SECONDS_PER_DAY}
-                {% else %} dateDiff('day', current_start_at, current_end_at, ${tzSql}) > ${FUNNEL_MAX_RANGE_DAYS} {% end %},
-                'A funnel covers at most ${FUNNEL_MAX_RANGE_DAYS} days'
-            ) FROM date_calculations)`;
+const funnelRangeGuardSql = rangeCapSql(`A funnel covers at most ${FUNNEL_MAX_RANGE_DAYS} days`);
 
 const funnelStepMatchSql = (position: number): string => {
   const step = `funnel_steps[${position}]`;
@@ -2606,53 +2645,32 @@ ${comparedWindowSql}
         SELECT
             toUInt8(period = 'current') AS in_current,
             toUInt8(period = 'previous') AS in_previous,
-            windowFunnel(${SESSION_FUNNEL_UNIT.windowSeconds})(
+            windowFunnel(${SESSION_UNIT.windowSeconds})(
                 timestamp,
                 ${funnelStepPositions.map(funnelStepMatchSql).join(",\n                ")}
-            ) AS level,
-            argMin(location, (location = '', timestamp)) AS location,
-            argMin(user_agent, (user_agent = '', timestamp)) AS user_agent,
-            max(is_bot) AS is_bot
+            ) AS level,${FIRST_TOUCH_COLUMNS}
         FROM (
-            SELECT tenant_id, domain, ${SESSION_FUNNEL_UNIT.keySql}, timestamp, action, location, user_agent, is_bot,
+            SELECT tenant_id, domain, ${SESSION_UNIT.keySql}, timestamp, action, location, user_agent, is_bot,
                 ${pathKey("pathname")} AS path_key,
                 period
             FROM analytics_events
-            ARRAY JOIN arrayFilter(p -> p != '', [
-                if(${withinPeriodSql("timestamp", "current")}, 'current', ''),
-                if(${withinPeriodSql("timestamp", "previous")}, 'previous', '')
-            ]) AS period
+            ${eventPeriodsJoinSql}
             WHERE action != 'web_vital'
-                AND ${SESSION_FUNNEL_UNIT.presentSql}
-                {% if ${isComparingSql} %}
-                AND ${withinEitherPeriodSql("timestamp")}
-                {% else %}
-                AND ${withinPeriodSql("timestamp", "current")}
-                {% end %}${tenantScopeSql}
+                AND ${SESSION_UNIT.presentSql}
+                ${eventInPeriodsSql}${tenantScopeSql}
                 {% if defined(domain) %}
                 AND domain = {{ String(domain, description="Filter by domain") }}
                 {% end %}
                 AND ${funnelStepsGuardSql} = 0
                 AND ${funnelRangeGuardSql} = 0
         )
-        GROUP BY tenant_id, domain, ${SESSION_FUNNEL_UNIT.keySql}, period
+        GROUP BY tenant_id, domain, ${SESSION_UNIT.keySql}, period
       `,
     }),
     node({
       name: "filtered_sessions",
       description: "The sessions the filters keep, judged by where each first arrived from",
-      sql: `
-        SELECT in_current, in_previous, level
-        FROM (
-            SELECT in_current, in_previous, level, location, is_bot,
-                ${deviceSql} AS device,
-                ${browserSql} AS browser
-            FROM funnel_sessions
-        )
-        WHERE 1
-            {% if Int32(include_bots, 0) != 1 and String(device, '') != 'bot' %}
-            AND is_bot = 0
-            {% end %}${crossFilters}
+      sql: `${firstTouchFilteredSql("in_current, in_previous, level", "funnel_sessions")}
       `,
     }),
     node({
@@ -2797,12 +2815,12 @@ ${comparedWindowSql}
                 arraySort(touch -> (touch.1, touch.2), groupArrayIf((timestamp, is_goal, path_key), action = 'page_hit' OR is_goal = 1)) AS touches,
                 arrayFirstIndex(touch -> touch.2 = 1, touches) AS goal_index
             FROM (
-                SELECT tenant_id, domain, ${SESSION_FUNNEL_UNIT.keySql}, timestamp, action,
+                SELECT tenant_id, domain, ${SESSION_UNIT.keySql}, timestamp, action,
                     ${pathKey("pathname")} AS path_key,
                     toUInt8(${goalTouchSql}) AS is_goal
                 FROM analytics_events
                 WHERE action != 'web_vital'
-                    AND ${SESSION_FUNNEL_UNIT.presentSql}
+                    AND ${SESSION_UNIT.presentSql}
                     AND ${withinPeriodSql("timestamp", "current")}${tenantScopeSql}
                     {% if defined(domain) %}
                     AND domain = {{ String(domain, description="Filter by domain") }}
@@ -2811,7 +2829,7 @@ ${comparedWindowSql}
                     AND ${goalMatchStructureSql} = 0
                     {% end %}
             )
-            GROUP BY tenant_id, domain, ${SESSION_FUNNEL_UNIT.keySql}
+            GROUP BY tenant_id, domain, ${SESSION_UNIT.keySql}
             HAVING goal_index > 0
         )
       `,
