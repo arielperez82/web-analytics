@@ -10,15 +10,22 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Standing rule: the UI does not calculate
 
-Every number the dashboard shows, and every figure derived from other figures, comes from the API: totals, averages,
-rates, percentages, growth against a previous period, shares, ranks, and the ratios used to size bars. The UI renders
-what it receives.
+The test: the API can be used headless, and a caller reading it reaches the same conclusions as a dashboard user.
+Every figure and insight a user can read off a screen comes from the API: totals, averages, rates, percentages,
+growth against a previous period, shares, ranks, groupings such as "Other", and the ratios used to size bars. If a
+figure or insight would only be visible because the UI combined API values into it, it belongs in an endpoint.
+
+The UI may do view logic on what it receives: formatting, layout, and scaling marks from API values to fit the screen.
 
 - Allowed: formatting (locale, units, display precision through `Intl`), layout, sorting rows the API already ranked
   only when the API gives no order, and choosing which endpoint to call for which range.
 - Also allowed: display scaling. Chart axis ticks and label spacing are chosen in the UI (`src/lib/chart-axis.ts`) from
   the range of the rows the API returned. Ticks are labels, not figures: bar heights still come from the API's
   `bar_percent`, and no tick is ever shown as a measurement.
+- Also allowed: diagram layout. A diagram may place nodes, route links and size marks in proportion to the API's
+  values (the conversion flow places and scales the API's flows with `d3-sankey` behind `src/lib/`). The positions
+  and sizes are geometry, never shown as figures; every number on hover or in a label is one the API returned. Keep
+  layout maths in `src/lib/` as pure, tested functions, so components stay free of arithmetic.
 - Also allowed on the dashboard server, never in the client: arranging what several endpoint calls return into one
   shape for the screen. `GET /api/series` passes the range and the comparison on to the series pipes, which work out
   the windows, cut and label the buckets and pair each day or hour with its compared one themselves; the server only
