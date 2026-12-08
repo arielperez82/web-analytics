@@ -1,5 +1,5 @@
 import { COMPARE_PARAMS, isCompareChoice, isDay, isValidInstant } from "./compare-window";
-import { isPathDepth, MAX_PATH_DEPTH } from "./conversion-paths";
+import { isPathDepth, MAX_FLOW_PAGES_PER_STEP, MAX_PATH_DEPTH } from "./conversion-paths";
 import { eventMatchParam, parseEventMatchParam } from "./event-match";
 import { funnelStepsParam, parseFunnelSteps } from "./funnel-steps";
 import { isDenominator, isValidGoalEvent, isValidGoalPath } from "./goals";
@@ -28,6 +28,7 @@ export const ALLOWED_ENDPOINTS: readonly string[] = [
   "conversion_paths",
   "seen_page_paths",
   "seen_event_names",
+  "conversion_flows",
   "conversions",
   "conversion_summary",
   "top_locations",
@@ -78,6 +79,7 @@ const FORWARDED_PARAMS: readonly string[] = [
   "pathname",
   "steps",
   "depth",
+  "pages_per_step",
 ];
 
 export type ProxyDeps = {
@@ -145,7 +147,9 @@ const pagingError = (query: URLSearchParams): string | undefined => {
   const pathname = query.get("pathname");
   if (pathname !== null && pathname.length > MAX_PATHNAME_LENGTH) return "Invalid pathname";
   const depth = query.get("depth");
-  return depth !== null && !isPathDepth(depth) ? "Invalid depth" : undefined;
+  if (depth !== null && !isPathDepth(depth)) return "Invalid depth";
+  const pagesPerStep = query.get("pages_per_step");
+  return pagesPerStep !== null && !isWholeNumber(pagesPerStep, 2) ? "Invalid pages_per_step" : undefined;
 };
 
 const pipeUrl = (host: string, name: string, qs: string): string =>
@@ -177,6 +181,12 @@ const HOURLY_CAP = "An hourly series covers at most 744 buckets";
 
 const BACKWARD_RANGE = "The range must end after it starts";
 
+const CONVERSION_PATH_REFUSALS: readonly string[] = [
+  "Conversion paths cover at most 366 days",
+  `depth must be 1 to ${String(MAX_PATH_DEPTH)}`,
+  "Give exactly one of goal_path, goal_event or goal_event_match",
+];
+
 const PIPE_REFUSALS: Readonly<Record<string, readonly string[]>> = {
   daily_series: [DAYS_ONLY],
   daily_engagement_series: [DAYS_ONLY],
@@ -186,11 +196,8 @@ const PIPE_REFUSALS: Readonly<Record<string, readonly string[]>> = {
     "A funnel covers at most 366 days",
     "steps must be a list of 2 to 8 steps, each exactly one of a path, an event or a list of event conditions, with no step repeating the one before",
   ],
-  conversion_paths: [
-    "Conversion paths cover at most 366 days",
-    `depth must be 1 to ${String(MAX_PATH_DEPTH)}`,
-    "Give exactly one of goal_path, goal_event or goal_event_match",
-  ],
+  conversion_paths: CONVERSION_PATH_REFUSALS,
+  conversion_flows: [...CONVERSION_PATH_REFUSALS, `pages_per_step must be 1 to ${String(MAX_FLOW_PAGES_PER_STEP)}`],
 };
 
 const COMPARE_REFUSALS: readonly string[] = ["The compared period would start before 1970"];

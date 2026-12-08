@@ -783,6 +783,45 @@ describe("proxyEndpoint", () => {
     });
   });
 
+  describe("conversion flows", () => {
+    it("allows them and forwards the goal, the depth and the pages per step, pinned to the tenant", async () => {
+      const { deps, calls } = createFakeDeps({ tenantId: "my-tenant" });
+      const result = await proxyEndpoint(
+        request("conversion_flows", "tenant_id=someone-else&goal_path=%2Fthanks&depth=4&pages_per_step=8&location=ES"),
+        deps,
+      );
+      expect(result.status).toBe(200);
+      expect(calls[0]?.url).toBe(
+        "http://tb.test/v0/pipes/conversion_flows.json?tenant_id=my-tenant&location=ES&goal_path=%2Fthanks&depth=4&pages_per_step=8",
+      );
+    });
+
+    it.each(["", "-1", "1.5", "six", "100", "6; DROP"])("refuses %j pages per step and never calls Tinybird", async (pages) => {
+      const { deps, calls } = createFakeDeps();
+      expect(
+        await proxyEndpoint(request("conversion_flows", new URLSearchParams({ goal_path: "/thanks", pages_per_step: pages }).toString()), deps),
+      ).toEqual({ status: 400, body: { error: "Invalid pages_per_step" } });
+      expect(calls).toHaveLength(0);
+    });
+
+    const refusedWith = (error: string): ProxyDeps => ({
+      tinybird: { host: "http://tb.test", token: "secret-token" },
+      fetch: async () => new Response(JSON.stringify({ error }), { status: 400 }),
+    });
+
+    it.each([
+      ["Conversion paths cover at most 366 days", "[Error] Conversion paths cover at most 366 days: while executing 'FUNCTION throwIf(...)'. (FUNCTION_THROW_IF_VALUE_IS_NON_ZERO)"],
+      ["depth must be 1 to 5", "depth must be 1 to 5"],
+      ["Give exactly one of goal_path, goal_event or goal_event_match", "Give exactly one of goal_path, goal_event or goal_event_match"],
+      ["pages_per_step must be 1 to 10", "pages_per_step must be 1 to 10"],
+    ])("passes on the pipe's own refusal as a 400 with only its message: %s", async (message, upstream) => {
+      expect(await proxyEndpoint(request("conversion_flows", "goal_path=%2Fthanks&pages_per_step=11"), refusedWith(upstream))).toEqual({
+        status: 400,
+        body: { error: message },
+      });
+    });
+  });
+
   it("ignores a caller tenant_id for conversions when pinned", async () => {
     const { deps, calls } = createFakeDeps({ tenantId: "my-tenant" });
     await proxyEndpoint(request("conversions", "tenant_id=someone-else&goal_path=/thanks"), deps);
