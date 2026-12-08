@@ -25,46 +25,14 @@ const sections = () => screen.getAllByRole("heading", { level: 2 }).map((heading
 const goals: readonly Goal[] = [{ name: "Signup", path: "/thanks" }];
 
 describe("OverviewView", () => {
-  describe("with a page in context", () => {
-    it("names the page above the key figures and says what they count", () => {
-      url.search = "domain=a.example&page=%2Fpricing";
-      installFakeApi({});
-      render(<OverviewView goals={[]} goalErrors={[]} />);
-
-      const heading = screen.getByRole("heading", { level: 2, name: "Page /pricing" });
-      expect(heading.compareDocumentPosition(screen.getByRole("group", { name: "Key figures" }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(screen.getByText(/views of this page and the sessions that viewed it/)).toBeTruthy();
-    });
-
-    it("shows where its sessions came from and went next, after the chart and before the breakdowns", () => {
-      url.search = "domain=a.example&page=%2Fpricing";
-      installFakeApi({});
-      render(<OverviewView goals={goals} goalErrors={[]} />);
-
-      const panels = sections();
-      expect(panels.slice(panels.indexOf("Paths through this page"), panels.indexOf("Paths through this page") + 3)).toEqual([
-        "Paths through this page",
-        "Previous pages",
-        "Next pages",
-      ]);
-      expect(panels.indexOf("Paths through this page")).toBeLessThan(panels.findIndex((text) => text.startsWith("Conversions")));
-    });
-
-    it("says the breakdowns are of the sessions that viewed the page", () => {
-      url.search = "domain=a.example&page=%2Fpricing";
-      installFakeApi({});
-      render(<OverviewView goals={[]} goalErrors={[]} />);
-
-      expect(sections()).toContain("Breakdowns of the sessions that viewed /pricing");
-    });
-  });
-
-  it("has no page heading or paths without a page in context", () => {
+  it("has no page heading, no paths and plain breakdowns, even with a page in the URL", () => {
+    url.search = "domain=a.example&page=%2Fpricing";
     installFakeApi({});
     render(<OverviewView goals={[]} goalErrors={[]} />);
 
-    expect(sections().filter((text) => text.startsWith("Page ") || text.startsWith("Paths"))).toEqual([]);
+    expect(sections().filter((text) => text.startsWith("Page ") || text.startsWith("Paths") || text.includes("/pricing"))).toEqual([]);
     expect(sections()).toContain("Breakdowns");
+    expect(sections()).not.toContain("Previous pages");
   });
 
   it("places conversions directly under the chart, before the breakdowns", () => {
