@@ -49,7 +49,7 @@ export type ParsedGoals = {
 
 const MAX_GOALS = 10;
 const MAX_PATH_LENGTH = 200;
-const MAX_NAME_LENGTH = 60;
+export const MAX_GOAL_NAME_LENGTH = 60;
 const MAX_EVENT_LENGTH = 100;
 const EVENT_NAME = /^[\w.:-]+$/;
 const FORBIDDEN_PATH_CHARACTERS = /[%?#]/;
@@ -77,8 +77,8 @@ const toBaseGoal = (entry: unknown, index: number): Goal | string => {
   if (!isRecord(entry)) return `Goal ${index + 1} is not an object`;
   const { name, path, event, events } = entry;
   const label = typeof name === "string" && name ? name : `Goal ${index + 1}`;
-  if (typeof name !== "string" || !name.trim() || name.length > MAX_NAME_LENGTH)
-    return `${label} needs a name of 1 to ${MAX_NAME_LENGTH} characters`;
+  if (typeof name !== "string" || !name.trim() || name.length > MAX_GOAL_NAME_LENGTH)
+    return `${label} needs a name of 1 to ${MAX_GOAL_NAME_LENGTH} characters`;
   if ("eventPattern" in entry) return `${label} has an eventPattern, which was removed; use events`;
   if ([path, event, events].filter((value) => value !== undefined).length > 1)
     return `${label} needs one of a path, an event or events, not several`;

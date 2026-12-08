@@ -303,3 +303,27 @@ describe("funnel steps", () => {
     expect(next.range).toEqual({ days: 30 });
   });
 });
+
+describe("conversion path choices", () => {
+  it("are unset until chosen, and omitted from the URL", () => {
+    const state = parse("");
+    expect(state.goal).toBeUndefined();
+    expect(state.depth).toBeUndefined();
+    expect(toSearch(state)).toBe("");
+  });
+
+  it("read a goal by name and a depth, write them back and survive a change of range", () => {
+    const state = { range: { days: 7 as const }, filters: {}, goal: "Real signups", depth: 5 };
+    expect(toSearch(state)).toBe("goal=Real+signups&depth=5");
+    const next = parseState(new URLSearchParams(toSearch({ ...state, range: { days: 30 } })));
+    expect(next).toEqual({ ...state, range: { days: 30 } });
+  });
+
+  it("ignore an empty goal and a depth the report cannot follow", () => {
+    expect(parse("goal=").goal).toBeUndefined();
+    expect(parse(`goal=${"g".repeat(61)}`).goal).toBeUndefined();
+    expect(parse(`goal=${"g".repeat(60)}`).goal).toBeDefined();
+    for (const depth of ["0", "6", "2.5", "x", ""]) expect(parse(`depth=${depth}`).depth).toBeUndefined();
+    expect(parse("depth=1").depth).toBe(1);
+  });
+});
