@@ -13,6 +13,7 @@ import {
 import { visitorClassSql } from "./payload-columns";
 import { crossFilterParams, crossFilters } from "./cross-filters";
 import { pageLimitSql, searchTextSql } from "./paging";
+import { hasPageSql, pageViewsFilterSql, sessionFilterParams } from "./session-filters";
 import { browserSql, deviceSql } from "./user-agent";
 import { tenantParam, tenantScopeSql } from "./tenant";
 import { dashboardToken } from "./tokens";
@@ -92,7 +93,7 @@ const whenPreviousHasSessionsSql = (figure: string): string => `if(previous_sess
  * the same shape, so one merge serves both paths.
  */
 const visitorStateSql = (period: "current" | "previous"): string => `
-        {% if defined(location) or defined(device) or defined(browser) %}
+        {% if defined(location) or defined(device) or defined(browser) or ${hasPageSql} %}
         SELECT
             toDate(toTimeZone(timestamp, ${tzSql})) AS date,
             '${period}' AS period,
@@ -108,7 +109,7 @@ const visitorStateSql = (period: "current" | "previous"): string => `
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Filter by domain") }}
-            {% end %}${crossFilters}
+            {% end %}${crossFilters}${pageViewsFilterSql}
         GROUP BY date, period, visitor_class
         {% else %}
         SELECT
@@ -216,6 +217,7 @@ ${comparedWindowSql}
     date_from: p.string().optional().describe("First day, inclusive, read in tz"),
     date_to: p.string().optional().describe("Last day, inclusive, read in tz"),
     ...crossFilterParams,
+    ...sessionFilterParams,
     ...tzParam,
     ...windowParams,
     ...compareWindowParams,
