@@ -1,7 +1,7 @@
 import { METRICS } from "@/lib/metrics";
 import { vi } from "vitest";
 
-export type ApiRow = Readonly<Record<string, string | number | null>>;
+export type ApiRow = Readonly<Record<string, string | number | null | readonly string[]>>;
 export type MetricRows = Readonly<Record<string, readonly ApiRow[]>>;
 type Route = readonly ApiRow[] | MetricRows | ((query: URLSearchParams) => readonly ApiRow[] | MetricRows);
 
