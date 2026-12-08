@@ -59,8 +59,7 @@ const ShellFrame = ({
   const domains = useEndpoint<Row>("domains", { tenant_id: tenant }, settled);
   const online = useEndpoint<Row>("current_visitors", { tenant_id: tenant, domain: state.domain }, settled);
   const showTenants = scope.kind === "ready" && scope.tenants.length > 0;
-  const pageInContextApplies = !onFunnels && !onPaths;
-  const filters = activeFilters(state.filters).filter(({ key }) => pageInContextApplies || key !== "page");
+  const filters = activeFilters(state.filters);
   const custom = "from" in state.range ? state.range : undefined;
   const nav: SidebarNavProps["items"] = [
     { href: hrefFor("/", state), label: "Overview", icon: "chart", active: pathname === "/" || pathname.startsWith("/reports") },

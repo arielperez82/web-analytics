@@ -31,9 +31,8 @@ describe("toggleFilter", () => {
 });
 
 describe("activeFilters", () => {
-  it("lists set filters in a stable order, the page in context first", () => {
-    expect(activeFilters({ browser: "chrome", location: "US", page: "/pricing" })).toEqual([
-      { key: "page", value: "/pricing" },
+  it("lists set filters in a stable order", () => {
+    expect(activeFilters({ browser: "chrome", location: "US" })).toEqual([
       { key: "location", value: "US" },
       { key: "browser", value: "chrome" },
     ]);
@@ -43,7 +42,6 @@ describe("activeFilters", () => {
 describe("FILTER_LABEL_KEYS", () => {
   it("maps the table label columns that can be sliced", () => {
     expect(FILTER_LABEL_KEYS).toEqual({
-      page: "pathname",
       location: "location",
       device: "device",
       browser: "browser",

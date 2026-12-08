@@ -264,24 +264,25 @@ describe("campaign dimensions", () => {
   });
 });
 
-describe("page in context", () => {
+describe("chosen page", () => {
   it("is unset until one is chosen, and omitted from the URL", () => {
-    expect(parse("").filters.page).toBeUndefined();
+    expect(parse("").page).toBeUndefined();
     expect(toSearch({ range: { days: 7 }, filters: {} })).toBe("");
   });
 
-  it("is a filter read from a page that starts with a slash, and written back", () => {
-    const state = { range: { days: 7 as const }, filters: { page: "/docs/install", location: "ES" } };
-    expect(parse("page=%2Fdocs%2Finstall").filters).toEqual({ page: "/docs/install" });
+  it("is read from a page that starts with a slash and written back, apart from the filters", () => {
+    const state = { range: { days: 7 as const }, filters: { location: "ES" }, page: "/docs/install" };
+    expect(parse("page=%2Fdocs%2Finstall").page).toBe("/docs/install");
+    expect(parse("page=%2Fdocs%2Finstall").filters).toEqual({});
     expect(toSearch(state)).toBe("page=%2Fdocs%2Finstall&location=ES");
     expect(parseState(new URLSearchParams(toSearch(state)))).toEqual(state);
   });
 
   it("ignores a page that does not start with a slash, is empty or is over 1000 characters", () => {
-    expect(parse("page=docs").filters.page).toBeUndefined();
-    expect(parse("page=").filters.page).toBeUndefined();
-    expect(parse(`page=/${"a".repeat(1000)}`).filters.page).toBeUndefined();
-    expect(parse(`page=/${"a".repeat(999)}`).filters.page).toBeDefined();
+    expect(parse("page=docs").page).toBeUndefined();
+    expect(parse("page=").page).toBeUndefined();
+    expect(parse(`page=/${"a".repeat(1000)}`).page).toBeUndefined();
+    expect(parse(`page=/${"a".repeat(999)}`).page).toBeDefined();
   });
 });
 

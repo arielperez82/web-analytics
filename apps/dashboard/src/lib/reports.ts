@@ -9,7 +9,7 @@ export type Report = {
 };
 
 export const REPORTS: readonly Report[] = [
-  { slug: "pages", heading: "Pages", endpoint: "top_pages", labelKey: "pathname", filterKey: "page" },
+  { slug: "pages", heading: "Pages", endpoint: "top_pages", labelKey: "pathname" },
   { slug: "sources", heading: "Sources", endpoint: "top_sources", labelKey: "referrer" },
   { slug: "channels", heading: "Channels", endpoint: "channels", labelKey: "channel" },
   { slug: "locations", heading: "Locations", endpoint: "top_locations", labelKey: "location", filterKey: "location" },

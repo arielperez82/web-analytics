@@ -48,7 +48,7 @@ export const EdgePagesTable = ({
     ...params,
     ...comparison,
     limit: String(limit),
-    pathname: FOLLOWS_A_PAGE.includes(edge) ? state.filters.page : undefined,
+    pathname: FOLLOWS_A_PAGE.includes(edge) ? state.page : undefined,
     include_previous_period: comparing ? "true" : undefined,
   });
   const rows = data ?? [];

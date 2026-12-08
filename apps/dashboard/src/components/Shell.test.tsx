@@ -83,15 +83,7 @@ describe("Shell", () => {
     expect(screen.queryByRole("group", { name: "Quick ranges" })).toBeNull();
     expect(screen.queryByText("Showing all traffic.")).toBeNull();
   });
-  it("names each filter chip by what it filters, the page in context first", async () => {
-    location.search = "location=FR&page=%2Fpricing";
-    renderShell();
-
-    const chips = await screen.findAllByRole("button", { name: / ×$/ });
-    expect(chips.map((chip) => chip.textContent)).toEqual(["Page: /pricing ×", "Country: FR ×"]);
-  });
-
-  it.each(["/funnels", "/conversion-paths"])("leaves the page in context out of the chips on %s, where it does not apply", async (pathname) => {
+  it.each(["/", "/reports/paths", "/funnels"])("names each filter chip by what it filters, and never makes a chip of the chosen page on %s", async (pathname) => {
     location.pathname = pathname;
     location.search = "location=FR&page=%2Fpricing";
     renderShell();

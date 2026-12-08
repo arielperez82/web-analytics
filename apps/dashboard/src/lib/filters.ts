@@ -1,17 +1,15 @@
-export type FilterKey = "page" | "location" | "device" | "browser";
+export type FilterKey = "location" | "device" | "browser";
 export type Filters = Readonly<Partial<Record<FilterKey, string>>>;
 
-export const FILTER_KEYS: readonly FilterKey[] = ["page", "location", "device", "browser"];
+export const FILTER_KEYS: readonly FilterKey[] = ["location", "device", "browser"];
 
 export const FILTER_LABEL_KEYS: Readonly<Record<FilterKey, string>> = {
-  page: "pathname",
   location: "location",
   device: "device",
   browser: "browser",
 };
 
 export const FILTER_TITLE: Readonly<Record<FilterKey, string>> = {
-  page: "Page",
   location: "Country",
   device: "Device",
   browser: "Browser",

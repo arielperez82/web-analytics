@@ -11,7 +11,7 @@ export const PagePathsReportView = () => {
   return (
     <>
       <p><Link href={hrefFor("/reports/pages", state)}>← Pages</Link></p>
-      {state.filters.page !== undefined && <h1>{state.filters.page}</h1>}
+      {state.page !== undefined && <h1>{state.page}</h1>}
       <div className="grid breakdowns">
         <PagePathsTable direction="previous" state={state} params={params} comparison={comparison} />
         <PagePathsTable direction="next" state={state} params={params} comparison={comparison} />
