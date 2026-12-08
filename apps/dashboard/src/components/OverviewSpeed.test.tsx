@@ -65,6 +65,14 @@ describe("OverviewSpeed", () => {
     expect(screen.getByRole("link", { name: "See all" }).getAttribute("href")).toBe(hrefFor("/speed", filtered));
   });
 
+  it("asks for the vitals measured on the page when the figures are asked for one", async () => {
+    const api = installFakeApi({ web_vitals_current: [vital("LCP", 2100)] });
+    render(<OverviewSpeed state={state} params={{ ...params, page: "/pricing" }} />);
+
+    await screen.findByText("LCP p75");
+    expect(api.requestsTo("web_vitals_current")[0]?.get("page")).toBe("/pricing");
+  });
+
   it("leaves See all off a panel whose Speed page would not narrow to the same sessions", async () => {
     installFakeApi({ web_vitals_current: [vital("LCP", 2100)] });
     render(<OverviewSpeed state={state} params={params} seeAll={false} />);
