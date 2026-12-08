@@ -284,6 +284,49 @@ describe.concurrent('conversion paths', () => {
     expect(summary(rows)).toEqual([[['(entry)', '/a'], 2]]);
   });
 
+  describe('refuses a goal it cannot judge', () => {
+    const refused = (goal: Goal) =>
+      pipeRows<PathRow>(env, 'conversion_paths', {
+        tenant_id: createScope().tenantId,
+        ...goal,
+      });
+    const ONE_GOAL =
+      /failed with 400.*Give exactly one of goal_path, goal_event or goal_event_match/s;
+
+    it('without a goal', async () => {
+      await expect(refused({})).rejects.toThrow(ONE_GOAL);
+    });
+
+    it('with two goals', async () => {
+      await expect(
+        refused({ goal_path: '/thanks', goal_event: 'signup' })
+      ).rejects.toThrow(ONE_GOAL);
+    });
+
+    it('with conditions that are not a list of conditions', async () => {
+      await expect(
+        refused({ goal_event_match: '{"op":"equals"}' })
+      ).rejects.toThrow(/failed with 400.*goal_event_match must be a list/s);
+    });
+
+    it('with conditions longer than conversions take', async () => {
+      await expect(
+        refused({
+          goal_event_match: JSON.stringify([
+            {
+              op: 'equals',
+              values: ['x'.repeat(1001)],
+              not: false,
+              ignore_case: false,
+            },
+          ]),
+        })
+      ).rejects.toThrow(
+        /failed with 400.*goal_event_match must be at most 1000 characters/s
+      );
+    });
+  });
+
   it.each(['0', '6', '-1'])('refuses a depth of %s', async depth => {
     const scope = createScope();
 

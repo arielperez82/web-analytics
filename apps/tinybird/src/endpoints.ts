@@ -1864,13 +1864,15 @@ const goalMatchStructureSql = `(SELECT throwIf(
 
 const goalStandaloneGuardSql = `{% if defined(goal_event_match) %}WHERE ${goalMatchStructureSql} = 0{% end %}`;
 
-const goalValidationSql = `
+const goalChoiceSql = `
             {% if defined(goal_path) + defined(goal_event) + defined(goal_event_match) != 1 %}
             {{ custom_error({'error': 'Give exactly one of goal_path, goal_event or goal_event_match'}) }}
             {% end %}
             {% if defined(goal_event_match) and len(goal_event_match) > ${GOAL_EVENT_MATCH_MAX_LENGTH} %}
             {{ custom_error({'error': 'goal_event_match must be at most ${GOAL_EVENT_MATCH_MAX_LENGTH} characters'}) }}
-            {% end %}
+            {% end %}`;
+
+const goalValidationSql = `${goalChoiceSql}
             {% if String(goal_denominator, 'session') not in ['session', 'visitor', 'page_view', 'none'] %}
             {{ custom_error({'error': 'goal_denominator must be one of session, visitor, page_view or none'}) }}
             {% end %}`;
@@ -2785,6 +2787,7 @@ ${comparedWindowSql}
       name: "conversion_journeys",
       description: "One row per session that reached the goal: the pages it viewed before it first did, in order, repeats collapsed",
       sql: `
+        ${goalChoiceSql}
         SELECT
             toUInt8(1) AS in_current,
             toUInt8(0) AS in_previous,
@@ -2803,6 +2806,9 @@ ${comparedWindowSql}
                     AND ${withinPeriodSql("timestamp", "current")}${tenantScopeSql}
                     {% if defined(domain) %}
                     AND domain = {{ String(domain, description="Filter by domain") }}
+                    {% end %}
+                    {% if defined(goal_event_match) %}
+                    AND ${goalMatchStructureSql} = 0
                     {% end %}
             )
             GROUP BY tenant_id, domain, ${SESSION_FUNNEL_UNIT.keySql}
