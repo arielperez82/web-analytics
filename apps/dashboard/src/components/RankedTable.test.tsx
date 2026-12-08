@@ -277,6 +277,13 @@ describe("RankedTable", () => {
     expect(await screen.findByRole("heading", { name: "Locations" })).toBeTruthy();
   });
 
+  it("leaves See all off a widget whose full report would not narrow to the same sessions", async () => {
+    renderTable({ seeAll: false });
+
+    await rowOf("ES");
+    expect(screen.queryByRole("link", { name: "See all" })).toBeNull();
+  });
+
   it("leaves See all off the detail view", async () => {
     renderTable({ detail: true });
 

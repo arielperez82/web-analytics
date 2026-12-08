@@ -18,6 +18,7 @@ export const RankedTable = ({
   comparison,
   limit = 10,
   detail = false,
+  seeAll = true,
   onMore,
 }: {
   report: Report;
@@ -26,6 +27,7 @@ export const RankedTable = ({
   comparison?: ComparisonParams;
   limit?: number;
   detail?: boolean;
+  seeAll?: boolean;
   onMore?: () => void;
 }) => {
   const comparing = comparison !== undefined;
@@ -74,7 +76,7 @@ export const RankedTable = ({
         </tbody>
       </table>
       {onMore && rows.length >= limit && <button onClick={onMore}>Show more</button>}
-      {!detail && <Link className="see-all" href={hrefFor(`/reports/${report.slug}`, state)}>See all</Link>}
+      {!detail && seeAll && <Link className="see-all" href={hrefFor(`/reports/${report.slug}`, state)}>See all</Link>}
     </Panel>
   );
 };
