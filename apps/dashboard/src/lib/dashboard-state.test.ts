@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { drillDay, hrefFor, parseState, tenantLabel, toSearch } from "./dashboard-state";
+import { drillDay, hrefFor, pageScreenFor, parseState, tenantLabel, toSearch } from "./dashboard-state";
 
 const parse = (search: string) => parseState(new URLSearchParams(search));
 
@@ -262,6 +262,25 @@ describe("campaign dimensions", () => {
   it("omits a choice equal to the default source and medium", () => {
     expect(toSearch({ range: { days: 7 }, filters: {}, campaignBy: ["source", "medium"] })).toBe("");
   });
+});
+
+describe("pageScreenFor", () => {
+  it("sends an overview link that names a page to that page's own screen, keeping every other setting", () => {
+    expect(pageScreenFor({ domain: "a.example", page: "/pricing", location: "FR", days: "30" })).toBe(
+      "/reports/paths?domain=a.example&page=%2Fpricing&location=FR&days=30",
+    );
+  });
+
+  it("keeps a setting given twice as it was given", () => {
+    expect(pageScreenFor({ page: "/pricing", utm: ["source", "medium"] })).toBe("/reports/paths?page=%2Fpricing&utm=source&utm=medium");
+  });
+
+  it.each([{}, { domain: "a.example" }, { page: "pricing" }, { page: "" }, { page: `/${"a".repeat(1000)}` }])(
+    "leaves the overview where it is without a page it can show: %o",
+    (query) => {
+      expect(pageScreenFor(query)).toBeUndefined();
+    },
+  );
 });
 
 describe("chosen page", () => {
