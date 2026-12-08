@@ -156,4 +156,18 @@ export const hrefWithSearch = (pathname: string, search: string): string => {
 
 export const hrefFor = (pathname: string, state: DashboardState): string => hrefWithSearch(pathname, toSearch(state));
 
+export type RouteQuery = Readonly<Record<string, string | readonly string[] | undefined>>;
+
+const searchOf = (query: RouteQuery): URLSearchParams =>
+  new URLSearchParams(
+    Object.entries(query).flatMap(([key, value]) =>
+      value === undefined ? [] : (typeof value === "string" ? [value] : value).map((item): [string, string] => [key, item]),
+    ),
+  );
+
+export const pageScreenFor = (query: RouteQuery): string | undefined => {
+  const search = searchOf(query);
+  return parseState(search).page === undefined ? undefined : hrefWithSearch("/reports/paths", search.toString());
+};
+
 export const tenantLabel = (tenant: string): string => (tenant === "" ? "No Tenant" : tenant);
