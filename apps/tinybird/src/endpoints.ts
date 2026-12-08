@@ -2729,7 +2729,15 @@ export type FunnelParams = InferParams<typeof funnel>;
 export type FunnelOutput = InferOutputRow<typeof funnel>;
 
 export const CONVERSION_PATH_DEPTH = 3;
+export const CONVERSION_PATH_MAX_DEPTH = 5;
 const ENTRY_STEP = "(entry)";
+
+const DEPTH_RAW = `Int32(depth, ${CONVERSION_PATH_DEPTH})`;
+const DEPTH_REFUSAL = `depth must be 1 to ${CONVERSION_PATH_MAX_DEPTH}`;
+
+/** Refused before any SQL runs, and clamped where it is read, so no expression ever sees a depth out of range. */
+const depthGuardSql = `{% if ${DEPTH_RAW} < 1 or ${DEPTH_RAW} > ${CONVERSION_PATH_MAX_DEPTH} %}{{ custom_error({'error': '${DEPTH_REFUSAL}'}) }}{% end %}`;
+const depthSql = `least(greatest({{ ${DEPTH_RAW} }}, 1), ${CONVERSION_PATH_MAX_DEPTH})`;
 
 const GOAL_PATH_RAW = `{{ String(goal_path, description="Path of the goal page, e.g. /book/confirmed") }}`;
 
@@ -2764,6 +2772,7 @@ export const conversionPaths = defineEndpoint("conversion_paths", {
       name: "date_calculations",
       description: "The range and the period it is compared with: the one asked for, or the equal-length period before it",
       sql: `
+        ${depthGuardSql}
         SELECT
             ${startAtFirstDataSql},
             {% if defined(date_to) %} toDate({{ String(date_to, description="Last day, inclusive, read in tz") }}) {% else %} today() {% end %} AS current_end,
@@ -2809,9 +2818,9 @@ ${comparedWindowSql}
             in_current,
             in_previous,
             if(
-                length(journey) <= ${CONVERSION_PATH_DEPTH},
+                length(journey) <= ${depthSql},
                 arrayPushFront(journey, '${ENTRY_STEP}'),
-                arraySlice(journey, toInt64(length(journey)) - ${CONVERSION_PATH_DEPTH} + 1)
+                arraySlice(journey, toInt64(length(journey)) - ${depthSql} + 1)
             ) AS steps
         FROM conversion_journeys
       `,
@@ -2831,6 +2840,7 @@ ${comparedWindowSql}
     tenant_id: tenantParam,
     domain: p.string().optional().describe("Filter by domain"),
     ...goalTargetParams,
+    depth: p.int32().optional(CONVERSION_PATH_DEPTH).describe(`How many pages before the goal a path follows, 1 to ${CONVERSION_PATH_MAX_DEPTH}`),
     skip: p.int32().optional(0).describe("Skip for pagination"),
     limit: p.int32().optional(50).describe("Limit for pagination"),
     ...tzParam,

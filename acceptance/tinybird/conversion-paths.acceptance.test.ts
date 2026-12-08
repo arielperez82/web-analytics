@@ -98,4 +98,48 @@ describe.concurrent('conversion paths', () => {
       [['(entry)', '/blog'], 1],
     ]);
   });
+
+  it('keeps the last three pages by default, and no (entry) when the session began further back', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, pages('/a', '/b', '/c', '/d', '/thanks')),
+      ...session(scope, pages('/b', '/c', '/d', '/thanks')),
+    ]);
+
+    const rows = await pathsTo(scope, THANKS, atLeast(2));
+
+    expect(summary(rows)).toEqual([
+      [['(entry)', '/b', '/c', '/d'], 1],
+      [['/b', '/c', '/d'], 1],
+    ]);
+  });
+
+  it('follows as many pages back as the depth asked for', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, pages('/a', '/b', '/c', '/d', '/e', '/f', '/thanks')),
+    ]);
+
+    const deepest = await pathsTo(scope, THANKS, atLeast(1), {
+      depth: '5',
+    });
+    const shallowest = await pathsTo(scope, THANKS, atLeast(1), {
+      depth: '1',
+    });
+
+    expect(summary(deepest)).toEqual([[['/b', '/c', '/d', '/e', '/f'], 1]]);
+    expect(summary(shallowest)).toEqual([[['/f'], 1]]);
+  });
+
+  it.each(['0', '6', '-1'])('refuses a depth of %s', async depth => {
+    const scope = createScope();
+
+    await expect(
+      pipeRows<PathRow>(env, 'conversion_paths', {
+        tenant_id: scope.tenantId,
+        ...THANKS,
+        depth,
+      })
+    ).rejects.toThrow(/failed with 400.*depth must be 1 to 5/s);
+  });
 });
