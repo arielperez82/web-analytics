@@ -160,6 +160,80 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
   );
 
   it.each([
+    [
+      `Conversion paths cover at most ${FUNNEL_MAX_RANGE_DAYS} days`,
+      {
+        goal_path: '/thanks',
+        date_from: '2025-11-17',
+        date_to: '2026-11-18',
+      },
+    ],
+    [
+      'Give exactly one of goal_path, goal_event or goal_event_match',
+      { goal_path: '/thanks', goal_event: 'signup' },
+    ],
+  ])(
+    'passes on conversion paths refusing with "%s" as a 400 the report can show',
+    async (message, params) => {
+      const scope = createScope();
+      const result = await proxyEndpoint(
+        {
+          name: 'conversion_paths',
+          authenticated: true,
+          query: new URLSearchParams({
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            ...params,
+          }),
+        },
+        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+      );
+
+      expect(result).toEqual({ status: 400, body: { error: message } });
+    }
+  );
+
+  it('answers compared conversion paths at the depth the dashboard asks for', async () => {
+    const scope = createScope();
+    const sessionId = crypto.randomUUID();
+    await ingestEvents(
+      env,
+      ['/a', '/b', '/c', '/thanks'].map((pathname, index) =>
+        createPageHitEvent({
+          ...scope,
+          pathname,
+          sessionId,
+          offsetSeconds: index * 30,
+        })
+      )
+    );
+
+    const read = async () => {
+      const result = await proxyEndpoint(
+        {
+          name: 'conversion_paths',
+          authenticated: true,
+          query: new URLSearchParams({
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            goal_path: '/thanks',
+            depth: '2',
+            include_previous_period: 'true',
+            compare: 'previous_period',
+          }),
+        },
+        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+      );
+      expect(result.status).toBe(200);
+      return (result.body as { data: readonly { steps: string[] }[] }).data;
+    };
+
+    const rows = await waitForRow(read, data => data.length > 0);
+
+    expect(rows.map(row => row.steps)).toEqual([['/b', '/c']]);
+  });
+
+  it.each([
     ['date_from', { date_from: '1999-02-31', date_to: '2026-11-18' }],
     ['date_from', { date_from: '', date_to: '2026-11-18' }],
     ['date_from', { date_from: '2026-02-30', date_to: '2026-11-18' }],

@@ -1,6 +1,14 @@
 import { describe, expect, inject, it } from 'vitest';
 
 import {
+  DEFAULT_PATH_DEPTH,
+  MAX_PATH_DEPTH,
+} from '../../apps/dashboard/src/lib/conversion-paths';
+import {
+  CONVERSION_PATH_DEPTH,
+  CONVERSION_PATH_MAX_DEPTH,
+} from '../../apps/tinybird/src/endpoints';
+import {
   type AnalyticsEventRow,
   createCustomEvent,
   createPageHitEvent,
@@ -584,6 +592,13 @@ describe.concurrent('conversion paths', () => {
     await expect(days(367)).rejects.toThrow(TOO_LONG);
     await expect(window(366 * 86_400)).resolves.toEqual([]);
     await expect(window(366 * 86_400 + 3600)).rejects.toThrow(TOO_LONG);
+  });
+
+  it('uses the same depths as the dashboard validator', () => {
+    expect([CONVERSION_PATH_DEPTH, CONVERSION_PATH_MAX_DEPTH]).toEqual([
+      DEFAULT_PATH_DEPTH,
+      MAX_PATH_DEPTH,
+    ]);
   });
 
   describe('refuses a goal it cannot judge', () => {

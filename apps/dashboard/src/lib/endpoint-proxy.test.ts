@@ -733,6 +733,54 @@ describe("proxyEndpoint", () => {
     expect(calls).toHaveLength(0);
   });
 
+  describe("conversion paths", () => {
+    it("allows them and forwards the goal, the depth, the paging and the comparison", async () => {
+      const { deps, calls } = createFakeDeps();
+      const result = await proxyEndpoint(
+        request("conversion_paths", "goal_event=signup&depth=4&limit=20&skip=20&include_previous_period=true&compare=previous_period&location=ES"),
+        deps,
+      );
+      expect(result.status).toBe(200);
+      expect(calls[0]?.url).toBe(
+        "http://tb.test/v0/pipes/conversion_paths.json?tenant_id=acme&limit=20&skip=20&include_previous_period=true&location=ES&goal_event=signup&compare=previous_period&depth=4",
+      );
+    });
+
+    it.each(["0", "6", "-1", "1.5", "05", "", "three"])("refuses a depth of %j and never calls Tinybird", async (depth) => {
+      const { deps, calls } = createFakeDeps();
+      expect(await proxyEndpoint(request("conversion_paths", new URLSearchParams({ goal_path: "/thanks", depth }).toString()), deps)).toEqual({
+        status: 400,
+        body: { error: "Invalid depth" },
+      });
+      expect(calls).toHaveLength(0);
+    });
+
+    it.each(["1", "5"])("takes a depth of %s", async (depth) => {
+      const { deps } = createFakeDeps();
+      expect((await proxyEndpoint(request("conversion_paths", `goal_path=%2Fthanks&depth=${depth}`), deps)).status).toBe(200);
+    });
+
+    const refusedWith = (error: string): ProxyDeps => ({
+      tinybird: { host: "http://tb.test", token: "secret-token" },
+      fetch: async () => new Response(JSON.stringify({ error }), { status: 400 }),
+    });
+
+    it.each([
+      ["Conversion paths cover at most 366 days", "[Error] Conversion paths cover at most 366 days: while executing 'FUNCTION throwIf(...)'. (FUNCTION_THROW_IF_VALUE_IS_NON_ZERO)"],
+      ["depth must be 1 to 5", "depth must be 1 to 5"],
+      ["Give exactly one of goal_path, goal_event or goal_event_match", "Give exactly one of goal_path, goal_event or goal_event_match"],
+    ])("passes on the pipe's own refusal as a 400 with only its message: %s", async (message, upstream) => {
+      expect(await proxyEndpoint(request("conversion_paths", "goal_path=%2Fthanks"), refusedWith(upstream))).toEqual({ status: 400, body: { error: message } });
+    });
+
+    it("keeps a conversion path refusal from another pipe as a plain upstream error", async () => {
+      expect(await proxyEndpoint(request("top_pages"), refusedWith("Conversion paths cover at most 366 days"))).toEqual({
+        status: 502,
+        body: { error: "Upstream error" },
+      });
+    });
+  });
+
   it("ignores a caller tenant_id for conversions when pinned", async () => {
     const { deps, calls } = createFakeDeps({ tenantId: "my-tenant" });
     await proxyEndpoint(request("conversions", "tenant_id=someone-else&goal_path=/thanks"), deps);
