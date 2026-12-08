@@ -1248,7 +1248,7 @@ const barPercentNode = () =>
       `,
   });
 
-const rankedBarPercentNode = (label: string) =>
+const rankedBarPercentNode = (label: string, { ties = "unordered" }: { readonly ties?: "unordered" | "by_label" } = {}) =>
   node({
     name: "endpoint",
     description: "Sizes both periods' bars on one scale, the busiest row of either period being 100, whichever page of the list is asked for",
@@ -1265,7 +1265,7 @@ const rankedBarPercentNode = (label: string) =>
             * EXCEPT (scale),
             round(if(scale = 0, 0, sessions * 100.0 / scale), 2) AS bar_percent
         FROM ranked
-        ORDER BY sessions DESC
+        ORDER BY sessions DESC${ties === "by_label" ? `, ${label} ASC` : ""}
         {% end %}
       `,
   });
@@ -2838,7 +2838,7 @@ ${comparedWindowSql}
       description: "Union both periods by path, mark new and gone paths, and work out each period's share of the converting sessions",
       sql: edgeRankedSql({ rate: "share", newOrGoneBy: "sessions", sessionsSql: conversionPathSessionsSql, label: STEPS_LABEL, totalAs: "conversions" }),
     }),
-    rankedBarPercentNode("steps"),
+    rankedBarPercentNode("steps", { ties: "by_label" }),
   ],
   params: {
     date_from: p.string().optional().describe("Start date"),
