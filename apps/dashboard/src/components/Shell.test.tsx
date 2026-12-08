@@ -83,6 +83,21 @@ describe("Shell", () => {
     expect(screen.queryByRole("group", { name: "Quick ranges" })).toBeNull();
     expect(screen.queryByText("Showing all traffic.")).toBeNull();
   });
+  it("titles a page's own screen with the page, and leads away from it without the page, keeping the settings", async () => {
+    location.pathname = "/reports/paths";
+    location.search = "domain=a.example&location=FR&page=%2Fpricing";
+    renderShell();
+
+    expect(await screen.findByRole("heading", { level: 1, name: "/pricing" })).toBeTruthy();
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    for (const name of ["Overview", "Funnels", "Conversion paths", "Speed Insights"]) {
+      const href = within(nav).getByRole("link", { name }).getAttribute("href") ?? "";
+      expect(href).not.toContain("page=");
+      expect(href).toContain("domain=a.example");
+      expect(href).toContain("location=FR");
+    }
+  });
+
   it.each(["/", "/reports/paths", "/funnels"])("names each filter chip by what it filters, and never makes a chip of the chosen page on %s", async (pathname) => {
     location.pathname = pathname;
     location.search = "location=FR&page=%2Fpricing";

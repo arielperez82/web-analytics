@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 
 import { PageHeader } from "@/ds/PageHeader";
 import { SidebarNav, type SidebarNavProps } from "@/ds/SidebarNav";
-import { DEFAULT_DAYS, hrefFor } from "@/lib/dashboard-state";
+import { DEFAULT_DAYS, hrefFor, withoutPage } from "@/lib/dashboard-state";
 import { activeFilters, FILTER_TITLE, toggleFilter } from "@/lib/filters";
 import { resolveTenantScope, type TenantScope } from "@/lib/tenant-scope";
 import { TenantScopeContext, useDashboardState } from "@/lib/use-dashboard-state";
@@ -61,11 +61,13 @@ const ShellFrame = ({
   const showTenants = scope.kind === "ready" && scope.tenants.length > 0;
   const filters = activeFilters(state.filters);
   const custom = "from" in state.range ? state.range : undefined;
+  const shownPage = pathname === "/reports/paths" ? state.page : undefined;
+  const away = withoutPage(state);
   const nav: SidebarNavProps["items"] = [
-    { href: hrefFor("/", state), label: "Overview", icon: "chart", active: pathname === "/" || pathname.startsWith("/reports") },
-    { href: hrefFor("/funnels", state), label: "Funnels", icon: "funnel", active: onFunnels },
-    { href: hrefFor("/conversion-paths", state), label: "Conversion paths", icon: "paths", active: onPaths },
-    { href: hrefFor("/speed", state), label: "Speed Insights", icon: "gauge", active: onSpeed },
+    { href: hrefFor("/", away), label: "Overview", icon: "chart", active: pathname === "/" || pathname.startsWith("/reports") },
+    { href: hrefFor("/funnels", away), label: "Funnels", icon: "funnel", active: onFunnels },
+    { href: hrefFor("/conversion-paths", away), label: "Conversion paths", icon: "paths", active: onPaths },
+    { href: hrefFor("/speed", away), label: "Speed Insights", icon: "gauge", active: onSpeed },
   ];
   return (
     <div className="layout">
@@ -108,7 +110,7 @@ const ShellFrame = ({
       />
       <div className="app">
         <PageHeader
-          title={onSettings ? "Settings" : onSpeed ? "Speed Insights" : onFunnels ? "Funnels" : onPaths ? "Conversion paths" : "Overview"}
+          title={shownPage ?? (onSettings ? "Settings" : onSpeed ? "Speed Insights" : onFunnels ? "Funnels" : onPaths ? "Conversion paths" : "Overview")}
           subtitle={
             onSettings
               ? "Preferences for this browser"
