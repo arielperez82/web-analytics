@@ -157,4 +157,22 @@ describe.concurrent('funnel step suggestions', () => {
     expect(await asked(3)).toHaveLength(3);
     expect(await asked(1000)).toHaveLength(50);
   });
+
+  it('suggests only pages a funnel step can name: from /, up to 200 characters, without % ? or #', async () => {
+    const scope = createScope();
+    const longest = `/${'a'.repeat(199)}`;
+    await ingestEvents(env, [
+      visit(scope, longest),
+      visit(scope, `${longest}b`),
+      visit(scope, '/100%25'),
+      visit(scope, '/what%3F'),
+      visit(scope, '/tag%23one'),
+      visit(scope, 'relative'),
+      visit(scope, '/ok'),
+    ]);
+
+    const rows = await pathsOf(scope, r => r.length >= 2);
+
+    expect(rows.map(row => row.pathname)).toEqual([longest, '/ok']);
+  });
 });

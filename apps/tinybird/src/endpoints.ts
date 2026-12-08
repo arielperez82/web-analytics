@@ -2912,10 +2912,14 @@ const SUGGESTION_WINDOW_DAYS = 90;
 const SUGGESTIONS = 10;
 const MAX_SUGGESTIONS = 50;
 
-const suggestionSearchSql = (column: string): string => `
-        {% if defined(search) %}
-        HAVING positionCaseInsensitive(${column}, ${searchTextSql("Keep only suggestions containing this text, ignoring case")}) > 0
-        {% end %}`;
+/** Suggestions a funnel step can take, narrowed to what was typed. */
+const suggestionsHavingSql = (column: string, acceptedSql: string): string => `
+        HAVING ${acceptedSql}
+            {% if defined(search) %}
+            AND positionCaseInsensitive(${column}, ${searchTextSql("Keep only suggestions containing this text, ignoring case")}) > 0
+            {% end %}`;
+
+const STEP_PATH_ACCEPTED_SQL = `startsWith(pathname, '/') AND lengthUTF8(pathname) <= ${FUNNEL_STEP_PATH_MAX_LENGTH} AND NOT match(pathname, '[%?#]')`;
 
 const suggestionLimitSql = `LIMIT least({{ Int32(limit, ${SUGGESTIONS}, description="How many suggestions, at most ${MAX_SUGGESTIONS}") }}, ${MAX_SUGGESTIONS})`;
 
@@ -2932,7 +2936,7 @@ const suggestionParams = {
  */
 export const seenPagePaths = defineEndpoint("seen_page_paths", {
   description:
-    `Page paths seen in the last ${SUGGESTION_WINDOW_DAYS} days, bots left out, each as a funnel step matches it (decoded, without a trailing slash), most sessions first`,
+    `Page paths seen in the last ${SUGGESTION_WINDOW_DAYS} days, bots left out, each as a funnel step matches it (decoded, without a trailing slash) and only those a step can name, most sessions first`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -2947,7 +2951,7 @@ export const seenPagePaths = defineEndpoint("seen_page_paths", {
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Filter by domain") }}
             {% end %}
-        GROUP BY pathname${suggestionSearchSql("pathname")}
+        GROUP BY pathname${suggestionsHavingSql("pathname", STEP_PATH_ACCEPTED_SQL)}
         ORDER BY sessions DESC, pathname ASC
         ${suggestionLimitSql}
       `,
