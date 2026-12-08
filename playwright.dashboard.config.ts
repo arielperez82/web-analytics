@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 import { defineConfig } from '@playwright/test';
 
 const DASHBOARD_PORT = 3101;
@@ -6,7 +8,7 @@ const dashboardUrl = `http://localhost:${DASHBOARD_PORT}`;
 export default defineConfig({
   testDir: '.',
   testMatch: ['acceptance/dashboard/**/*.spec.ts'],
-  testIgnore: ['**/.claude/**'],
+  testIgnore: [path.join(import.meta.dirname, '.claude/**')],
   fullyParallel: true,
   reporter: 'list',
   timeout: 60_000,
