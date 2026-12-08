@@ -16,6 +16,7 @@ afterEach(() => {
 const params = { date_from: "2026-11-10", date_to: "2026-11-16", domain: "a.example" };
 
 const routes = {
+  top_pages: [{ pathname: "/pricing", sessions: 14 }, { pathname: "/docs", sessions: 6 }],
   top_locations: [{ location: "ES", sessions: 10 }, { location: "FR", sessions: 8 }],
   top_devices: [{ device: "desktop", sessions: 9 }, { device: "mobile-ios", sessions: 4 }],
   top_browsers: [{ browser: "Chrome", sessions: 12 }, { browser: "Safari", sessions: 3 }],
@@ -68,6 +69,18 @@ describe("FilterMenu", () => {
     await waitFor(() => expect(optionValues("Country")).toEqual(["", "ES", "FR"]));
     await waitFor(() => expect(optionValues("Device")).toEqual(["", "desktop", "mobile-ios"]));
     await waitFor(() => expect(optionValues("Browser")).toEqual(["", "Chrome", "Safari"]));
+  });
+
+  it("offers the pages the API lists to put in context, first", async () => {
+    const onChange = vi.fn();
+    renderMenu({ location: "ES" }, onChange);
+    const user = await openMenu();
+    await waitFor(() => expect(optionValues("Page")).toEqual(["", "/pricing", "/docs"]));
+
+    await user.selectOptions(screen.getByLabelText("Page"), "/docs");
+
+    expect(onChange).toHaveBeenCalledWith({ location: "ES", page: "/docs" });
+    expect(within(screen.getByRole("dialog", { name: "Filters" })).getAllByRole("combobox")[0]).toBe(screen.getByLabelText("Page"));
   });
 
   it("filters by the value the viewer picks, keeping the other filters", async () => {
