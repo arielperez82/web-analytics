@@ -1713,23 +1713,28 @@ const channelParams = {
   tenant_id: tenantParam,
   domain: p.string().optional().describe("Filter by domain"),
   include_bots: p.int32().optional(0).describe("1 to count bot traffic as well"),
+  ...sessionFilterParams,
   ...tzParam,
   ...windowParams,
 };
+
+/** The sessions a request narrows to, among those with a hit in one period. */
+const periodSessionFilterSql = (period: "current" | "previous"): string =>
+  sessionFilterSql(withinPeriodSql("timestamp", period));
 
 /**
  * Channels - sessions grouped by the channel of each session's first page view
  */
 export const channels = defineEndpoint("channels", {
   description:
-    "Sessions and hits grouped by acquisition channel (Paid, Email, Organic Search, Social, Referral, Direct), taken from the first page view of each visit, with an optional comparison period",
+    "Sessions and hits grouped by acquisition channel (Paid, Email, Organic Search, Social, Referral, Direct), taken from the first page view of each visit, with an optional comparison period. With page, only the sessions that viewed that page",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     channelDateNode(comparedWindowSql),
-    channelVisitsNode(),
+    channelVisitsNode("", "current", undefined, periodSessionFilterSql("current"), false),
     channelVisitorCampaignsNode(),
     channelFirstTouchNode(),
-    channelVisitsNode("", "previous"),
+    channelVisitsNode("", "previous", undefined, periodSessionFilterSql("previous"), false),
     channelVisitorCampaignsNode("previous"),
     channelFirstTouchNode("", "previous"),
     node({
@@ -1830,14 +1835,14 @@ const campaignPeriodDataSql = (source: string, period: "current" | "previous"): 
  */
 export const campaigns = defineEndpoint("campaigns", {
   description:
-    "Sessions and hits grouped by any combination of utm_source, utm_medium, utm_campaign, utm_term and utm_content (lower-cased, empty shown as (none)), taken from the first page view of each visit",
+    "Sessions and hits grouped by any combination of utm_source, utm_medium, utm_campaign, utm_term and utm_content (lower-cased, empty shown as (none)), taken from the first page view of each visit. With page, only the sessions that viewed that page",
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     channelDateNode(comparedWindowSql),
-    channelVisitsNode(campaignSessionUtmColumns, "current", "sessions", crossFilters),
+    channelVisitsNode(campaignSessionUtmColumns, "current", "sessions", `${crossFilters}${periodSessionFilterSql("current")}`, true),
     channelVisitorCampaignsNode("current", campaignVisitorColumns),
     channelFirstTouchNode(campaignFirstTouchColumns),
-    channelVisitsNode(campaignSessionUtmColumns, "previous", "prior_sessions", crossFilters),
+    channelVisitsNode(campaignSessionUtmColumns, "previous", "prior_sessions", `${crossFilters}${periodSessionFilterSql("previous")}`, true),
     channelVisitorCampaignsNode("previous", campaignVisitorColumns),
     channelFirstTouchNode(campaignFirstTouchColumns, "previous"),
     node({

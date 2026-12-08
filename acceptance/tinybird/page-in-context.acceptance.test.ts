@@ -347,6 +347,52 @@ describe.concurrent('a page in context', () => {
       }
     );
 
+    it('channels keeps the sessions that viewed the page, compared with the period before', async () => {
+      const scope = createScope();
+      await seedArrivals(scope);
+      await labels('channels', scope, 'channel', 2);
+
+      const rows = await pipeRows<Row>(env, 'channels', {
+        tenant_id: scope.tenantId,
+        domain: scope.domain,
+        page: '/pricing',
+        include_previous_period: 'true',
+        ...compared,
+      });
+
+      expect(
+        rows.map(row => [
+          row.channel,
+          Number(row.sessions),
+          Number(row.previous_sessions),
+        ])
+      ).toEqual([['Organic Search', 2, 1]]);
+    });
+
+    it('campaigns keeps the sessions that viewed the page', async () => {
+      const scope = createScope();
+      const tagged = (pages: readonly string[], source: string) => {
+        const sessionId = crypto.randomUUID();
+        return pages.map((pathname, index) =>
+          createPageHitEvent({
+            ...scope,
+            pathname,
+            sessionId,
+            offsetSeconds: index * 10,
+            utm: { utm_source: source, utm_medium: 'email' },
+          })
+        );
+      };
+      await ingestEvents(env, [
+        ...tagged(['/home', '/pricing'], 'newsletter'),
+        ...tagged(['/home'], 'digest'),
+      ]);
+
+      expect(await labels('campaigns', scope, 'utm', 2)).toEqual([
+        'newsletter / email',
+      ]);
+    });
+
     it('top_pages lists the pages the sessions that viewed the page went to, compared with the period before', async () => {
       const scope = createScope();
       await seedArrivals(scope);
