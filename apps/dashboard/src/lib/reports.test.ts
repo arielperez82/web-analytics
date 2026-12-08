@@ -13,7 +13,7 @@ describe("reportBySlug", () => {
 
   it("offers the filter key only for dimensions that can be filtered", () => {
     expect(reportBySlug("locations")?.filterKey).toBe("location");
-    expect(reportBySlug("pages")?.filterKey).toBe("page");
+    expect(reportBySlug("pages")?.filterKey).toBeUndefined();
   });
 
   it("offers a channels report without previous-period comparison", () => {

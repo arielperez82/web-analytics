@@ -159,7 +159,7 @@ export const Kpis = ({
   onChange: (next: DashboardState) => void;
 }) => {
   const [picked, setMetric] = useState<Trend>("sessions");
-  const inContext = state.filters.page !== undefined;
+  const inContext = params.page !== undefined;
   const metric: Trend = picked === "exit_rate" && !inContext ? "sessions" : picked;
   const pageCaption = (caption: string) => (inContext ? caption : undefined);
   const chartPanel = useRef<HTMLElement>(null);

@@ -38,10 +38,10 @@ const PagedEdgePages = ({ direction, state, params, comparison }: PagePathsTable
 };
 
 export const PagePathsTable = (props: PagePathsTableProps) =>
-  props.state.filters.page === undefined ? (
+  props.state.page === undefined ? (
     <Panel title={HEADINGS[props.direction]}>
       <p className="muted">Choose a page from the Pages report to see where visitors go next and where they came from.</p>
     </Panel>
   ) : (
-    <PagedEdgePages key={props.state.filters.page} {...props} />
+    <PagedEdgePages key={props.state.page} {...props} />
   );

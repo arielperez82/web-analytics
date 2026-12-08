@@ -71,16 +71,13 @@ describe("FilterMenu", () => {
     await waitFor(() => expect(optionValues("Browser")).toEqual(["", "Chrome", "Safari"]));
   });
 
-  it("offers the pages the API lists to put in context, first", async () => {
-    const onChange = vi.fn();
-    renderMenu({ location: "ES" }, onChange);
-    const user = await openMenu();
-    await waitFor(() => expect(optionValues("Page")).toEqual(["", "/pricing", "/docs"]));
+  it("offers no page to filter by, a page having its own screen", async () => {
+    renderMenu({ location: "ES" }, vi.fn());
+    await openMenu();
+    await waitFor(() => expect(optionValues("Country")).toContain("FR"));
 
-    await user.selectOptions(screen.getByLabelText("Page"), "/docs");
-
-    expect(onChange).toHaveBeenCalledWith({ location: "ES", page: "/docs" });
-    expect(within(screen.getByRole("dialog", { name: "Filters" })).getAllByRole("combobox")[0]).toBe(screen.getByLabelText("Page"));
+    expect(screen.queryByLabelText("Page")).toBeNull();
+    expect(within(screen.getByRole("dialog", { name: "Filters" })).getAllByRole("combobox")[0]).toBe(screen.getByLabelText("Country"));
   });
 
   it("filters by the value the viewer picks, keeping the other filters", async () => {

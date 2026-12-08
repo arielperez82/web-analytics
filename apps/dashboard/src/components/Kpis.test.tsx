@@ -665,8 +665,8 @@ describe("Kpis", () => {
     });
   });
 
-  describe("with a page in context", () => {
-    const pageState: DashboardState = { range: { days: 7 }, filters: { page: "/pricing" } };
+  describe("asked for one page", () => {
+    const pageState: DashboardState = { range: { days: 7 }, filters: {}, page: "/pricing" };
     const pageEngagement: ApiRow = {
       ...engagement,
       exit_rate_percent: 60,
@@ -721,11 +721,19 @@ describe("Kpis", () => {
       expect(within(screen.getByRole("group", { name: "Exit rate chart" })).getByLabelText("2026-11-10: 40% · 2026-11-03: 20%")).toBeTruthy();
     });
 
-    it("has no exit rate card without a page in context", async () => {
+    it("has no exit rate card without a page asked for", async () => {
       renderKpis();
 
       await card("Bounce rate");
       expect(screen.queryByText("Exit rate", { selector: "span" })).toBeNull();
+    });
+
+    it("goes by the page the figures are asked for, not one merely chosen in the URL", async () => {
+      renderKpis({ state: pageState, engagement: pageEngagement });
+
+      await card("Bounce rate");
+      expect(screen.queryByText("Exit rate", { selector: "span" })).toBeNull();
+      expect(screen.queryByText(/Sessions that viewed this page/)).toBeNull();
     });
   });
 

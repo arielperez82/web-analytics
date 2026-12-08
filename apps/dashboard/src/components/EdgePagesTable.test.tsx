@@ -155,7 +155,7 @@ describe("EdgePagesTable", () => {
 
   it("links See all on the pages after a page in context to the full paths report for it", async () => {
     installFakeApi({ next_pages: [{ pathname: "/signup", sessions: 4, bar_percent: 100, share_percent: 40 }] });
-    render(<EdgePagesTable edge="next" state={{ ...state, filters: { page: "/pricing" } }} params={params} />);
+    render(<EdgePagesTable edge="next" state={{ ...state, page: "/pricing" }} params={params} />);
 
     await screen.findByText("/signup");
     const link = screen.getByRole("link", { name: "See all" });
