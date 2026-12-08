@@ -558,6 +558,34 @@ describe.concurrent('conversion paths', () => {
     expect(summary(rows)).toEqual([[['(entry)'], 1]]);
   });
 
+  it('covers at most 366 days, in days or as an exact window, so one request cannot scan years of events', async () => {
+    const scope = createScope();
+    const read = (params: Record<string, string>) =>
+      pipeRows<PathRow>(env, 'conversion_paths', {
+        tenant_id: scope.tenantId,
+        domain: scope.domain,
+        ...THANKS,
+        ...params,
+      });
+    const days = (count: number) =>
+      read({ date_from: dayOf(1 - count), date_to: dayOf(0) });
+    const end = new Date(
+      `${new Date().toISOString().slice(0, 13)}:00:00Z`
+    ).getTime();
+    const window = (seconds: number) =>
+      read({
+        from_at: new Date(end - seconds * 1000).toISOString(),
+        to_at: new Date(end).toISOString(),
+      });
+    const TOO_LONG =
+      /failed with 400.*Conversion paths cover at most 366 days/s;
+
+    await expect(days(366)).resolves.toEqual([]);
+    await expect(days(367)).rejects.toThrow(TOO_LONG);
+    await expect(window(366 * 86_400)).resolves.toEqual([]);
+    await expect(window(366 * 86_400 + 3600)).rejects.toThrow(TOO_LONG);
+  });
+
   describe('refuses a goal it cannot judge', () => {
     const refused = (goal: Goal) =>
       pipeRows<PathRow>(env, 'conversion_paths', {

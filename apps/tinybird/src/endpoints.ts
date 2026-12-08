@@ -2834,6 +2834,7 @@ ${comparedWindowSql}
                     {% if defined(goal_event_match) %}
                     AND ${goalMatchStructureSql} = 0
                     {% end %}
+                    AND ${rangeCapSql(`Conversion paths cover at most ${FUNNEL_MAX_RANGE_DAYS} days`)} = 0
             )
             GROUP BY tenant_id, domain, ${SESSION_UNIT.keySql}, period
             HAVING goal_index > 0
