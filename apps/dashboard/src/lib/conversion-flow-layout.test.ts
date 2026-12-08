@@ -156,6 +156,17 @@ describe("layoutConversionFlow", () => {
     expect(layout.links.find((link) => link.id === "/home@2>/pricing@1")?.tip.align).toBe("middle");
   });
 
+  it("opens a tip below any step nearer the top than a tip is tall, so the box never cuts it off", () => {
+    const layout = layoutConversionFlow(
+      ["/a", "/b", "/c"].map((page) => ({ ...flowRow([`${page}@1`, "(goal)@0", 1]), from_sessions: 1 })),
+      { width: 800, height: 200, labelRoom: 120 },
+    );
+    const nearTop = layout.nodes.filter((node) => node.y0 > 0 && node.y0 < 96);
+
+    expect(nearTop.length).toBeGreaterThan(0);
+    expect(nearTop.map((node) => node.tip.placement)).toEqual(nearTop.map(() => "below"));
+  });
+
   it("reads column by column from the left, each column's steps top to bottom and then the flows leaving it", () => {
     const layout = layoutConversionFlow(ROWS, SIZE);
 
