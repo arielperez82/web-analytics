@@ -32,6 +32,11 @@ describe("the design system foundation", () => {
     expect(ruleFor("h2.section code.page-in-context")).toContain("overflow-wrap:anywhere");
   });
 
+  it("keeps the words for screen readers inside a scrolling table's own box, so a phone page never scrolls sideways", () => {
+    expect(ruleFor(".table-scroll")).toContain("overflow-x:auto");
+    expect(ruleFor(".table-scroll")).toContain("position:relative");
+  });
+
   it("sets breakdown rows a little smaller than the rest of the panel", () => {
     expect(ruleFor(".breakdowns td")).toContain("font-size:12.5px");
   });
