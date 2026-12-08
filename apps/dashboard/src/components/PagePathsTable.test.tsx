@@ -13,7 +13,7 @@ afterEach(() => {
   removeFakeApi();
 });
 
-const state: DashboardState = { range: { days: 7 }, filters: {}, page: "/pricing" };
+const state: DashboardState = { range: { days: 7 }, filters: { page: "/pricing" } };
 const params = { date_from: "2026-11-10", date_to: "2026-11-16", domain: "a.example" };
 const comparison = { compare: "previous_period" } as const;
 
@@ -62,7 +62,7 @@ describe("PagePathsTable", () => {
 
   it("asks nothing and says to choose a page when none is chosen", () => {
     const api = installFakeApi({ next_pages: nextRows });
-    render(<PagePathsTable direction="next" state={{ ...state, page: undefined }} params={params} />);
+    render(<PagePathsTable direction="next" state={{ ...state, filters: {} }} params={params} />);
 
     expect(api.requestsTo("next_pages")).toHaveLength(0);
     expect(screen.getByText(/choose a page/i)).toBeTruthy();
@@ -135,7 +135,7 @@ describe("PagePathsTable", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
     await screen.findByText("/p199");
 
-    view.rerender(<PagePathsTable direction="next" state={{ ...state, page: "/docs" }} params={params} />);
+    view.rerender(<PagePathsTable direction="next" state={{ ...state, filters: { page: "/docs" } }} params={params} />);
 
     await screen.findByText("/p0");
     const docsRequests = api.requestsTo("next_pages").filter((query) => query.get("pathname") === "/docs");
