@@ -79,7 +79,7 @@ table.edge-pages td.label{min-width:5.5rem}
 .builder-conditions{flex:1 1 100%;display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}.builder-conditions .hint{margin:0}
 .builder-step-actions,.builder-actions{display:flex;flex-wrap:wrap;gap:8px}.builder-step-actions{margin-left:auto}
 .flow{margin:0 0 12px;min-width:0}.flow figcaption{margin-top:4px;font-size:12px}
-.flow-box{position:relative;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}.flow-box svg{display:block;overflow:visible}
+.flow-box{position:relative;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;contain:inline-size}.flow-box svg{display:block;overflow:visible}
 .flow-step rect{fill:var(--accent)}.flow-step[data-kind=marker] rect{fill:var(--muted)}.flow-step[data-kind=goal] rect{fill:var(--accent-text)}
 .flow-link{fill:none;stroke:var(--accent);stroke-opacity:.22}.flow-link[data-active]{stroke-opacity:.5}
 .flow-step:focus,.flow-link:focus{outline:none}.flow-step:focus-visible rect{stroke:var(--focus-ring);stroke-width:3px}.flow-link:focus-visible{stroke:var(--focus-ring);stroke-opacity:.6}
