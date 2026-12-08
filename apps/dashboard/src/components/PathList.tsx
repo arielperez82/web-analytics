@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import type { SegmentedOption } from "@/ds/SegmentedControl";
+import { MAX_PATH_DEPTH } from "@/lib/conversion-paths";
 import { formatPercent } from "@/lib/format";
 import type { ComparisonParams } from "@/lib/use-dashboard-state";
 
@@ -9,6 +11,11 @@ import { fmt } from "./ui";
 export const ENTRY_STEP = "(entry)";
 export const EXIT_STEP = "(exit)";
 const NO_SHARE = "–";
+
+export const PATH_DEPTH_OPTIONS: readonly SegmentedOption<string>[] = Array.from({ length: MAX_PATH_DEPTH }, (_, index) => ({
+  value: String(index + 1),
+  label: String(index + 1),
+}));
 
 export type PathRow = {
   readonly steps: readonly string[];
