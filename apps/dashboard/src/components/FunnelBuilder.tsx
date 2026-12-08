@@ -4,16 +4,24 @@ import { type FormEvent, useEffect, useId, useState } from "react";
 
 import { Button } from "@/ds/Button";
 import type { DashboardState } from "@/lib/dashboard-state";
+import { MATCH_OPERATORS, type MatchOperator } from "@/lib/event-match";
 import {
+  addCondition,
   addStep,
+  canAddCondition,
   canAddStep,
+  canRemoveCondition,
   canRemoveStep,
+  changeCondition,
   changeStep,
   checkDraft,
+  type ConditionChange,
+  type DraftCondition,
   type DraftStep,
   draftFromParam,
   type FunnelDraft,
   moveStep,
+  removeCondition,
   removeStep,
   type StepChange,
   type StepKind,
@@ -29,20 +37,102 @@ const KINDS: readonly { readonly kind: StepKind; readonly label: string }[] = [
 
 const isKind = (value: string): value is StepKind => KINDS.some((entry) => entry.kind === value);
 
-type Control = "kind" | "up" | "down";
+const isOperator = (value: string): value is MatchOperator => MATCH_OPERATORS.some((entry) => entry.operator === value);
+
+type Control = "kind" | "up" | "down" | "operator" | "add-condition";
+
+type IdOf = (key: number, control: Control) => string;
+
+type ConditionFieldsProps = {
+  readonly condition: DraftCondition;
+  readonly number: number;
+  readonly removable: boolean;
+  readonly idOf: IdOf;
+  readonly onChange: (change: ConditionChange) => void;
+  readonly onRemove: () => void;
+};
+
+const ConditionFields = ({ condition, number, removable, idOf, onChange, onRemove }: ConditionFieldsProps) => (
+  <fieldset className="builder-condition">
+    <legend>Condition {number}</legend>
+    <label className="builder-check">
+      <input type="checkbox" checked={condition.not} onChange={(event) => onChange({ not: event.target.checked })} />
+      Not
+    </label>
+    <label>
+      Match
+      <select
+        id={idOf(condition.key, "operator")}
+        value={condition.operator}
+        onChange={(event) => isOperator(event.target.value) && onChange({ operator: event.target.value })}
+      >
+        {MATCH_OPERATORS.map(({ operator, words }) => (
+          <option key={operator} value={operator}>
+            {words}
+          </option>
+        ))}
+      </select>
+    </label>
+    <label className="builder-grow">
+      Values
+      <input
+        value={condition.values}
+        placeholder="signup_, register_"
+        spellCheck={false}
+        onChange={(event) => onChange({ values: event.target.value })}
+      />
+    </label>
+    <label className="builder-check">
+      <input type="checkbox" checked={condition.ignoreCase} onChange={(event) => onChange({ ignoreCase: event.target.checked })} />
+      Any case
+    </label>
+    <Button label={`Remove condition ${number}`} disabled={!removable} onClick={onRemove}>
+      Remove
+    </Button>
+  </fieldset>
+);
+
+type ConditionsProps = {
+  readonly step: DraftStep;
+  readonly idOf: IdOf;
+  readonly onAdd: () => void;
+  readonly onChange: (key: number, change: ConditionChange) => void;
+  readonly onRemove: (key: number) => void;
+};
+
+const Conditions = ({ step, idOf, onAdd, onChange, onRemove }: ConditionsProps) => (
+  <div className="builder-conditions">
+    <p className="hint">An event counts when its name meets every condition. Separate several values with commas.</p>
+    {step.conditions.map((condition, index) => (
+      <ConditionFields
+        key={condition.key}
+        condition={condition}
+        number={index + 1}
+        removable={canRemoveCondition(step)}
+        idOf={idOf}
+        onChange={(change) => onChange(condition.key, change)}
+        onRemove={() => onRemove(condition.key)}
+      />
+    ))}
+    <Button id={idOf(step.key, "add-condition")} disabled={!canAddCondition(step)} onClick={onAdd}>
+      Add a condition
+    </Button>
+  </div>
+);
 
 type StepFieldsProps = {
   readonly step: DraftStep;
   readonly number: number;
   readonly count: number;
   readonly removable: boolean;
-  readonly idOf: (key: number, control: Control) => string;
+  readonly idOf: IdOf;
   readonly onChange: (change: StepChange) => void;
   readonly onMove: (offset: -1 | 1) => void;
   readonly onRemove: () => void;
+  readonly conditions: Omit<ConditionsProps, "step" | "idOf">;
 };
 
-const StepFields = ({ step, number, count, removable, idOf, onChange, onMove, onRemove }: StepFieldsProps) => (
+const StepFields = ({ step, number, count, removable, idOf, onChange, onMove, onRemove, conditions }: StepFieldsProps) => (
   <fieldset className="builder-step">
     <legend>Step {number}</legend>
     <label>
@@ -71,6 +161,7 @@ const StepFields = ({ step, number, count, removable, idOf, onChange, onMove, on
         <input value={step.event} placeholder="signup" spellCheck={false} onChange={(event) => onChange({ event: event.target.value })} />
       </label>
     )}
+    {step.kind === "events" && <Conditions step={step} idOf={idOf} {...conditions} />}
     <div className="builder-step-actions">
       <Button id={idOf(step.key, "up")} label={`Move step ${number} up`} disabled={number === 1} onClick={() => onMove(-1)}>
         Up
@@ -146,6 +237,12 @@ export const FunnelBuilder = ({ state, onChange }: { readonly state: DashboardSt
                 onChange={(change) => edit(changeStep(draft, step.key, change))}
                 onMove={(offset) => move(index, step.key, offset)}
                 onRemove={() => remove(index, step.key)}
+                conditions={{
+                  onAdd: () => edit(addCondition(draft, step.key), { message: "Condition added.", focus: idOf(draft.nextKey, "operator") }),
+                  onChange: (key, change) => edit(changeCondition(draft, step.key, key, change)),
+                  onRemove: (key) =>
+                    edit(removeCondition(draft, step.key, key), { message: "Condition removed.", focus: idOf(step.key, "add-condition") }),
+                }}
               />
             </li>
           ))}
