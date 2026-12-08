@@ -155,3 +155,8 @@ Point the client at it with `proxy: 'https://<dashboard-host>'` (the client appe
 
 Range, domain and filters live in the query string (`?days=30&domain=…&device=mobile-ios`, or
 `?from=2026-11-05&to=2026-11-05` for a single day), so any view can be shared or bookmarked.
+
+A page in context (`?page=/pricing`) is a filter too: picked from the Pages card, its full report or the filter menu,
+and removed with its chip. The overview then shows that page's figures and chart, with its exit rate, the pages before
+and after it, and breakdowns of the sessions that viewed it (see `docs/visitor-counting.md`, "A page in context"). The
+funnel and conversion path pages do not narrow to it, so they show no chip for it.

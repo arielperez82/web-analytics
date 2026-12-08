@@ -198,6 +198,27 @@ the top lists.
 - **Conversion rate by channel uses sessions as the denominator**, with the consented share beside each channel row.
   Channels under about 30 sessions are greyed out and not ranked.
 
+### A page in context
+
+`page` (`src/session-filters.ts`) narrows the whole overview to one page, its trailing slash ignored as the page
+reports ignore it. A page is not constant over a session, so it filters two ways:
+
+- **Counts keep the page's views.** `visitor_counts`, `daily_series` and `hourly_series` count the views of the page and
+  the sessions and visitors that viewed it (per day or hour: those that viewed it then). Like the other filters they
+  then read `analytics_hits`, not `visitor_state_hourly_mv`. The web vitals endpoints keep the vitals measured on it.
+- **Everything else keeps the sessions that viewed it**, a session filter: `(tenant_id, session_id) IN` the sessions
+  with a view of the page inside the window that node already scans, never wider. The breakdowns then describe those
+  sessions: Sources is where they came from, Pages the other pages they viewed. The top lists read the raw hits under
+  it, because their materialized views keep no session id. Sessions that only sent events viewed no page and drop out
+  of conversions.
+- **`engagement` and the engagement series** measure those sessions whole (pages per session, session length) and
+  count only the page's views as page views. The bounce rate becomes the page's, as `entry_pages` gives it: of the
+  sessions that started on it, those that bounced (none when no session started on it). `exit_rate_percent` is the
+  page's exit rate as `exit_pages` gives it: of the sessions that viewed it, those that ended on it. It is null
+  without a page.
+
+A filter on a session's source, channel or campaign would be another branch of `sessionFilterSql`.
+
 ## 8. Bots
 
 - **Default: excluded** from Sessions, Known visitors and Anonymous visitors, as in all four tools surveyed.
