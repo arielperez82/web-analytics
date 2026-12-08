@@ -191,22 +191,32 @@ const StepFields = ({ step, number, count, removable, idOf, onChange, onMove, on
   </fieldset>
 );
 
-type Seeded = { readonly from: string | undefined; readonly draft: FunnelDraft; readonly error?: string };
+type Seeded = {
+  readonly seen: string | undefined;
+  readonly written?: string;
+  readonly draft: FunnelDraft;
+  readonly error?: string;
+};
+
+const seed = (steps: string | undefined): Seeded => ({ seen: steps, draft: draftFromParam(steps) });
+
+const follow = (seeded: Seeded, steps: string | undefined): Seeded =>
+  steps === seeded.written ? { seen: steps, draft: seeded.draft, error: seeded.error } : seed(steps);
 type Announced = { readonly message: string; readonly focus: string };
 
 export const FunnelBuilder = ({ state, onChange }: { readonly state: DashboardState; readonly onChange: (next: DashboardState) => void }) => {
-  const [seeded, setSeeded] = useState<Seeded>(() => ({ from: state.steps, draft: draftFromParam(state.steps) }));
+  const [seeded, setSeeded] = useState<Seeded>(() => seed(state.steps));
   const [announced, setAnnounced] = useState<Announced>();
   const base = useId();
   const idOf = (key: number | "add", control?: Control) => `${base}-${String(key)}-${control ?? ""}`;
   useEffect(() => {
     if (announced !== undefined) document.getElementById(announced.focus)?.focus();
   }, [announced]);
-  if (seeded.from !== state.steps) setSeeded({ from: state.steps, draft: draftFromParam(state.steps) });
+  if (seeded.seen !== state.steps) setSeeded(follow(seeded, state.steps));
   const { draft, error } = seeded;
   const count = draft.steps.length;
   const edit = (next: FunnelDraft, announce?: Announced) => {
-    setSeeded({ from: seeded.from, draft: next });
+    setSeeded({ seen: seeded.seen, written: seeded.written, draft: next });
     if (announce !== undefined) setAnnounced(announce);
   };
 
@@ -241,7 +251,7 @@ export const FunnelBuilder = ({ state, onChange }: { readonly state: DashboardSt
       setSeeded({ ...seeded, error: checked.error });
       return;
     }
-    setSeeded({ from: checked.steps, draft });
+    setSeeded({ seen: seeded.seen, written: checked.steps, draft });
     onChange({ ...state, steps: checked.steps });
   };
 
