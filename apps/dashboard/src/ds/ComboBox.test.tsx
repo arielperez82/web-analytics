@@ -69,6 +69,25 @@ describe("ComboBox", () => {
 
     await user.type(input, "/x{Enter}");
 
-    expect(seen.at(-1)).toBe("submitted /x");
+    expect(seen.filter((entry) => entry.startsWith("submitted"))).toEqual(["submitted /x"]);
+  });
+
+  it("leaves Enter to the form while suggestions are open but none is highlighted", async () => {
+    const { input, user, seen } = renderBox();
+
+    await user.type(input, "/pri");
+    expect(screen.getByRole("listbox")).toBeTruthy();
+    await user.keyboard("{Enter}");
+
+    expect(seen.filter((entry) => entry.startsWith("submitted"))).toEqual(["submitted /pri"]);
+  });
+
+  it("takes a highlighted suggestion on Enter without sending the form", async () => {
+    const { input, user, seen } = renderBox();
+
+    await user.type(input, "/pri{ArrowDown}{Enter}");
+
+    expect(input.value).toBe("/pricing");
+    expect(seen).not.toContain("submitted /pricing");
   });
 });

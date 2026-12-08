@@ -1,5 +1,6 @@
 "use client";
 
+import type { KeyboardEvent } from "react";
 import { ComboBox as AriaComboBox, Input, Label, ListBox, ListBoxItem, Popover } from "react-aria-components";
 
 export type ComboBoxProps = {
@@ -14,6 +15,17 @@ export type ComboBoxProps = {
 
 type Suggestion = { readonly id: string };
 
+/**
+ * Enter with no suggestion highlighted sends the form, as in a plain field; with one highlighted it only takes it.
+ * While the list is closed the browser sends the form itself; while it is open React Aria holds Enter back.
+ */
+const submitUnlessHighlighted = (event: KeyboardEvent<HTMLInputElement>) => {
+  const input = event.currentTarget;
+  const open = input.getAttribute("aria-expanded") === "true";
+  if (event.key !== "Enter" || !open || input.hasAttribute("aria-activedescendant")) return;
+  input.form?.requestSubmit();
+};
+
 export const ComboBox = ({ label, value, suggestions, onChange, onFocus, placeholder, className = "ds-combobox" }: ComboBoxProps) => (
   <AriaComboBox<Suggestion>
     className={className}
@@ -24,7 +36,7 @@ export const ComboBox = ({ label, value, suggestions, onChange, onFocus, placeho
     allowsCustomValue
   >
     <Label>{label}</Label>
-    <Input placeholder={placeholder} spellCheck={false} />
+    <Input placeholder={placeholder} spellCheck={false} onKeyDown={submitUnlessHighlighted} />
     <Popover className="ds-combobox-popover" placement="bottom start" offset={4}>
       <ListBox<Suggestion> className="ds-combobox-list">
         {(item) => (
