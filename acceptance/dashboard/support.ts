@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
 
-export type ApiRow = Readonly<Record<string, number | string | null>>;
+export type ApiRow = Readonly<
+  Record<string, number | string | readonly string[] | null>
+>;
 type Route =
   readonly ApiRow[] | ((query: URLSearchParams) => readonly ApiRow[]);
 
