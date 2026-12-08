@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 
-import { Badge } from "@/ds/Badge";
 import { comparisonTitle, comparisonWords } from "@/lib/comparison-words";
 import { type DashboardState, hrefFor } from "@/lib/dashboard-state";
 import { formatPercent, spokenSignedPoints } from "@/lib/format";
@@ -10,7 +9,7 @@ import type { ComparisonParams, QueryParams } from "@/lib/use-dashboard-state";
 import { useEndpoint } from "@/lib/use-endpoint";
 
 import { ChangeBadge } from "./ChangeBadge";
-import { changeOf, RowLabel } from "./ranked-cells";
+import { changeOf, PointsChangeBadge, RowLabel } from "./ranked-cells";
 import { fmt, Panel, type Row, Status } from "./ui";
 
 export type Edge = "entry" | "exit" | "next" | "previous";
@@ -56,15 +55,7 @@ export const EdgePagesTable = ({
   const rateChange = (row: Row) => {
     const change = row[`${spec.rateKey}_change`];
     if (comparison === undefined || change === null || change === undefined) return null;
-    if (FOLLOWS_A_PAGE.includes(edge)) {
-      const { text, spoken } = spokenSignedPoints(Number(change));
-      return (
-        <Badge tone="neutral" arrow={Number(change) > 0 ? "up" : Number(change) < 0 ? "down" : "flat"}>
-          <span aria-hidden="true">{text}</span>
-          <span className="ds-sr">{spoken}</span>
-        </Badge>
-      );
-    }
+    if (FOLLOWS_A_PAGE.includes(edge)) return <PointsChangeBadge change={Number(change)} />;
     return <ChangeBadge change={Number(change)} higherIsBetter={false} amount={spokenSignedPoints} against={comparison.compare} />;
   };
   return (

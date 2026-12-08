@@ -2,17 +2,16 @@
 
 import { useId, useState } from "react";
 
-import { Badge } from "@/ds/Badge";
 import { SegmentedControl, type SegmentedOption } from "@/ds/SegmentedControl";
 import { comparisonWords } from "@/lib/comparison-words";
 import { DEFAULT_PATH_DEPTH, MAX_PATH_DEPTH } from "@/lib/conversion-paths";
 import type { DashboardState } from "@/lib/dashboard-state";
-import { formatPercent, spokenSignedPoints } from "@/lib/format";
+import { formatPercent } from "@/lib/format";
 import { describeGoal, type Goal } from "@/lib/goals";
 import type { ComparisonParams, QueryParams } from "@/lib/use-dashboard-state";
 import { useEndpoint } from "@/lib/use-endpoint";
 
-import { RowLabel } from "./ranked-cells";
+import { PointsChangeBadge, presenceBadge, RowLabel } from "./ranked-cells";
 import { fmt, Panel, Status } from "./ui";
 
 const TITLE = "Paths to conversion";
@@ -58,18 +57,8 @@ type ConversionPathsReportProps = {
   readonly onChange: (next: DashboardState) => void;
 };
 
-const PathChange = ({ row }: { row: PathRow }) => {
-  if (row.status === "new") return <Badge tone="good" arrow="up" word="Up">New</Badge>;
-  if (row.status === "gone") return <Badge tone="bad" arrow="down" word="Down">Gone (was {fmt(row.previous_sessions ?? null)})</Badge>;
-  if (typeof row.share_change !== "number") return null;
-  const { text, spoken } = spokenSignedPoints(row.share_change);
-  return (
-    <Badge tone="neutral" arrow={row.share_change > 0 ? "up" : row.share_change < 0 ? "down" : "flat"}>
-      <span aria-hidden="true">{text}</span>
-      <span className="ds-sr">{spoken}</span>
-    </Badge>
-  );
-};
+const PathChange = ({ row }: { row: PathRow }) =>
+  presenceBadge(row.status, row.previous_sessions) ?? (typeof row.share_change === "number" ? <PointsChangeBadge change={row.share_change} /> : null);
 
 const PathSteps = ({ steps, goal }: { steps: readonly string[]; goal: Goal }) => {
   const fromEntry = steps[0] === ENTRY_STEP;
