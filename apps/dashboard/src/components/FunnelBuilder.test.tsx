@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { DashboardState } from "@/lib/dashboard-state";
+import { MAX_FUNNEL_STEPS, MIN_FUNNEL_STEPS } from "@/lib/funnel-steps";
 
 import { FunnelBuilder } from "./FunnelBuilder";
 
@@ -27,6 +28,10 @@ const renderBuilder = (state: DashboardState = stateWith()) => {
 const builder = () => screen.getByRole("region", { name: "Build the funnel" });
 const step = (number: number) => within(builder()).getByRole("group", { name: `Step ${String(number)}` });
 const field = (number: number, label: string) => within(step(number)).getByLabelText<HTMLInputElement>(label);
+const button = (name: string) => within(builder()).getByRole("button", { name });
+const paths = () => within(builder()).getAllByLabelText<HTMLInputElement>("Page path").map((input) => input.value);
+const announced = () => within(builder()).getByRole("status").textContent;
+const threeSteps = wire([{ path: "/a" }, { path: "/b" }, { path: "/c" }]);
 const showFunnel = () => within(builder()).getByRole("button", { name: "Show funnel" });
 
 describe("FunnelBuilder", () => {
@@ -97,5 +102,62 @@ describe("FunnelBuilder", () => {
 
     expect(document.activeElement).toBe(showFunnel());
     expect(field(1, "Page path").value).toBe("/x");
+  });
+
+  it("adds a blank page step at the end and moves focus to it", async () => {
+    const { user } = renderBuilder(stateWith(threeSteps));
+
+    await user.click(button("Add a step"));
+
+    expect(paths()).toEqual(["/a", "/b", "/c", ""]);
+    expect(document.activeElement).toBe(within(step(4)).getByLabelText("Step type"));
+    expect(announced()).toBe("Step 4 added.");
+  });
+
+  it(`stops adding at ${MAX_FUNNEL_STEPS} steps and removing at ${MIN_FUNNEL_STEPS}`, () => {
+    renderBuilder(stateWith(wire(Array.from({ length: MAX_FUNNEL_STEPS }, (_, index) => ({ path: `/${String(index)}` })))));
+    expect(button("Add a step").hasAttribute("disabled")).toBe(true);
+    expect(button("Remove step 1").hasAttribute("disabled")).toBe(false);
+    cleanup();
+
+    renderBuilder();
+    expect(button("Add a step").hasAttribute("disabled")).toBe(false);
+    expect(button("Remove step 1").hasAttribute("disabled")).toBe(true);
+    expect(button("Remove step 2").hasAttribute("disabled")).toBe(true);
+  });
+
+  it("removes a step and moves focus to the step that took its place, or to Add after the last", async () => {
+    const { user } = renderBuilder(stateWith(wire([{ path: "/a" }, { path: "/b" }, { path: "/c" }, { path: "/d" }])));
+
+    await user.click(button("Remove step 2"));
+    expect(paths()).toEqual(["/a", "/c", "/d"]);
+    expect(document.activeElement).toBe(within(step(2)).getByLabelText("Step type"));
+    expect(announced()).toBe("Step 2 removed.");
+
+    await user.click(button("Remove step 3"));
+    expect(paths()).toEqual(["/a", "/c"]);
+    expect(document.activeElement).toBe(button("Add a step"));
+  });
+
+  it("moves a step up and down, keeping focus on the moved step, and writes the new order", async () => {
+    const { picked, user } = renderBuilder(stateWith(threeSteps));
+    expect(button("Move step 1 up").hasAttribute("disabled")).toBe(true);
+    expect(button("Move step 3 down").hasAttribute("disabled")).toBe(true);
+
+    await user.click(button("Move step 3 up"));
+    expect(paths()).toEqual(["/a", "/c", "/b"]);
+    expect(document.activeElement).toBe(button("Move step 2 up"));
+    expect(announced()).toBe("Step 3 moved to step 2.");
+
+    await user.keyboard("{Enter}");
+    expect(paths()).toEqual(["/c", "/a", "/b"]);
+    expect(document.activeElement).toBe(button("Move step 1 down"));
+
+    await user.click(button("Move step 2 down"));
+    expect(paths()).toEqual(["/c", "/b", "/a"]);
+    expect(document.activeElement).toBe(button("Move step 3 up"));
+
+    await user.click(showFunnel());
+    expect(picked.at(-1)?.steps).toBe(wire([{ path: "/c" }, { path: "/b" }, { path: "/a" }]));
   });
 });
