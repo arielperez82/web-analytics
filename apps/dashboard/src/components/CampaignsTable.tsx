@@ -37,6 +37,7 @@ export const CampaignsTable = ({
   onChange,
   limit = 10,
   detail = false,
+  seeAll = true,
   onMore,
 }: {
   state: DashboardState;
@@ -45,6 +46,7 @@ export const CampaignsTable = ({
   onChange: (next: DashboardState) => void;
   limit?: number;
   detail?: boolean;
+  seeAll?: boolean;
   onMore?: () => void;
 }) => {
   const [search, setSearch] = useState("");
@@ -161,7 +163,7 @@ export const CampaignsTable = ({
       {onMore && rows.length >= limit && (
         <button onClick={onMore}>Show more</button>
       )}
-      {!detail && (
+      {!detail && seeAll && (
         <Link className="see-all" href={hrefFor("/reports/campaigns", state)}>
           See all
         </Link>

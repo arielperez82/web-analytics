@@ -106,6 +106,13 @@ describe("CampaignsTable", () => {
     expect(screen.queryByRole("link", { name: "See all" })).toBeNull();
   });
 
+  it("leaves See all off a widget whose full report would not narrow to the same sessions", async () => {
+    renderTable({ seeAll: false });
+
+    await screen.findByText("google");
+    expect(screen.queryByRole("link", { name: "See all" })).toBeNull();
+  });
+
   it("searches the full report and sends the text to the API", async () => {
     const user = userEvent.setup();
     const { api } = renderTable({ detail: true });

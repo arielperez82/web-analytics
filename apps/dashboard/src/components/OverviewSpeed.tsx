@@ -16,10 +16,12 @@ export const OverviewSpeed = ({
   state,
   params,
   comparison,
+  seeAll = true,
 }: {
   state: DashboardState;
   params: QueryParams;
   comparison?: ComparisonParams;
+  seeAll?: boolean;
 }) => {
   const vitals = useEndpoint<Row>("web_vitals_current", vitalsScope(params, comparison));
   const shown = orderVitals((vitals.data ?? []).filter((row) => OVERVIEW_VITALS.includes(String(row.metric_name))));
@@ -47,7 +49,7 @@ export const OverviewSpeed = ({
           </li>
         ))}
       </ul>
-      <Link className="see-all" href={hrefFor("/speed", state)}>See all</Link>
+      {seeAll && <Link className="see-all" href={hrefFor("/speed", state)}>See all</Link>}
     </Panel>
   );
 };
