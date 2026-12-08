@@ -1,0 +1,143 @@
+import { describe, expect, it } from "vitest";
+
+import { type ConversionFlowRow, layoutConversionFlow } from "./conversion-flow-layout";
+
+type Flow = readonly [from: string, to: string, sessions: number];
+
+const STEP_SESSIONS: Readonly<Record<string, number>> = {
+  "(entry)@3": 3,
+  "/home@2": 2,
+  "(other)@2": 1,
+  "/pricing@1": 2,
+  "/blog@1": 1,
+  "(goal)@0": 3,
+};
+
+const flowRow = ([from, to, sessions]: Flow): ConversionFlowRow => {
+  const [fromStep = "", fromColumn = ""] = from.split("@");
+  const [toStep = "", toColumn = ""] = to.split("@");
+  return {
+    from_column: Number(fromColumn),
+    from_step: fromStep,
+    to_column: Number(toColumn),
+    to_step: toStep,
+    sessions,
+    share_percent: sessions * 11,
+    from_sessions: STEP_SESSIONS[from] ?? 0,
+    from_share_percent: (STEP_SESSIONS[from] ?? 0) * 11,
+    to_sessions: STEP_SESSIONS[to] ?? 0,
+    to_share_percent: (STEP_SESSIONS[to] ?? 0) * 11,
+    conversions: 3,
+  };
+};
+
+const ROWS: readonly ConversionFlowRow[] = (
+  [
+    ["(entry)@3", "/home@2", 2],
+    ["(entry)@3", "(other)@2", 1],
+    ["/home@2", "/pricing@1", 2],
+    ["(other)@2", "/blog@1", 1],
+    ["/pricing@1", "(goal)@0", 2],
+    ["/blog@1", "(goal)@0", 1],
+  ] satisfies readonly Flow[]
+).map(flowRow);
+
+const SIZE = { width: 800, height: 400 };
+
+const nodeOf = (layout: ReturnType<typeof layoutConversionFlow>, id: string) => {
+  const node = layout.nodes.find((candidate) => candidate.id === id);
+  if (node === undefined) throw new Error(`no node ${id}`);
+  return node;
+};
+
+const heightOf = (node: { readonly y0: number; readonly y1: number }) => node.y1 - node.y0;
+
+describe("layoutConversionFlow", () => {
+  it("draws each step once, in its column counted back from the goal, the goal at the right edge", () => {
+    const layout = layoutConversionFlow(ROWS, SIZE);
+
+    expect(layout.nodes.map((node) => node.id).toSorted()).toEqual(Object.keys(STEP_SESSIONS).toSorted());
+    const xOf = (id: string) => nodeOf(layout, id).x0;
+    expect(xOf("(entry)@3")).toBe(0);
+    expect(xOf("/home@2")).toBe(xOf("(other)@2"));
+    expect(xOf("/pricing@1")).toBe(xOf("/blog@1"));
+    expect([xOf("(entry)@3"), xOf("/home@2"), xOf("/pricing@1"), xOf("(goal)@0")]).toEqual(
+      [xOf("(entry)@3"), xOf("/home@2"), xOf("/pricing@1"), xOf("(goal)@0")].toSorted((a, b) => a - b),
+    );
+    expect(nodeOf(layout, "(goal)@0").x1).toBe(SIZE.width);
+  });
+
+  it("puts the first column at the left edge even when the deepest step is not entry", () => {
+    const layout = layoutConversionFlow([flowRow(["(earlier)@2", "/a@1", 1]), flowRow(["/a@1", "(goal)@0", 1])], SIZE);
+
+    expect(nodeOf(layout, "(earlier)@2").x0).toBe(0);
+    expect(nodeOf(layout, "(goal)@0").x1).toBe(SIZE.width);
+  });
+
+  it("carries the API's sessions and shares onto every step and flow, unchanged", () => {
+    const layout = layoutConversionFlow(ROWS, SIZE);
+
+    expect(nodeOf(layout, "/home@2")).toMatchObject({ step: "/home", column: 2, sessions: 2, sharePercent: 22 });
+    expect(nodeOf(layout, "(goal)@0")).toMatchObject({ step: "(goal)", column: 0, sessions: 3, sharePercent: 33 });
+    expect(layout.links.map((link) => [link.source.id, link.target.id, link.sessions, link.sharePercent])).toEqual([
+      ["(entry)@3", "/home@2", 2, 22],
+      ["(entry)@3", "(other)@2", 1, 11],
+      ["/home@2", "/pricing@1", 2, 22],
+      ["(other)@2", "/blog@1", 1, 11],
+      ["/pricing@1", "(goal)@0", 2, 22],
+      ["/blog@1", "(goal)@0", 1, 11],
+    ]);
+  });
+
+  it("sizes steps and flows in proportion to their sessions", () => {
+    const layout = layoutConversionFlow(ROWS, SIZE);
+
+    expect(heightOf(nodeOf(layout, "/home@2"))).toBeCloseTo(2 * heightOf(nodeOf(layout, "(other)@2")));
+    expect(heightOf(nodeOf(layout, "(goal)@0"))).toBeCloseTo(3 * heightOf(nodeOf(layout, "/blog@1")));
+    const [wide, narrow] = layout.links;
+    expect(wide?.width).toBeCloseTo(2 * (narrow?.width ?? 0));
+    expect(wide?.path).toMatch(/^M[\d.]+,[\d.]+C/);
+  });
+
+  it("stacks each column busiest page first, then (other), then where sessions began", () => {
+    const layout = layoutConversionFlow(
+      [
+        flowRow(["(entry)@2", "/b@1", 1]),
+        flowRow(["(earlier)@2", "/a@1", 1]),
+        flowRow(["(other)@2", "/a@1", 1]),
+        flowRow(["/z@2", "/a@1", 1]),
+        flowRow(["/y@2", "/a@1", 3]),
+        flowRow(["/a@1", "(goal)@0", 6]),
+        flowRow(["/b@1", "(goal)@0", 1]),
+      ].map((row) => ({ ...row, from_sessions: row.sessions })),
+      SIZE,
+    );
+    const column = layout.nodes
+      .filter((node) => node.column === 2)
+      .toSorted((a, b) => a.y0 - b.y0)
+      .map((node) => node.step);
+
+    expect(column).toEqual(["/y", "/z", "(other)", "(earlier)", "(entry)"]);
+  });
+
+  it("places each label beside its step, on the left of the goal and on the right of the others", () => {
+    const layout = layoutConversionFlow(ROWS, SIZE);
+    const goal = nodeOf(layout, "(goal)@0");
+    const home = nodeOf(layout, "/home@2");
+
+    expect(goal.label).toEqual({ x: goal.x0 - 6, y: (goal.y0 + goal.y1) / 2, anchor: "end" });
+    expect(home.label).toEqual({ x: home.x1 + 6, y: (home.y0 + home.y1) / 2, anchor: "start" });
+  });
+
+  it("leaves the API's rows as they were", () => {
+    const rows = ROWS.map((row) => ({ ...row }));
+
+    layoutConversionFlow(rows, SIZE);
+
+    expect(rows).toEqual(ROWS);
+  });
+
+  it("has nothing to draw without flows", () => {
+    expect(layoutConversionFlow([], SIZE)).toEqual({ nodes: [], links: [] });
+  });
+});
