@@ -1512,10 +1512,7 @@ ${comparedWindowSql}
     },
   });
 
-const PAGE_PATH_SQL = `CASE
-                WHEN pathname = '/' THEN pathname
-                ELSE if(endsWith(pathname, '/'), substring(pathname, 1, length(pathname) - 1), pathname)
-            END as pathname`;
+const PAGE_PATH_SQL = `${pagePathSql("pathname")} as pathname`;
 
 export const topBrowsers = rankedEndpoint({
   name: "top_browsers",
@@ -2284,11 +2281,7 @@ export const conversionSummary = defineEndpoint("conversion_summary", {
 export type ConversionSummaryParams = InferParams<typeof conversionSummary>;
 export type ConversionSummaryOutput = InferOutputRow<typeof conversionSummary>;
 
-const normalizedPath = `
-    CASE
-        WHEN pathname = '/' THEN pathname
-        ELSE if(endsWith(pathname, '/'), substring(pathname, 1, length(pathname) - 1), pathname)
-    END`;
+const normalizedPath = pagePathSql("pathname");
 
 type EdgeSpec = {
   readonly name: "entry_pages" | "exit_pages" | "next_pages" | "previous_pages";
@@ -2300,7 +2293,7 @@ type EdgeSpec = {
 };
 
 const CHOSEN_PAGE_RAW = `{{ String(pathname, description="The page to follow, e.g. /pricing; a trailing slash is ignored") }}`;
-const CHOSEN_PAGE_SQL = `if(endsWith(${CHOSEN_PAGE_RAW}, '/') AND ${CHOSEN_PAGE_RAW} != '/', substring(${CHOSEN_PAGE_RAW}, 1, length(${CHOSEN_PAGE_RAW}) - 1), ${CHOSEN_PAGE_RAW})`;
+const CHOSEN_PAGE_SQL = pagePathSql(CHOSEN_PAGE_RAW);
 
 const edgeComparingSql = "defined(include_previous_period) and include_previous_period == 'true'";
 
