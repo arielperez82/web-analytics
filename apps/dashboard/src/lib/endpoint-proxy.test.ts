@@ -386,6 +386,8 @@ describe("proxyEndpoint", () => {
       "dimensions=source%2Cmedium&search=spring&skip=10&limit=5",
       "tenant_id=acme&limit=5&skip=10&dimensions=source%2Cmedium&search=spring",
     ],
+    ["seen_page_paths", "domain=a.com&search=%2Fpri&limit=10", "tenant_id=acme&domain=a.com&limit=10&search=%2Fpri"],
+    ["seen_event_names", "domain=a.com&search=sign&limit=10", "tenant_id=acme&domain=a.com&limit=10&search=sign"],
   ])("allows %s and forwards what it reads: %s", async (endpoint, query, forwarded) => {
     const { deps, calls } = createFakeDeps();
     const result = await proxyEndpoint(request(endpoint, query), deps);
