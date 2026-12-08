@@ -191,6 +191,99 @@ describe.concurrent('conversion paths', () => {
     expect(summary(rows)).toEqual([[['(entry)', '/pricing'], 2]]);
   });
 
+  it('leads an event goal back from the page it happened on, other events being no steps', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, [
+        { page: '/pricing' },
+        { event: 'video_played' },
+        { page: '/signup' },
+        { event: 'signup_completed' },
+        { page: '/welcome' },
+      ]),
+    ]);
+
+    const rows = await pathsTo(
+      scope,
+      { goal_event: 'signup_completed' },
+      atLeast(1)
+    );
+
+    expect(summary(rows)).toEqual([[['(entry)', '/pricing', '/signup'], 1]]);
+  });
+
+  it('keeps the page an event goal happened on when both fall in the same second', async () => {
+    const scope = createScope();
+    const sessionId = crypto.randomUUID();
+    const now = new Date();
+    await ingestEvents(env, [
+      createPageHitEvent({ ...scope, pathname: '/pricing', sessionId, now }),
+      createPageHitEvent({
+        ...scope,
+        pathname: '/signup',
+        sessionId,
+        now,
+        offsetSeconds: 30,
+      }),
+      createCustomEvent({
+        ...scope,
+        action: 'signup_completed',
+        sessionId,
+        now: new Date(now.getTime() + 30_000),
+      }),
+    ]);
+
+    const rows = await pathsTo(
+      scope,
+      { goal_event: 'signup_completed' },
+      atLeast(1)
+    );
+
+    expect(summary(rows)).toEqual([[['(entry)', '/pricing', '/signup'], 1]]);
+  });
+
+  it('gives a session that converted on an event without viewing a page a path of (entry) alone', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, [{ event: 'signup_completed' }]),
+    ]);
+
+    const rows = await pathsTo(
+      scope,
+      { goal_event: 'signup_completed' },
+      atLeast(1)
+    );
+
+    expect(summary(rows)).toEqual([[['(entry)'], 1]]);
+  });
+
+  it('matches an event goal on conditions as conversions do', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...session(scope, [{ page: '/a' }, { event: 'Checkout_Paid' }]),
+      ...session(scope, [{ page: '/b' }, { event: 'checkout_failed' }]),
+      ...session(scope, [{ page: '/a' }, { event: 'checkout_done' }]),
+    ]);
+
+    const rows = await pathsTo(
+      scope,
+      {
+        goal_event_match: JSON.stringify([
+          {
+            op: 'starts_with',
+            values: ['checkout_'],
+            not: false,
+            ignore_case: true,
+          },
+          { op: 'contains', values: ['failed'], not: true, ignore_case: false },
+        ]),
+      },
+      atLeast(1)
+    );
+
+    expect(summary(rows)).toEqual([[['(entry)', '/a'], 2]]);
+  });
+
   it.each(['0', '6', '-1'])('refuses a depth of %s', async depth => {
     const scope = createScope();
 
