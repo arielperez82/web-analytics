@@ -9,6 +9,7 @@ import { useEndpoint } from "@/lib/use-endpoint";
 import type { ComparisonParams, QueryParams } from "@/lib/use-dashboard-state";
 
 import { ChangeBadge } from "./ChangeBadge";
+import { FunnelBuilder } from "./FunnelBuilder";
 import { RowLabel } from "./ranked-cells";
 import { fmt, Panel, type Row, Status } from "./ui";
 
@@ -16,11 +17,13 @@ const TITLE = "Sessions reaching each step";
 
 const EXAMPLE_STEPS: readonly FunnelStep[] = [{ path: "/" }, { path: "/pricing" }, { event: "signup" }];
 
-type FunnelReportProps = {
+type FunnelOutcomeProps = {
   readonly state: DashboardState;
   readonly params: QueryParams;
   readonly comparison?: ComparisonParams;
 };
+
+type FunnelReportProps = FunnelOutcomeProps & { readonly onChange: (next: DashboardState) => void };
 
 const isNumber = (value: Row[string] | undefined): value is number => typeof value === "number";
 
@@ -89,13 +92,13 @@ const FunnelResult = ({ steps, params, comparison }: { steps: readonly FunnelSte
   );
 };
 
-export const FunnelReport = ({ state, params, comparison }: FunnelReportProps) => {
+const FunnelOutcome = ({ state, params, comparison }: FunnelOutcomeProps) => {
   if (state.steps === undefined)
     return (
       <Panel title={TITLE}>
         <p className="muted">
-          A funnel counts the sessions that reach each step in order. Steps come from the address bar for now.{" "}
-          <Link href={hrefFor("/funnels", { ...state, steps: funnelStepsParam(EXAMPLE_STEPS) })}>Open an example funnel</Link>
+          A funnel counts the sessions that reach each step in order. Build one above, or{" "}
+          <Link href={hrefFor("/funnels", { ...state, steps: funnelStepsParam(EXAMPLE_STEPS) })}>open an example funnel</Link>.
         </p>
       </Panel>
     );
@@ -110,3 +113,10 @@ export const FunnelReport = ({ state, params, comparison }: FunnelReportProps) =
     );
   return <FunnelResult key={`${funnelStepsParam(steps)}|${comparison?.compare ?? ""}`} steps={steps} params={params} comparison={comparison} />;
 };
+
+export const FunnelReport = ({ onChange, ...outcome }: FunnelReportProps) => (
+  <>
+    <FunnelBuilder state={outcome.state} onChange={onChange} />
+    <FunnelOutcome {...outcome} />
+  </>
+);
