@@ -65,3 +65,10 @@ table.edge-pages td.rate .ds-badge{display:flex;justify-content:flex-end;margin-
 table.edge-pages td.label{min-width:5.5rem}
 .funnel{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:12px;list-style:none;margin:14px 0 0;padding:0}.funnel li{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;overflow-wrap:anywhere}.funnel-track{display:flex;align-items:flex-end;height:180px;border-bottom:1px solid var(--line)}.funnel-bar{width:100%;background:var(--accent);opacity:.8;border-radius:3px 3px 0 0}.funnel-label{display:flex;min-width:0;margin-top:4px;font-weight:500}.funnel-label .text{padding-left:0}.funnel-label .text-tail{flex:0 1 auto;min-width:0;overflow:hidden}.funnel strong{font-size:18px;text-align:left}.funnel small{color:var(--muted)}.funnel .ds-badge{align-self:flex-start;font-size:11px;white-space:nowrap}
 @media (max-width:600px){.funnel{gap:4px}.funnel-track{height:120px}.funnel strong{font-size:14px}.funnel .ds-badge{white-space:normal}}
+.builder{display:flex;flex-direction:column;gap:12px;min-width:0}.builder-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}.builder-steps>li{min-width:0}
+.builder fieldset{min-width:0;margin:0;border:1px solid var(--line);border-radius:9px;padding:8px 12px 12px}.builder legend{padding:0 4px;font-size:13px;font-weight:600}
+.builder-step,.builder-condition{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end}.builder-condition{width:100%}
+.builder-field{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;color:var(--muted)}.builder-field>input,.builder-field>select{width:100%;min-width:0;color:var(--text)}
+.builder .builder-grow{flex:1 1 12rem}.builder-check{display:flex;align-items:center;gap:6px}
+.builder-conditions{flex:1 1 100%;display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}.builder-conditions .hint{margin:0}
+.builder-step-actions,.builder-actions{display:flex;flex-wrap:wrap;gap:8px}.builder-step-actions{margin-left:auto}

@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
 
 import { Button } from "@/ds/Button";
 import type { DashboardState } from "@/lib/dashboard-state";
@@ -39,9 +39,16 @@ const isKind = (value: string): value is StepKind => KINDS.some((entry) => entry
 
 const isOperator = (value: string): value is MatchOperator => MATCH_OPERATORS.some((entry) => entry.operator === value);
 
-type Control = "kind" | "up" | "down" | "operator" | "add-condition";
+type Control = "kind" | "path" | "event" | "up" | "down" | "operator" | "values" | "add-condition";
 
 type IdOf = (key: number, control: Control) => string;
+
+const Field = ({ id, label, grow = false, children }: { readonly id: string; readonly label: string; readonly grow?: boolean; readonly children: ReactNode }) => (
+  <div className={grow ? "builder-field builder-grow" : "builder-field"}>
+    <label htmlFor={id}>{label}</label>
+    {children}
+  </div>
+);
 
 type ConditionFieldsProps = {
   readonly condition: DraftCondition;
@@ -59,8 +66,7 @@ const ConditionFields = ({ condition, number, removable, idOf, onChange, onRemov
       <input type="checkbox" checked={condition.not} onChange={(event) => onChange({ not: event.target.checked })} />
       Not
     </label>
-    <label>
-      Match
+    <Field id={idOf(condition.key, "operator")} label="Match">
       <select
         id={idOf(condition.key, "operator")}
         value={condition.operator}
@@ -72,16 +78,16 @@ const ConditionFields = ({ condition, number, removable, idOf, onChange, onRemov
           </option>
         ))}
       </select>
-    </label>
-    <label className="builder-grow">
-      Values
+    </Field>
+    <Field id={idOf(condition.key, "values")} label="Values" grow>
       <input
+        id={idOf(condition.key, "values")}
         value={condition.values}
         placeholder="signup_, register_"
         spellCheck={false}
         onChange={(event) => onChange({ values: event.target.value })}
       />
-    </label>
+    </Field>
     <label className="builder-check">
       <input type="checkbox" checked={condition.ignoreCase} onChange={(event) => onChange({ ignoreCase: event.target.checked })} />
       Any case
@@ -135,8 +141,7 @@ type StepFieldsProps = {
 const StepFields = ({ step, number, count, removable, idOf, onChange, onMove, onRemove, conditions }: StepFieldsProps) => (
   <fieldset className="builder-step">
     <legend>Step {number}</legend>
-    <label>
-      Step type
+    <Field id={idOf(step.key, "kind")} label="Step type">
       <select
         id={idOf(step.key, "kind")}
         value={step.kind}
@@ -148,18 +153,28 @@ const StepFields = ({ step, number, count, removable, idOf, onChange, onMove, on
           </option>
         ))}
       </select>
-    </label>
+    </Field>
     {step.kind === "path" && (
-      <label>
-        Page path
-        <input value={step.path} placeholder="/pricing" spellCheck={false} onChange={(event) => onChange({ path: event.target.value })} />
-      </label>
+      <Field id={idOf(step.key, "path")} label="Page path" grow>
+        <input
+          id={idOf(step.key, "path")}
+          value={step.path}
+          placeholder="/pricing"
+          spellCheck={false}
+          onChange={(event) => onChange({ path: event.target.value })}
+        />
+      </Field>
     )}
     {step.kind === "event" && (
-      <label>
-        Event name
-        <input value={step.event} placeholder="signup" spellCheck={false} onChange={(event) => onChange({ event: event.target.value })} />
-      </label>
+      <Field id={idOf(step.key, "event")} label="Event name" grow>
+        <input
+          id={idOf(step.key, "event")}
+          value={step.event}
+          placeholder="signup"
+          spellCheck={false}
+          onChange={(event) => onChange({ event: event.target.value })}
+        />
+      </Field>
     )}
     {step.kind === "events" && <Conditions step={step} idOf={idOf} {...conditions} />}
     <div className="builder-step-actions">

@@ -222,4 +222,14 @@ describe("FunnelBuilder", () => {
     expect(within(step(1)).getAllByRole("group", { name: /^Condition \d$/ })).toHaveLength(MAX_CONDITIONS);
     expect(conditionButton("Add a condition").hasAttribute("disabled")).toBe(true);
   });
+
+  it("names every field by its label alone, not by the choices inside it", () => {
+    renderBuilder(stateWith(wire([{ path: "/" }, { events: [paid] }])));
+
+    expect(within(step(1)).getByRole("combobox", { name: "Step type" })).toBeTruthy();
+    expect(within(step(1)).getByRole("textbox", { name: "Page path" })).toBeTruthy();
+    expect(within(step(2)).getByRole("combobox", { name: "Step type" })).toBeTruthy();
+    expect(within(step(2)).getByRole("combobox", { name: "Match" })).toBeTruthy();
+    expect(within(step(2)).getByRole("textbox", { name: "Values" })).toBeTruthy();
+  });
 });
