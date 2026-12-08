@@ -1,9 +1,15 @@
 import { describe, expect, inject, it } from 'vitest';
 
 import {
+  CONVERSION_FLOW_MAX_PAGES_PER_STEP,
+  CONVERSION_FLOW_PAGES_PER_STEP,
+} from '../../apps/tinybird/src/endpoints';
+import {
   type AnalyticsEventRow,
   createPageHitEvent,
+  createRivalTenant,
   createScope,
+  createSiblingSite,
   type Scope,
 } from '../../testing/tinybird/helpers/factories';
 import { pipeRows } from '../../testing/tinybird/helpers/pipe-rows';
@@ -31,9 +37,10 @@ const THANKS: Goal = { goal_path: '/thanks' };
 describe.concurrent('conversion flows', () => {
   const env = inject('tinybird');
 
-  const visit = (
+  const visitAs = (
     scope: Scope,
-    ...paths: readonly string[]
+    userAgent: string | undefined,
+    paths: readonly string[]
   ): readonly AnalyticsEventRow[] => {
     const sessionId = crypto.randomUUID();
     return paths.map((pathname, index) =>
@@ -42,9 +49,13 @@ describe.concurrent('conversion flows', () => {
         pathname,
         sessionId,
         offsetSeconds: index * 30,
+        ...(userAgent === undefined ? {} : { userAgent }),
       })
     );
   };
+
+  const visit = (scope: Scope, ...paths: readonly string[]) =>
+    visitAs(scope, undefined, paths);
 
   const times = (
     count: number,
@@ -160,5 +171,108 @@ describe.concurrent('conversion flows', () => {
     expect(
       rows.find(row => row.to_step === '(other)' && row.to_column === 1)
     ).toMatchObject({ to_sessions: 2, from_sessions: 2 });
+  });
+  it('keeps six pages a column by default and at most ten when asked', async () => {
+    const scope = createScope();
+    const pagesBeforeGoal = Array.from(
+      { length: CONVERSION_FLOW_MAX_PAGES_PER_STEP + 1 },
+      (_, index) => `/p${String(index).padStart(2, '0')}`
+    );
+    await ingestEvents(env, [
+      ...pagesBeforeGoal.flatMap(page => visit(scope, page, '/thanks')),
+    ]);
+    const intoGoal = (rows: readonly FlowRow[]) =>
+      rows.filter(row => row.to_step === '(goal)').map(row => row.from_step);
+
+    const byDefault = await flowsTo(scope, THANKS, atLeast(14));
+    const most = await flowsTo(scope, THANKS, atLeast(22), {
+      pages_per_step: String(CONVERSION_FLOW_MAX_PAGES_PER_STEP),
+    });
+
+    expect(CONVERSION_FLOW_PAGES_PER_STEP).toBe(6);
+    expect(intoGoal(byDefault)).toEqual([
+      '(other)',
+      ...pagesBeforeGoal.slice(0, CONVERSION_FLOW_PAGES_PER_STEP),
+    ]);
+    expect(intoGoal(most)).toEqual([
+      '(other)',
+      ...pagesBeforeGoal.slice(0, CONVERSION_FLOW_MAX_PAGES_PER_STEP),
+    ]);
+  });
+
+  it('follows as many pages back as the depth asked for, and a session that landed on the goal from its entry', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...visit(scope, '/a', '/b', '/c', '/d', '/e', '/f', '/thanks'),
+      ...visit(scope, '/thanks'),
+    ]);
+
+    const rows = await flowsTo(scope, THANKS, atLeast(7), { depth: '5' });
+
+    expect(flows(rows)).toEqual([
+      ['(earlier)@6', '/b@5', 1],
+      ['/b@5', '/c@4', 1],
+      ['/c@4', '/d@3', 1],
+      ['/d@3', '/e@2', 1],
+      ['/e@2', '/f@1', 1],
+      ['(entry)@1', '(goal)@0', 1],
+      ['/f@1', '(goal)@0', 1],
+    ]);
+  });
+
+  it('leaves bots out, and never follows another tenant or a sibling site', async () => {
+    const mine = createScope();
+    const bot =
+      'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
+    await ingestEvents(env, [
+      ...visit(mine, '/mine', '/thanks'),
+      ...visitAs(mine, bot, ['/crawler', '/thanks']),
+      ...visit(createRivalTenant(mine), '/secret', '/thanks'),
+      ...visit(createSiblingSite(mine), '/sibling', '/thanks'),
+    ]);
+    await flowsTo(mine, THANKS, atLeast(4), { include_bots: '1' });
+
+    const rows = await flowsTo(mine, THANKS, atLeast(2));
+
+    expect(flows(rows)).toEqual([
+      ['(entry)@2', '/mine@1', 1],
+      ['/mine@1', '(goal)@0', 1],
+    ]);
+  });
+
+  it('has no flows when no session converted', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [...visit(scope, '/a', '/b')]);
+
+    const rows = await pipeRows<FlowRow>(env, 'conversion_flows', {
+      tenant_id: scope.tenantId,
+      domain: scope.domain,
+      ...THANKS,
+    });
+
+    expect(rows).toEqual([]);
+  });
+
+  describe('refuses what conversion paths refuse, and a column of no pages or too many', () => {
+    const refused = (params: Record<string, string>) =>
+      pipeRows<FlowRow>(env, 'conversion_flows', {
+        tenant_id: createScope().tenantId,
+        ...params,
+      });
+
+    it.each([
+      [{}, /Give exactly one of goal_path, goal_event or goal_event_match/],
+      [{ ...THANKS, depth: '6' }, /depth must be 1 to 5/],
+      [
+        { ...THANKS, date_from: '2025-01-01', date_to: '2026-12-31' },
+        /Conversion paths cover at most 366 days/,
+      ],
+      [{ ...THANKS, pages_per_step: '0' }, /pages_per_step must be 1 to 10/],
+      [{ ...THANKS, pages_per_step: '11' }, /pages_per_step must be 1 to 10/],
+    ])('%o', async (params, message) => {
+      await expect(refused(params)).rejects.toThrow(
+        new RegExp(`failed with 400.*${message.source}`, 's')
+      );
+    });
   });
 });
