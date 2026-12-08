@@ -1,6 +1,6 @@
 "use client";
 
-import { type KeyboardEvent, useContext, useEffect } from "react";
+import { type KeyboardEvent, useContext, useEffect, useState } from "react";
 import {
   ComboBox as AriaComboBox,
   ComboBoxStateContext,
@@ -49,30 +49,47 @@ const OpenOnArrival = ({ suggestions }: { readonly suggestions: readonly string[
   return null;
 };
 
-export const ComboBox = ({ label, value, suggestions, onChange, onFocus, placeholder, className = "ds-combobox" }: ComboBoxProps) => (
-  <AriaComboBox<Suggestion>
-    className={className}
-    inputValue={value}
-    onInputChange={onChange}
-    selectedKey={suggestions.includes(value) ? value : null}
-    onSelectionChange={(key) => {
-      if (key !== null) onChange(String(key));
-    }}
-    onFocus={onFocus}
-    items={suggestions.map((id) => ({ id }))}
-    allowsCustomValue
-  >
-    <OpenOnArrival suggestions={suggestions} />
-    <Label>{label}</Label>
-    <Input placeholder={placeholder} spellCheck={false} onKeyDown={submitUnlessHighlighted} />
-    <Popover className="ds-combobox-popover" placement="bottom start" offset={4}>
-      <ListBox<Suggestion> className="ds-combobox-list">
-        {(item) => (
-          <ListBoxItem className="ds-combobox-option" id={item.id} textValue={item.id}>
-            {item.id}
-          </ListBoxItem>
-        )}
-      </ListBox>
-    </Popover>
-  </AriaComboBox>
-);
+/**
+ * Only a suggestion picked from the list is selected, and only while the text still reads it: typing a seen value
+ * does not select it, and once the text is edited, dismissing the list keeps the edit rather than the old pick.
+ */
+export const ComboBox = ({
+  label,
+  value,
+  suggestions,
+  onChange,
+  onFocus,
+  placeholder,
+  className = "ds-combobox",
+}: ComboBoxProps) => {
+  const [picked, setPicked] = useState<string | null>(null);
+  return (
+    <AriaComboBox<Suggestion>
+      className={className}
+      inputValue={value}
+      onInputChange={onChange}
+      selectedKey={picked === value ? picked : null}
+      onSelectionChange={(key) => {
+        if (key === null) return;
+        setPicked(String(key));
+        onChange(String(key));
+      }}
+      onFocus={onFocus}
+      items={suggestions.map((id) => ({ id }))}
+      allowsCustomValue
+    >
+      <OpenOnArrival suggestions={suggestions} />
+      <Label>{label}</Label>
+      <Input placeholder={placeholder} spellCheck={false} onKeyDown={submitUnlessHighlighted} />
+      <Popover className="ds-combobox-popover" placement="bottom start" offset={4}>
+        <ListBox<Suggestion> className="ds-combobox-list">
+          {(item) => (
+            <ListBoxItem className="ds-combobox-option" id={item.id} textValue={item.id}>
+              {item.id}
+            </ListBoxItem>
+          )}
+        </ListBox>
+      </Popover>
+    </AriaComboBox>
+  );
+};

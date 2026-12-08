@@ -123,4 +123,13 @@ describe("ComboBox", () => {
 
     expect(input.value).toBe("/pricing-new");
   });
+
+  it("keeps the list open on a seen value typed in full, so a longer one can still be picked", async () => {
+    const { input, user } = renderBox();
+
+    await user.type(input, "/pricing");
+
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["/pricing", "/pricing/team"]);
+    expect(screen.getAllByRole("option").map((option) => option.getAttribute("aria-selected"))).toEqual(["false", "false"]);
+  });
 });
