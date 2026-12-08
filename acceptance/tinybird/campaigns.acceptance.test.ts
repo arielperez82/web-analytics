@@ -620,8 +620,6 @@ describe.concurrent('campaigns pipe', () => {
         bar: Number(row.bar_percent),
         previousBar: Number(row.previous_bar_percent),
       }));
-    const minutesBefore = (days: number, minutes: number): Date =>
-      new Date(daysFromNow(days).getTime() - minutes * 60_000);
     const visit = (
       scope: Scope,
       utm: Readonly<Record<string, string>>,
@@ -637,20 +635,26 @@ describe.concurrent('campaigns pipe', () => {
         visit(
           scope,
           { utm_source: 'spring-ad', utm_medium: 'cpc' },
-          minutesBefore(0, 50),
+          new Date('2026-11-10T11:10:00Z'),
           session()
         ),
-        visit(scope, {}, minutesBefore(0, 5), session()),
+        visit(scope, {}, new Date('2026-11-10T11:55:00Z'), session()),
         visit(
           scope,
           { utm_source: 'winter-ad', utm_medium: 'cpc' },
-          minutesBefore(-3, 50),
+          new Date('2026-11-07T11:10:00Z'),
           session()
         ),
-        visit(scope, {}, minutesBefore(-3, 5), session()),
+        visit(scope, {}, new Date('2026-11-07T11:55:00Z'), session()),
       ]);
 
-      const rows = await comparing(scope, 4, { dimensions: 'source,medium' });
+      const rows = await comparing(scope, 4, {
+        dimensions: 'source,medium',
+        date_from: '2026-11-10',
+        date_to: '2026-11-10',
+        compare_from: '2026-11-07',
+        compare_to: '2026-11-07',
+      });
 
       expect(figures(rows)).toEqual([
         {
