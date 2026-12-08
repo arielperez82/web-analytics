@@ -2,10 +2,12 @@ import { describe, expect, inject, it } from 'vitest';
 
 import {
   type AnalyticsEventRow,
+  createCustomEvent,
   createPageHitEvent,
   createRivalTenant,
   createScope,
   createSiblingSite,
+  createWebVitalEvent,
   type Scope,
 } from '../../testing/tinybird/helpers/factories';
 import { pipeRows } from '../../testing/tinybird/helpers/pipe-rows';
@@ -13,6 +15,7 @@ import { ingestEvents } from '../../testing/tinybird/helpers/tinybird-client';
 import { waitForRow } from '../../testing/tinybird/helpers/wait-for-row';
 
 type PathRow = { pathname: string; sessions: number | string };
+type EventRow = { event: string; sessions: number | string };
 
 const DAY_MS = 86_400_000;
 const BOT_UA =
@@ -56,6 +59,40 @@ describe.concurrent('funnel step suggestions', () => {
 
   const summary = (rows: readonly PathRow[]) =>
     rows.map(row => [row.pathname, Number(row.sessions)]);
+
+  const happened = (
+    scope: Scope,
+    action: string,
+    extra: {
+      readonly sessionId?: string;
+      readonly userAgent?: string;
+      readonly daysAgo?: number;
+    } = {}
+  ): AnalyticsEventRow =>
+    createCustomEvent({
+      ...scope,
+      action,
+      ...(extra.sessionId === undefined ? {} : { sessionId: extra.sessionId }),
+      ...(extra.userAgent === undefined
+        ? {}
+        : { payload: { user_agent: extra.userAgent } }),
+      now: new Date(Date.now() - (extra.daysAgo ?? 0) * DAY_MS),
+    });
+
+  const eventsOf = (
+    scope: Scope,
+    isReady: (rows: readonly EventRow[]) => boolean,
+    params: Record<string, string> = {}
+  ) =>
+    waitForRow(
+      () =>
+        pipeRows<EventRow>(env, 'seen_event_names', {
+          tenant_id: scope.tenantId,
+          domain: scope.domain,
+          ...params,
+        }),
+      isReady
+    );
 
   it('suggests the pages a site was seen on, most sessions first, each written as a funnel step matches it', async () => {
     const scope = createScope();
@@ -174,5 +211,32 @@ describe.concurrent('funnel step suggestions', () => {
     const rows = await pathsOf(scope, r => r.length >= 2);
 
     expect(rows.map(row => row.pathname)).toEqual([longest, '/ok']);
+  });
+
+  it('suggests the events a site sent, most sessions first, leaving out page views and web vitals', async () => {
+    const scope = createScope();
+    const twice = crypto.randomUUID();
+    await ingestEvents(env, [
+      happened(scope, 'signup', { sessionId: twice }),
+      happened(scope, 'signup', { sessionId: twice }),
+      happened(scope, 'add_to_cart'),
+      happened(scope, 'add_to_cart'),
+      happened(scope, 'checkout:paid'),
+      visit(scope, '/'),
+      createWebVitalEvent({
+        ...scope,
+        name: 'LCP',
+        value: 1200,
+        pathname: '/',
+      }),
+    ]);
+
+    const rows = await eventsOf(scope, r => r.length >= 3);
+
+    expect(rows.map(row => [row.event, Number(row.sessions)])).toEqual([
+      ['add_to_cart', 2],
+      ['checkout:paid', 1],
+      ['signup', 1],
+    ]);
   });
 });

@@ -2966,3 +2966,40 @@ export const seenPagePaths = defineEndpoint("seen_page_paths", {
 
 export type SeenPagePathsParams = InferParams<typeof seenPagePaths>;
 export type SeenPagePathsOutput = InferOutputRow<typeof seenPagePaths>;
+
+/**
+ * Seen event names - the events a site sent lately, page views and web vitals aside, most sessions
+ * first, to suggest steps from.
+ */
+export const seenEventNames = defineEndpoint("seen_event_names", {
+  description: "Event names sent lately, page views and web vitals aside, most sessions first",
+  tokens: [{ token: dashboardToken, scope: "READ" }],
+  nodes: [
+    node({
+      name: "endpoint",
+      sql: `
+        SELECT
+            action AS event,
+            uniq(session_id) AS sessions
+        FROM analytics_events
+        WHERE action NOT IN ('page_hit', 'web_vital')${tenantScopeSql}
+            {% if defined(domain) %}
+            AND domain = {{ String(domain, description="Filter by domain") }}
+            {% end %}
+        GROUP BY event
+        ORDER BY sessions DESC, event ASC
+      `,
+    }),
+  ],
+  params: {
+    tenant_id: tenantParam,
+    domain: p.string().optional().describe("Filter by domain"),
+  },
+  output: {
+    event: t.string(),
+    sessions: t.uint64(),
+  },
+});
+
+export type SeenEventNamesParams = InferParams<typeof seenEventNames>;
+export type SeenEventNamesOutput = InferOutputRow<typeof seenEventNames>;
