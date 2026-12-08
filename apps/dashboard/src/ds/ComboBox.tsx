@@ -1,7 +1,15 @@
 "use client";
 
-import type { KeyboardEvent } from "react";
-import { ComboBox as AriaComboBox, Input, Label, ListBox, ListBoxItem, Popover } from "react-aria-components";
+import { type KeyboardEvent, useContext, useEffect } from "react";
+import {
+  ComboBox as AriaComboBox,
+  ComboBoxStateContext,
+  Input,
+  Label,
+  ListBox,
+  ListBoxItem,
+  Popover,
+} from "react-aria-components";
 
 export type ComboBoxProps = {
   readonly label: string;
@@ -26,6 +34,21 @@ const submitUnlessHighlighted = (event: KeyboardEvent<HTMLInputElement>) => {
   input.form?.requestSubmit();
 };
 
+/**
+ * React Aria opens the list only as the text changes, so suggestions that arrive after the typing stopped would wait
+ * for the next key. They open the list instead, unless they only repeat what is already in the field.
+ */
+const OpenOnArrival = ({ suggestions }: { readonly suggestions: readonly string[] }) => {
+  const state = useContext(ComboBoxStateContext);
+  const arrived = suggestions.join("\n");
+  useEffect(() => {
+    if (state === null || state.isOpen || !state.isFocused || arrived === "") return;
+    if (arrived.split("\n").includes(state.inputValue)) return;
+    state.open();
+  }, [arrived]);
+  return null;
+};
+
 export const ComboBox = ({ label, value, suggestions, onChange, onFocus, placeholder, className = "ds-combobox" }: ComboBoxProps) => (
   <AriaComboBox<Suggestion>
     className={className}
@@ -35,6 +58,7 @@ export const ComboBox = ({ label, value, suggestions, onChange, onFocus, placeho
     items={suggestions.map((id) => ({ id }))}
     allowsCustomValue
   >
+    <OpenOnArrival suggestions={suggestions} />
     <Label>{label}</Label>
     <Input placeholder={placeholder} spellCheck={false} onKeyDown={submitUnlessHighlighted} />
     <Popover className="ds-combobox-popover" placement="bottom start" offset={4}>

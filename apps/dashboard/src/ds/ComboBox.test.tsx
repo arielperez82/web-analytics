@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -8,25 +8,31 @@ import { ComboBox } from "./ComboBox";
 
 afterEach(cleanup);
 
-const Harness = ({ suggestions, seen }: { readonly suggestions: readonly string[]; readonly seen: string[] }) => {
+const Harness = ({ suggestions, seen }: { readonly suggestions: readonly string[] | ((value: string) => readonly string[]); readonly seen: string[] }) => {
   const [value, setValue] = useState("");
+  const [arrived, setArrived] = useState<readonly string[]>([]);
   return (
     <form onSubmit={(event) => { event.preventDefault(); seen.push(`submitted ${value}`); }}>
       <ComboBox
         label="Page path"
         value={value}
-        suggestions={suggestions}
+        suggestions={typeof suggestions === "function" ? arrived : suggestions}
         placeholder="/pricing"
         onChange={(next) => {
           seen.push(next);
           setValue(next);
         }}
       />
+      {typeof suggestions === "function" && (
+        <button type="button" onClick={() => setArrived(suggestions(value))}>
+          arrive
+        </button>
+      )}
     </form>
   );
 };
 
-const renderBox = (suggestions: readonly string[] = ["/pricing", "/pricing/team"]) => {
+const renderBox = (suggestions: readonly string[] | ((value: string) => readonly string[]) = ["/pricing", "/pricing/team"]) => {
   const seen: string[] = [];
   render(<Harness suggestions={suggestions} seen={seen} />);
   return { seen, user: userEvent.setup(), input: screen.getByRole<HTMLInputElement>("combobox", { name: "Page path" }) };
@@ -89,5 +95,21 @@ describe("ComboBox", () => {
 
     expect(input.value).toBe("/pricing");
     expect(seen).not.toContain("submitted /pricing");
+  });
+
+  it("opens on suggestions that arrive after the typing, but not on ones that only repeat what was picked", async () => {
+    const { input, user } = renderBox((value) => (value === "/pri" ? ["/pricing", "/pricing/team"] : [value]));
+    const arrive = screen.getByRole("button", { name: "arrive" });
+
+    await user.type(input, "/pri");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    fireEvent.click(arrive);
+
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["/pricing", "/pricing/team"]);
+    await user.keyboard("{ArrowDown}{Enter}");
+    fireEvent.click(arrive);
+
+    expect(input.value).toBe("/pricing");
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 });
