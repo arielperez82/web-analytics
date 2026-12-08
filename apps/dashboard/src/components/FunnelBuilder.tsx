@@ -3,6 +3,7 @@
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
 
 import { Button } from "@/ds/Button";
+import { ComboBox } from "@/ds/ComboBox";
 import type { DashboardState } from "@/lib/dashboard-state";
 import { MATCH_OPERATORS, type MatchOperator } from "@/lib/event-match";
 import {
@@ -26,8 +27,41 @@ import {
   type StepChange,
   type StepKind,
 } from "@/lib/funnel-draft";
+import { useDebounced } from "@/lib/use-debounced";
+import { useEndpoint } from "@/lib/use-endpoint";
 
-import { Panel } from "./ui";
+import { Panel, type Row } from "./ui";
+
+export type SuggestionScope = { readonly tenant_id?: string; readonly domain?: string };
+
+const SUGGESTION_PAUSE_MS = 250;
+
+type SuggestedFieldProps = {
+  readonly endpoint: "seen_page_paths" | "seen_event_names";
+  readonly column: string;
+  readonly label: string;
+  readonly value: string;
+  readonly placeholder: string;
+  readonly scope: SuggestionScope;
+  readonly onChange: (value: string) => void;
+};
+
+const SuggestedField = ({ endpoint, column, label, value, placeholder, scope, onChange }: SuggestedFieldProps) => {
+  const [used, setUsed] = useState(false);
+  const search = useDebounced(value, SUGGESTION_PAUSE_MS);
+  const { data } = useEndpoint<Row>(endpoint, { ...scope, search: search === "" ? undefined : search }, used);
+  return (
+    <ComboBox
+      className="builder-field builder-grow"
+      label={label}
+      value={value}
+      placeholder={placeholder}
+      suggestions={(data ?? []).map((row) => String(row[column] ?? ""))}
+      onChange={onChange}
+      onFocus={() => setUsed(true)}
+    />
+  );
+};
 
 const KINDS: readonly { readonly kind: StepKind; readonly label: string }[] = [
   { kind: "path", label: "Page" },
@@ -39,7 +73,7 @@ const isKind = (value: string): value is StepKind => KINDS.some((entry) => entry
 
 const isOperator = (value: string): value is MatchOperator => MATCH_OPERATORS.some((entry) => entry.operator === value);
 
-type Control = "kind" | "path" | "event" | "up" | "down" | "operator" | "values" | "add-condition";
+type Control = "kind" | "up" | "down" | "operator" | "values" | "add-condition";
 
 type IdOf = (key: number, control: Control) => string;
 
@@ -132,13 +166,14 @@ type StepFieldsProps = {
   readonly count: number;
   readonly removable: boolean;
   readonly idOf: IdOf;
+  readonly scope: SuggestionScope;
   readonly onChange: (change: StepChange) => void;
   readonly onMove: (offset: -1 | 1) => void;
   readonly onRemove: () => void;
   readonly conditions: Omit<ConditionsProps, "step" | "idOf">;
 };
 
-const StepFields = ({ step, number, count, removable, idOf, onChange, onMove, onRemove, conditions }: StepFieldsProps) => (
+const StepFields = ({ step, number, count, removable, idOf, scope, onChange, onMove, onRemove, conditions }: StepFieldsProps) => (
   <fieldset className="builder-step">
     <legend>Step {number}</legend>
     <Field id={idOf(step.key, "kind")} label="Step type">
@@ -155,26 +190,26 @@ const StepFields = ({ step, number, count, removable, idOf, onChange, onMove, on
       </select>
     </Field>
     {step.kind === "path" && (
-      <Field id={idOf(step.key, "path")} label="Page path" grow>
-        <input
-          id={idOf(step.key, "path")}
-          value={step.path}
-          placeholder="/pricing"
-          spellCheck={false}
-          onChange={(event) => onChange({ path: event.target.value })}
-        />
-      </Field>
+      <SuggestedField
+        endpoint="seen_page_paths"
+        column="pathname"
+        label="Page path"
+        value={step.path}
+        placeholder="/pricing"
+        scope={scope}
+        onChange={(path) => onChange({ path })}
+      />
     )}
     {step.kind === "event" && (
-      <Field id={idOf(step.key, "event")} label="Event name" grow>
-        <input
-          id={idOf(step.key, "event")}
-          value={step.event}
-          placeholder="signup"
-          spellCheck={false}
-          onChange={(event) => onChange({ event: event.target.value })}
-        />
-      </Field>
+      <SuggestedField
+        endpoint="seen_event_names"
+        column="event"
+        label="Event name"
+        value={step.event}
+        placeholder="signup"
+        scope={scope}
+        onChange={(event) => onChange({ event })}
+      />
     )}
     {step.kind === "events" && <Conditions step={step} idOf={idOf} {...conditions} />}
     <div className="builder-step-actions">
@@ -204,7 +239,13 @@ const follow = (seeded: Seeded, steps: string | undefined): Seeded =>
   steps === seeded.written ? { seen: steps, draft: seeded.draft, error: seeded.error } : seed(steps);
 type Announced = { readonly message: string; readonly focus: string };
 
-export const FunnelBuilder = ({ state, onChange }: { readonly state: DashboardState; readonly onChange: (next: DashboardState) => void }) => {
+type FunnelBuilderProps = {
+  readonly state: DashboardState;
+  readonly scope: SuggestionScope;
+  readonly onChange: (next: DashboardState) => void;
+};
+
+export const FunnelBuilder = ({ state, scope, onChange }: FunnelBuilderProps) => {
   const [seeded, setSeeded] = useState<Seeded>(() => seed(state.steps));
   const [announced, setAnnounced] = useState<Announced>();
   const base = useId();
@@ -267,6 +308,7 @@ export const FunnelBuilder = ({ state, onChange }: { readonly state: DashboardSt
                 count={count}
                 removable={canRemoveStep(draft)}
                 idOf={idOf}
+                scope={scope}
                 onChange={(change) => edit(changeStep(draft, step.key, change))}
                 onMove={(offset) => move(index, step.key, offset)}
                 onRemove={() => remove(index, step.key)}

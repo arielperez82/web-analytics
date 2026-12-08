@@ -1,15 +1,19 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { DashboardState } from "@/lib/dashboard-state";
 import { MAX_CONDITIONS } from "@/lib/event-match";
 import { MAX_FUNNEL_STEPS, MIN_FUNNEL_STEPS } from "@/lib/funnel-steps";
+import { type ApiRow, installFakeApi, removeFakeApi } from "@/test/fake-api";
 
 import { FunnelBuilder } from "./FunnelBuilder";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  removeFakeApi();
+});
 
 const wire = (steps: unknown): string => JSON.stringify(steps);
 
@@ -20,11 +24,31 @@ const stateWith = (steps?: string): DashboardState => ({
   ...(steps === undefined ? {} : { steps }),
 });
 
-const renderBuilder = (state: DashboardState = stateWith()) => {
-  const picked: DashboardState[] = [];
-  const view = render(<FunnelBuilder state={state} onChange={(next) => picked.push(next)} />);
-  return { picked, view, user: userEvent.setup() };
+const SCOPE = { tenant_id: "acme", domain: "a.com" };
+
+const matching =
+  (column: string, values: readonly string[]) =>
+  (query: URLSearchParams): readonly ApiRow[] =>
+    values
+      .filter((value) => value.toLowerCase().includes((query.get("search") ?? "").toLowerCase()))
+      .map((value, index) => ({ [column]: value, sessions: 90 - index }));
+
+const SEEN = {
+  seen_page_paths: matching("pathname", ["/", "/pricing", "/pricing/team", "/blog"]),
+  seen_event_names: matching("event", ["signup", "signup_started", "purchase"]),
 };
+
+const renderBuilder = (state: DashboardState = stateWith(), seen: Parameters<typeof installFakeApi>[0] = {}) => {
+  const api = installFakeApi(seen);
+  const picked: DashboardState[] = [];
+  const view = render(<FunnelBuilder state={state} scope={SCOPE} onChange={(next) => picked.push(next)} />);
+  return { api, picked, view, user: userEvent.setup() };
+};
+
+const options = async () =>
+  within(await screen.findByRole("listbox"))
+    .getAllByRole("option")
+    .map((option) => option.textContent);
 
 const builder = () => screen.getByRole("region", { name: "Build the funnel" });
 const step = (number: number) => within(builder()).getByRole("group", { name: `Step ${String(number)}` });
@@ -96,13 +120,13 @@ describe("FunnelBuilder", () => {
   it("follows steps that arrive from the address, and keeps focus after showing its own", async () => {
     const { picked, view, user } = renderBuilder(stateWith(wire([{ path: "/a" }, { path: "/b" }])));
 
-    view.rerender(<FunnelBuilder state={stateWith(wire([{ path: "/x" }, { event: "y" }]))} onChange={(next) => picked.push(next)} />);
+    view.rerender(<FunnelBuilder state={stateWith(wire([{ path: "/x" }, { event: "y" }]))} scope={SCOPE} onChange={(next) => picked.push(next)} />);
     expect(field(1, "Page path").value).toBe("/x");
     expect(field(2, "Event name").value).toBe("y");
 
     await user.click(showFunnel());
     const written = picked.at(-1) ?? stateWith();
-    view.rerender(<FunnelBuilder state={written} onChange={(next) => picked.push(next)} />);
+    view.rerender(<FunnelBuilder state={written} scope={SCOPE} onChange={(next) => picked.push(next)} />);
 
     expect(document.activeElement).toBe(showFunnel());
     expect(field(1, "Page path").value).toBe("/x");
@@ -227,7 +251,7 @@ describe("FunnelBuilder", () => {
     renderBuilder(stateWith(wire([{ path: "/" }, { events: [paid] }])));
 
     expect(within(step(1)).getByRole("combobox", { name: "Step type" })).toBeTruthy();
-    expect(within(step(1)).getByRole("textbox", { name: "Page path" })).toBeTruthy();
+    expect(within(step(1)).getByRole("combobox", { name: "Page path" })).toBeTruthy();
     expect(within(step(2)).getByRole("combobox", { name: "Step type" })).toBeTruthy();
     expect(within(step(2)).getByRole("combobox", { name: "Match" })).toBeTruthy();
     expect(within(step(2)).getByRole("textbox", { name: "Values" })).toBeTruthy();
@@ -236,7 +260,7 @@ describe("FunnelBuilder", () => {
   it("keeps the edited steps and the focused field while the address catches up with what it wrote", async () => {
     const before = stateWith(wire([{ path: "/a" }, { path: "/b" }]));
     const { picked, view, user } = renderBuilder(before);
-    const rerender = (state: DashboardState) => view.rerender(<FunnelBuilder state={state} onChange={(next) => picked.push(next)} />);
+    const rerender = (state: DashboardState) => view.rerender(<FunnelBuilder state={state} scope={SCOPE} onChange={(next) => picked.push(next)} />);
 
     await user.clear(field(1, "Page path"));
     await user.type(field(1, "Page path"), "/x{Enter}");
@@ -247,5 +271,43 @@ describe("FunnelBuilder", () => {
     rerender(picked.at(-1) ?? before);
     expect(field(1, "Page path").value).toBe("/x");
     expect(document.activeElement).toBe(typedInto);
+  });
+
+  it("suggests the pages seen on the site as a page path is typed, and takes one picked from the keyboard", async () => {
+    const { api, picked, user } = renderBuilder(stateWith(), SEEN);
+
+    await user.type(field(1, "Page path"), "/pri");
+    await waitFor(async () => expect(await options()).toEqual(["/pricing", "/pricing/team"]));
+    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    expect(field(1, "Page path").value).toBe("/pricing/team");
+
+    await user.type(field(2, "Page path"), "/brand-new{Enter}");
+
+    expect(picked.at(-1)?.steps).toBe(wire([{ path: "/pricing/team" }, { path: "/brand-new" }]));
+    const asked = api.requestsTo("seen_page_paths").at(-1);
+    expect(asked?.get("tenant_id")).toBe("acme");
+    expect(asked?.get("domain")).toBe("a.com");
+  });
+
+  it("suggests the events seen on the site as an event name is typed", async () => {
+    const { api, picked, user } = renderBuilder(stateWith(wire([{ path: "/" }, { event: "x" }])), SEEN);
+
+    await user.clear(field(2, "Event name"));
+    await user.type(field(2, "Event name"), "SIGN");
+    await waitFor(async () => expect(await options()).toEqual(["signup", "signup_started"]));
+    await user.keyboard("{ArrowDown}{Enter}{Enter}");
+
+    expect(picked.at(-1)?.steps).toBe(wire([{ path: "/" }, { event: "signup" }]));
+    expect(api.requestsTo("seen_event_names").at(-1)?.get("search")).toBe("SIGN");
+  });
+
+  it("asks for suggestions only once a field is used, and only for what was typed once typing pauses", async () => {
+    const { api, user } = renderBuilder(stateWith(), SEEN);
+    expect(api.requestsTo("seen_page_paths")).toEqual([]);
+
+    await user.type(field(1, "Page path"), "/pri");
+    await waitFor(() => expect(api.requestsTo("seen_page_paths").at(-1)?.get("search")).toBe("/pri"));
+
+    expect(api.requestsTo("seen_page_paths").map((query) => query.get("search"))).not.toContain("/p");
   });
 });

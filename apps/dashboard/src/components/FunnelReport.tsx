@@ -116,7 +116,7 @@ const FunnelOutcome = ({ state, params, comparison }: FunnelOutcomeProps) => {
 
 export const FunnelReport = ({ onChange, ...outcome }: FunnelReportProps) => (
   <>
-    <FunnelBuilder state={outcome.state} onChange={onChange} />
+    <FunnelBuilder state={outcome.state} scope={{ tenant_id: outcome.params.tenant_id, domain: outcome.params.domain }} onChange={onChange} />
     <FunnelOutcome {...outcome} />
   </>
 );
