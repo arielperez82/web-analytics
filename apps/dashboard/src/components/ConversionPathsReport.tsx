@@ -6,18 +6,15 @@ import { SegmentedControl, type SegmentedOption } from "@/ds/SegmentedControl";
 import { comparisonWords } from "@/lib/comparison-words";
 import { DEFAULT_PATH_DEPTH, MAX_PATH_DEPTH } from "@/lib/conversion-paths";
 import type { DashboardState } from "@/lib/dashboard-state";
-import { formatPercent } from "@/lib/format";
 import { describeGoal, type Goal } from "@/lib/goals";
 import type { ComparisonParams, QueryParams } from "@/lib/use-dashboard-state";
 import { useEndpoint } from "@/lib/use-endpoint";
 
 import { ConversionFlow } from "./ConversionFlow";
-import { PointsChangeBadge, presenceBadge, RowLabel } from "./ranked-cells";
+import { isPathRow, PathList, type PathRow, PathSteps } from "./PathList";
 import { fmt, Panel, Status } from "./ui";
 
 const TITLE = "Paths to conversion";
-const ENTRY_STEP = "(entry)";
-const NO_SHARE = "–";
 const PAGE_SIZE = 100;
 const MAX_ROWS = 1000;
 
@@ -26,28 +23,13 @@ const DEPTH_OPTIONS: readonly SegmentedOption<string>[] = Array.from({ length: M
   label: String(index + 1),
 }));
 
-type PathRow = {
-  readonly steps: readonly string[];
-  readonly sessions: number;
-  readonly share_percent: number | null;
+type ConversionPathRow = PathRow & {
   readonly conversions: number;
-  readonly bar_percent: number;
-  readonly share_change?: number | null;
-  readonly status?: string;
-  readonly previous_sessions?: number;
   readonly previous_conversions?: number;
 };
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const isPathRow = (value: unknown): value is PathRow =>
-  isRecord(value) &&
-  Array.isArray(value.steps) &&
-  value.steps.every((step) => typeof step === "string") &&
-  typeof value.sessions === "number" &&
-  typeof value.conversions === "number" &&
-  typeof value.bar_percent === "number";
+const isConversionPathRow = (value: unknown): value is ConversionPathRow =>
+  isPathRow(value) && "conversions" in value && typeof value.conversions === "number";
 
 type ConversionPathsReportProps = {
   readonly goals: readonly Goal[];
@@ -57,49 +39,6 @@ type ConversionPathsReportProps = {
   readonly comparison?: ComparisonParams;
   readonly onChange: (next: DashboardState) => void;
 };
-
-const PathChange = ({ row }: { row: PathRow }) =>
-  presenceBadge(row.status, row.previous_sessions) ?? (typeof row.share_change === "number" ? <PointsChangeBadge change={row.share_change} /> : null);
-
-const PathSteps = ({ steps, goal }: { steps: readonly string[]; goal: Goal }) => {
-  const fromEntry = steps[0] === ENTRY_STEP;
-  const pages = fromEntry ? steps.slice(1) : steps;
-  return (
-    <ol className="path-steps" aria-label="Steps">
-      {fromEntry ? (
-        <li className="path-edge">Entry</li>
-      ) : (
-        <li className="path-edge" aria-label="Earlier pages" title="Earlier pages">
-          …
-        </li>
-      )}
-      {pages.map((page, position) => (
-        <li key={`${String(position)}:${page}`}>
-          <RowLabel value={page} />
-        </li>
-      ))}
-      <li className="path-goal">{goal.name}</li>
-    </ol>
-  );
-};
-
-const PathList = ({ rows, goal, comparison }: { rows: readonly PathRow[]; goal: Goal; comparison?: ComparisonParams }) => (
-  <ol className="paths" aria-label="Conversion paths">
-    {rows.map((row) => (
-      <li key={row.steps.join("\u0000")}>
-        <PathSteps steps={row.steps} goal={goal} />
-        <div className="path-figures">
-          <strong className="num">{fmt(row.sessions)}</strong>
-          <span className="muted">{row.share_percent === null ? NO_SHARE : formatPercent(row.share_percent)}</span>
-          {comparison !== undefined && <PathChange row={row} />}
-        </div>
-        <div className="path-track" aria-hidden="true">
-          <div className="path-bar" data-bar style={{ width: `${String(row.bar_percent)}%` }} />
-        </div>
-      </li>
-    ))}
-  </ol>
-);
 
 const PathsResult = ({
   goal,
@@ -122,7 +61,7 @@ const PathsResult = ({
     limit: String(limit),
     include_previous_period: comparison === undefined ? undefined : "true",
   });
-  const rows = (data ?? []).filter(isPathRow);
+  const rows = (data ?? []).filter(isConversionPathRow);
   const first = rows[0];
   return (
     <>
@@ -135,7 +74,9 @@ const PathsResult = ({
           )}
         </p>
       )}
-      {rows.length > 0 && <PathList rows={rows} goal={goal} comparison={comparison} />}
+      {rows.length > 0 && (
+        <PathList rows={rows} label="Conversion paths" comparison={comparison} stepsOf={(row) => <PathSteps steps={row.steps} anchor={goal.name} anchorAt="end" />} />
+      )}
       {rows.length >= limit && limit < MAX_ROWS && (
         <button type="button" onClick={() => setLimit((current) => Math.min(current + PAGE_SIZE, MAX_ROWS))}>
           Show more
