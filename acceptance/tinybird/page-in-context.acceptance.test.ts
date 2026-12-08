@@ -251,6 +251,130 @@ describe.concurrent('a page in context', () => {
     });
   });
 
+  describe('the breakdowns', () => {
+    const CHROME_DESKTOP = 'Mozilla/5.0 (Macintosh) Chrome/120';
+    const SAFARI_IPHONE = 'Mozilla/5.0 (iPhone) Safari';
+
+    const arrival = (
+      scope: Scope,
+      pages: readonly string[],
+      from: {
+        readonly referrer: string;
+        readonly location: string;
+        readonly userAgent: string;
+        readonly now?: Date;
+      }
+    ) => {
+      const sessionId = crypto.randomUUID();
+      return pages.map((pathname, index) =>
+        createPageHitEvent({
+          ...scope,
+          pathname,
+          sessionId,
+          location: from.location,
+          userAgent: from.userAgent,
+          offsetSeconds: index * 10,
+          now: from.now,
+          ...(index === 0 ? { referrer: from.referrer } : {}),
+        })
+      );
+    };
+
+    const seedArrivals = (scope: Scope) =>
+      ingestEvents(env, [
+        ...arrival(scope, ['/pricing', '/docs'], {
+          referrer: 'https://google.com/',
+          location: 'US',
+          userAgent: CHROME_DESKTOP,
+        }),
+        ...arrival(scope, ['/home'], {
+          referrer: 'https://news.ycombinator.com/',
+          location: 'DE',
+          userAgent: SAFARI_IPHONE,
+        }),
+        ...arrival(scope, ['/blog', '/pricing/'], {
+          referrer: 'https://bing.com/',
+          location: 'FR',
+          userAgent: CHROME_DESKTOP,
+        }),
+        ...arrival(scope, ['/pricing', '/old'], {
+          referrer: 'https://duckduckgo.com/',
+          location: 'IT',
+          userAgent: CHROME_DESKTOP,
+          now: daysFromNow(-1),
+        }),
+      ]);
+
+    const labels = async (
+      pipe: string,
+      scope: Scope,
+      label: string,
+      unfiltered: number
+    ) => {
+      await waitForRow(
+        () =>
+          pipeRows<Row>(env, pipe, {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+          }),
+        rows => rows.length >= unfiltered
+      );
+      const rows = await pipeRows<Row>(env, pipe, {
+        tenant_id: scope.tenantId,
+        domain: scope.domain,
+        date_from: dayOf(0),
+        date_to: dayOf(0),
+        page: '/pricing',
+      });
+      return rows
+        .map(row => String(row[label]))
+        .filter(value => value !== '')
+        .sort((a, b) => a.localeCompare(b));
+    };
+
+    it.each([
+      ['top_sources', 'referrer', 4, ['bing.com', 'google.com']],
+      ['top_locations', 'location', 4, ['FR', 'US']],
+      ['top_devices', 'device', 2, ['desktop']],
+      ['top_browsers', 'browser', 2, ['chrome']],
+    ])(
+      '%s keeps the sessions that viewed the page',
+      async (pipe, label, unfiltered, expected) => {
+        const scope = createScope();
+        await seedArrivals(scope);
+
+        expect(await labels(pipe, scope, label, unfiltered)).toEqual(expected);
+      }
+    );
+
+    it('top_pages lists the pages the sessions that viewed the page went to, compared with the period before', async () => {
+      const scope = createScope();
+      await seedArrivals(scope);
+      await labels('top_pages', scope, 'pathname', 5);
+
+      const rows = await pipeRows<Row>(env, 'top_pages', {
+        tenant_id: scope.tenantId,
+        domain: scope.domain,
+        page: '/pricing',
+        include_previous_period: 'true',
+        ...compared,
+      });
+
+      expect(
+        rows.map(row => [
+          row.pathname,
+          Number(row.sessions),
+          Number(row.previous_sessions),
+        ])
+      ).toEqual([
+        ['/pricing', 2, 1],
+        ['/blog', 1, 0],
+        ['/docs', 1, 0],
+        ['/old', 0, 1],
+      ]);
+    });
+  });
+
   describe('the chart', () => {
     it('gives each day the views of the page and the sessions that viewed it, compared with the day before', async () => {
       const scope = createScope();

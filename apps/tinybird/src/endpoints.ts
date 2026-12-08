@@ -1397,12 +1397,31 @@ type RankedSpec<L extends string> = {
   readonly labelSql: string;
   readonly source: string;
   readonly sessionsSql: string;
+  /** The hits the materialized source keeps, as a condition on the raw hits; every hit when missing. */
+  readonly hitsKept?: string;
 };
 
+/**
+ * One period's rows of a ranked label. The materialized source has no session ids, so a session filter reads the
+ * raw hits instead, kept and counted as the source keeps and counts them.
+ */
 const periodDataSql = (
-  { label, labelSql, source, sessionsSql }: RankedSpec<string>,
+  { label, labelSql, source, sessionsSql, hitsKept }: RankedSpec<string>,
   period: "current" | "previous",
 ): string => `
+        {% if ${hasPageSql} %}
+        SELECT
+            ${labelSql},
+            uniq(session_id) as ${period}_sessions,
+            count() as ${period}_hits
+        FROM analytics_hits
+        WHERE ${withinPeriodSql("timestamp", period)}${tenantScopeSql}
+            {% if defined(domain) %}
+            AND domain = {{ String(domain, description="Filter by domain") }}
+            {% end %}${hitsKept === undefined ? "" : `
+            AND ${hitsKept}`}${crossFilters}${sessionFilterSql(withinPeriodSql("timestamp", period))}
+        GROUP BY ${label}
+        {% else %}
         SELECT
             ${labelSql},
             ${sessionsSql} as ${period}_sessions,
@@ -1413,14 +1432,15 @@ const periodDataSql = (
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Filter by domain") }}
             {% end %}${crossFilters}
-        GROUP BY ${label}`;
+        GROUP BY ${label}
+        {% end %}`;
 
 /**
  * A ranked breakdown - rows of one label ordered by most sessions, with an optional previous period.
  */
 const rankedEndpoint = <L extends string>(spec: RankedSpec<L>) =>
   defineEndpoint(spec.name, {
-    description: spec.description,
+    description: `${spec.description}. With page, only the sessions that viewed that page`,
     tokens: [{ token: dashboardToken, scope: "READ" }],
     nodes: [
       node({
@@ -1476,6 +1496,7 @@ ${comparedWindowSql}
       tenant_id: tenantParam,
       domain: p.string().optional().describe("Filter by domain"),
       ...crossFilterParams,
+      ...sessionFilterParams,
       include_previous_period: p.string().optional().describe("Include previous period"),
       skip: p.int32().optional(0).describe("Skip for pagination"),
       limit: p.int32().optional(50).describe("Limit for pagination"),
@@ -1551,6 +1572,7 @@ export const topSources = rankedEndpoint({
   labelSql: "domainWithoutWWW(referrer) as referrer",
   source: "analytics_sources_mv",
   sessionsSql: "uniqMerge(visits)",
+  hitsKept: "domainWithoutWWW(referrer) != current_domain",
 });
 
 export type TopSourcesParams = InferParams<typeof topSources>;
