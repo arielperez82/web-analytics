@@ -1,16 +1,18 @@
 import { p } from "@tinybirdco/sdk";
 
+import { tenantScopeSql } from "./tenant";
+
 const PAGE_DESCRIPTION =
   "A page in context, e.g. /pricing; a trailing slash is ignored. Counts keep that page's views and the sessions and visitors that viewed it; breakdowns keep the sessions that viewed it";
 
-const PAGE = `{{ String(page, description="${PAGE_DESCRIPTION}") }}`;
+export const PAGE_PARAM_SQL = `{{ String(page, description="${PAGE_DESCRIPTION}") }}`;
 
 /** A path as the page reports list it: one trailing slash dropped, the root kept. */
 export const pagePathSql = (path: string): string =>
   `if(endsWith(${path}, '/') AND ${path} != '/', substring(${path}, 1, length(${path}) - 1), ${path})`;
 
 /** A hit is a view of the page in context. */
-export const pageInContextSql = `${pagePathSql("pathname")} = ${pagePathSql(PAGE)}`;
+export const pageInContextSql = `${pagePathSql("pathname")} = ${pagePathSql(PAGE_PARAM_SQL)}`;
 
 /** True in a template when the request narrows to a page. */
 export const hasPageSql = "defined(page)";
@@ -19,6 +21,23 @@ export const hasPageSql = "defined(page)";
 export const pageViewsFilterSql = `
             {% if ${hasPageSql} %}
             AND ${pageInContextSql}
+            {% end %}`;
+
+/**
+ * Keeps the hits of the sessions the request narrows to: with a page, those that viewed it inside the
+ * window the caller scans. A session filter on sources, channels or campaigns would join it here.
+ */
+export const sessionFilterSql = (window: string): string => `
+            {% if ${hasPageSql} %}
+            AND (tenant_id, session_id) IN (
+                SELECT tenant_id, session_id
+                FROM analytics_hits
+                WHERE ${window}${tenantScopeSql}
+                    {% if defined(domain) %}
+                    AND domain = {{ String(domain, description="Filter by domain") }}
+                    {% end %}
+                    AND ${pageInContextSql}
+            )
             {% end %}`;
 
 export const sessionFilterParams = {

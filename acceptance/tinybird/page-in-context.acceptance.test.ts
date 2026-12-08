@@ -1,6 +1,7 @@
 import { describe, expect, inject, it } from 'vitest';
 
 import {
+  createCustomEvent,
   createPageHitEvent,
   createScope,
   type Scope,
@@ -122,6 +123,120 @@ describe.concurrent('a page in context', () => {
         known: Number(row?.known_visitors),
         anonymous: Number(row?.anonymous_visitors),
       }).toEqual({ sessions: 2, known: 1, anonymous: 1 });
+    });
+  });
+
+  describe('engagement', () => {
+    it('measures the sessions that viewed the page whole, and counts only its views as page views', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        ...visit(scope, ['/pricing', '/other', '/pricing']),
+        ...visit(scope, ['/pricing/']),
+        ...visit(scope, ['/other', '/home', '/away', '/end']),
+      ]);
+      await firstRow(
+        'engagement',
+        scope,
+        {},
+        row => Number(row.pageviews) === 8
+      );
+
+      const row = await firstRow(
+        'engagement',
+        scope,
+        { page: '/pricing' },
+        () => true
+      );
+
+      expect({
+        pageviews: Number(row?.pageviews),
+        viewsPerSession: Number(row?.views_per_session),
+        avgSessionSec: Number(row?.avg_session_sec),
+      }).toEqual({ pageviews: 3, viewsPerSession: 2, avgSessionSec: 10 });
+    });
+
+    it('gives the bounce rate of the entry pages report and the exit rate of the exit pages report for the page, in both periods', async () => {
+      const scope = createScope();
+      const yesterday = daysFromNow(-1);
+      const engaged = crypto.randomUUID();
+      const crossing = crypto.randomUUID();
+      await ingestEvents(env, [
+        ...visit(scope, ['/p', '/p']),
+        createPageHitEvent({ ...scope, pathname: '/p', sessionId: engaged }),
+        createCustomEvent({ ...scope, action: 'signup', sessionId: engaged }),
+        ...visit(scope, ['/x', '/p', '/y']),
+        ...visit(scope, ['/p']),
+        ...visit(scope, ['/p/', '/z']),
+        ...visit(scope, ['/p'], { now: yesterday }),
+        ...visit(scope, ['/p', '/q'], { now: yesterday }),
+        createPageHitEvent({
+          ...scope,
+          pathname: '/x',
+          sessionId: crossing,
+          now: yesterday,
+        }),
+        createPageHitEvent({ ...scope, pathname: '/p', sessionId: crossing }),
+      ]);
+      const compared = {
+        date_from: dayOf(0),
+        date_to: dayOf(0),
+        compare: 'previous_period',
+      };
+      const edgeRow = async (pipe: string) =>
+        (
+          await waitForRow(
+            () =>
+              pipeRows<Row>(env, pipe, {
+                tenant_id: scope.tenantId,
+                domain: scope.domain,
+                include_previous_period: 'true',
+                ...compared,
+              }),
+            rows =>
+              Number(rows.find(row => row.pathname === '/p')?.sessions) > 0
+          )
+        ).find(row => row.pathname === '/p');
+      const entry = await edgeRow('entry_pages');
+      const exit = await edgeRow('exit_pages');
+
+      const row = await firstRow(
+        'engagement',
+        scope,
+        { ...compared, page: '/p' },
+        () => true
+      );
+
+      const rates = (source: Row | undefined, rate: string) => [
+        Number(source?.[`${rate}_percent`]),
+        Number(source?.[`previous_${rate}_percent`]),
+      ];
+      expect(rates(row, 'bounce_rate')).toEqual([25, 50]);
+      expect(rates(row, 'exit_rate')).toEqual([60, 66.67]);
+      expect(rates(row, 'bounce_rate')).toEqual(rates(entry, 'bounce_rate'));
+      expect(rates(row, 'exit_rate')).toEqual(rates(exit, 'exit_rate'));
+      expect(Number(row?.exit_rate_change)).toBeCloseTo(-6.67, 2);
+    });
+
+    it('has no exit rate without a page, and no bounce rate for a page no session started on', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [...visit(scope, ['/home', '/deep'])]);
+      const overall = await firstRow(
+        'engagement',
+        scope,
+        {},
+        row => Number(row.pageviews) === 2
+      );
+
+      const deep = await firstRow(
+        'engagement',
+        scope,
+        { page: '/deep' },
+        () => true
+      );
+
+      expect(overall?.exit_rate_percent).toBeNull();
+      expect(deep?.bounce_rate_percent).toBeNull();
+      expect(Number(deep?.exit_rate_percent)).toBe(100);
     });
   });
 
