@@ -17,37 +17,56 @@ const params = { date_from: "2026-11-10", date_to: "2026-11-16", domain: "a.exam
 const comparison = { compare: "previous_period" } as const;
 
 const entryRows: readonly ApiRow[] = [
-  { pathname: "/pricing", sessions: 40, bar_percent: 100, bounce_rate_percent: 62.5 },
-  { pathname: "/blog", sessions: 20, bar_percent: 50, bounce_rate_percent: 0 },
+  { pathname: "/pricing", sessions: 40, bar_percent: 100, bounce_rate_percent: 62.5, landing_share_percent: 25 },
+  { pathname: "/blog", sessions: 20, bar_percent: 50, bounce_rate_percent: 0, landing_share_percent: 12.5 },
 ];
 
 const comparedEntryRows: readonly ApiRow[] = [
   {
     pathname: "/pricing", sessions: 40, previous_sessions: 30, sessions_change: 10, sessions_growth_percentage: 33.33,
     bar_percent: 100, previous_bar_percent: 75, status: "", bounce_rate_percent: 62.5, previous_bounce_rate_percent: 70, bounce_rate_change: -7.5,
+    landing_share_percent: 25, previous_landing_share_percent: 20, landing_share_change: 5,
   },
   {
     pathname: "/launch", sessions: 5, previous_sessions: 0, sessions_change: 5, sessions_growth_percentage: 100,
     bar_percent: 12.5, previous_bar_percent: 0, status: "new", bounce_rate_percent: 40, previous_bounce_rate_percent: null, bounce_rate_change: null,
+    landing_share_percent: 3.13, previous_landing_share_percent: 0, landing_share_change: 3.13,
   },
   {
     pathname: "/old", sessions: 0, previous_sessions: 9, sessions_change: -9, sessions_growth_percentage: -100,
     bar_percent: 0, previous_bar_percent: 22.5, status: "gone", bounce_rate_percent: null, previous_bounce_rate_percent: 50, bounce_rate_change: null,
+    landing_share_percent: 0, previous_landing_share_percent: 6, landing_share_change: -6,
   },
 ];
 
 const exitRows: readonly ApiRow[] = [{ pathname: "/checkout", sessions: 12, bar_percent: 100, exit_rate_percent: 66.67 }];
 
 describe("EdgePagesTable", () => {
-  it("lists entry pages with sessions and the bounce rate the API computed", async () => {
+  it("lists entry pages with sessions, their share of all sessions and the bounce rate the API computed", async () => {
     const api = installFakeApi({ entry_pages: entryRows });
     render(<EdgePagesTable edge="entry" state={state} params={params} />);
 
     await screen.findByText("/pricing");
     expect(api.requestsTo("entry_pages")).toHaveLength(1);
-    expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Entry page", "Sessions", "Bounce rate"]);
+    expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+      "Entry page",
+      "Sessions",
+      "Landing share",
+      "Bounce rate",
+    ]);
     const row = screen.getByText("/pricing").closest("tr") as HTMLElement;
-    expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["/pricing", "40", "62.5%"]);
+    expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["/pricing", "40", "25%", "62.5%"]);
+  });
+
+  it("shows each entry page's landing share change in points, where a higher share is better", async () => {
+    installFakeApi({ entry_pages: comparedEntryRows });
+    render(<EdgePagesTable edge="entry" state={state} params={params} comparison={comparison} />);
+
+    const row = (await screen.findByText("/pricing")).closest("tr") as HTMLElement;
+    expect(within(row).getAllByRole("cell")[2]?.textContent).toContain("25%");
+    expect(within(row).getByText("+5 pp").closest(".ds-badge")?.getAttribute("data-tone")).toBe("good");
+    const gone = screen.getByText("/old").closest("tr") as HTMLElement;
+    expect(within(gone).getAllByRole("cell")[2]?.textContent).toContain("0%");
   });
 
   it("lists exit pages with exits and the exit rate", async () => {
@@ -84,10 +103,10 @@ describe("EdgePagesTable", () => {
 
     const fresh = (await screen.findByText("/launch")).closest("tr") as HTMLElement;
     expect(within(fresh).getByText("New")).toBeTruthy();
-    expect(within(fresh).queryByText(/pp$/)).toBeNull();
+    expect(within(fresh).getAllByRole("cell")[3]?.querySelector(".ds-badge")).toBeNull();
     const gone = screen.getByText("/old").closest("tr") as HTMLElement;
     expect(within(gone).getByText(/Gone/)).toBeTruthy();
-    expect(within(gone).getAllByRole("cell")[2]?.textContent).toBe("–");
+    expect(within(gone).getAllByRole("cell")[3]?.textContent).toBe("–");
   });
 
   it("sizes the bars from the percentages the API gives, both periods", async () => {
@@ -104,7 +123,7 @@ describe("EdgePagesTable", () => {
     render(<EdgePagesTable edge="entry" state={state} params={params} />);
 
     const row = (await screen.findByText("/blog")).closest("tr") as HTMLElement;
-    expect(within(row).getAllByRole("cell")[2]?.textContent).toBe("0%");
+    expect(within(row).getAllByRole("cell")[3]?.textContent).toBe("0%");
   });
 
   it("marks a lower bounce rate good and a higher one bad", async () => {
@@ -118,7 +137,7 @@ describe("EdgePagesTable", () => {
 
     const tone = async (path: string) => {
       const row = (await screen.findByText(path)).closest("tr") as HTMLElement;
-      return within(row).getByText(/pp$/).closest(".ds-badge")?.getAttribute("data-tone");
+      return within(row).getAllByRole("cell")[3]?.querySelector(".ds-badge")?.getAttribute("data-tone");
     };
     expect(await tone("/better")).toBe("good");
     expect(await tone("/worse")).toBe("bad");

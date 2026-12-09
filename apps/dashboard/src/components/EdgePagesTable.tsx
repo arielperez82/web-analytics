@@ -14,12 +14,28 @@ import { fmt, Panel, type Row, Status } from "./ui";
 
 export type Edge = "entry" | "exit" | "next" | "previous";
 
-const EDGES = {
-  entry: { endpoint: "entry_pages", slug: "entry-pages", heading: "Entry pages", label: "Entry page", count: "Sessions", rate: "Bounce rate", rateKey: "bounce_rate" },
+type EdgeSpec = {
+  readonly endpoint: string;
+  readonly slug: string;
+  readonly heading: string;
+  readonly label: string;
+  readonly count: string;
+  readonly rate: string;
+  readonly rateKey: string;
+  readonly share?: { readonly label: string; readonly key: string };
+};
+
+const EDGES: Readonly<Record<Edge, EdgeSpec>> = {
+  entry: {
+    endpoint: "entry_pages", slug: "entry-pages", heading: "Entry pages", label: "Entry page", count: "Sessions", rate: "Bounce rate", rateKey: "bounce_rate",
+    share: { label: "Landing share", key: "landing_share" },
+  },
   exit: { endpoint: "exit_pages", slug: "exit-pages", heading: "Exit pages", label: "Exit page", count: "Exits", rate: "Exit rate", rateKey: "exit_rate" },
   next: { endpoint: "next_pages", slug: "paths", heading: "Next pages", label: "Next page", count: "Sessions", rate: "Share", rateKey: "share" },
   previous: { endpoint: "previous_pages", slug: "paths", heading: "Previous pages", label: "Previous page", count: "Sessions", rate: "Share", rateKey: "share" },
-} as const;
+};
+
+const percentOf = (value: unknown) => (value === null || value === undefined ? NO_RATE : formatPercent(Number(value)));
 
 const FOLLOWS_A_PAGE: readonly Edge[] = ["next", "previous"];
 
@@ -52,11 +68,11 @@ export const EdgePagesTable = ({
     include_previous_period: comparing ? "true" : undefined,
   });
   const rows = data ?? [];
-  const rateChange = (row: Row) => {
-    const change = row[`${spec.rateKey}_change`];
+  const pointsChange = (row: Row, key: string, higherIsBetter: boolean) => {
+    const change = row[`${key}_change`];
     if (comparison === undefined || change === null || change === undefined) return null;
     if (FOLLOWS_A_PAGE.includes(edge)) return <PointsChangeBadge change={Number(change)} />;
-    return <ChangeBadge change={Number(change)} higherIsBetter={false} amount={spokenSignedPoints} against={comparison.compare} />;
+    return <ChangeBadge change={Number(change)} higherIsBetter={higherIsBetter} amount={spokenSignedPoints} against={comparison.compare} />;
   };
   return (
     <Panel title={spec.heading}>
@@ -67,6 +83,7 @@ export const EdgePagesTable = ({
             <tr>
               <th>{spec.label}</th>
               <th className="num">{spec.count}</th>
+              {spec.share && <th className="num">{spec.share.label}</th>}
               <th className="num">{spec.rate}</th>
               {comparison !== undefined && <th className="num">vs {comparisonWords(comparison.compare)}</th>}
             </tr>
@@ -74,7 +91,6 @@ export const EdgePagesTable = ({
           <tbody>
             {rows.map((row) => {
               const pathname = String(row.pathname ?? "");
-              const rate = row[`${spec.rateKey}_percent`];
               return (
                 <tr key={pathname}>
                   <td className="label">
@@ -84,9 +100,15 @@ export const EdgePagesTable = ({
                     {comparison !== undefined && <span className="ds-sr">{comparisonTitle(comparison.compare)}: {fmt(row.previous_sessions)} {spec.count.toLowerCase()}</span>}
                   </td>
                   <td className="num">{fmt(row.sessions)}</td>
+                  {spec.share && (
+                    <td className="num rate">
+                      {percentOf(row[`${spec.share.key}_percent`])}
+                      {pointsChange(row, spec.share.key, true)}
+                    </td>
+                  )}
                   <td className="num rate">
-                    {rate === null || rate === undefined ? NO_RATE : formatPercent(Number(rate))}
-                    {rateChange(row)}
+                    {percentOf(row[`${spec.rateKey}_percent`])}
+                    {pointsChange(row, spec.rateKey, false)}
                   </td>
                   {comparison !== undefined && <td className="num change">{changeOf(row, comparison.compare)}</td>}
                 </tr>

@@ -32,7 +32,9 @@ export const stubApi = async (
             'pageviews',
             'bounce_rate',
             'avg_session',
-            ...(url.searchParams.has('page') ? ['exit_rate'] : []),
+            ...(url.searchParams.has('page')
+              ? ['exit_rate', 'entry_rate', 'landing_share']
+              : []),
           ].map(metric => [metric, rows])
         ),
       },
