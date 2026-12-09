@@ -155,6 +155,20 @@ describe("Shell", () => {
     expect(chips.map((chip) => chip.textContent)).toEqual(["Country: FR ×"]);
   });
 
+  it("names the source, channel and campaign chips the way the other filters are named", async () => {
+    location.pathname = "/";
+    location.search = "campaign=50%25off&channel=Organic+Search&source=google.com&location=FR";
+    renderShell();
+
+    const chips = await screen.findAllByRole("button", { name: / ×$/ });
+    expect(chips.map((chip) => chip.textContent)).toEqual([
+      "Source: google.com ×",
+      "Channel: Organic Search ×",
+      "Campaign: 50%off ×",
+      "Country: FR ×",
+    ]);
+  });
+
   it("titles the funnels page, marks its sidebar entry and offers the comparison", async () => {
     location.pathname = "/funnels";
     renderShell();

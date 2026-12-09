@@ -1,6 +1,6 @@
 "use client";
 
-import { FILTER_CHOICES, FILTER_TITLE, type FilterChoice, type Filters } from "@/lib/filters";
+import { FILTER_CHOICES, FILTER_TITLE, type FilterChoice, type Filters, UNNAMED_VALUES } from "@/lib/filters";
 import type { QueryParams } from "@/lib/use-dashboard-state";
 import { useEndpoint } from "@/lib/use-endpoint";
 import { usePopover } from "@/lib/use-popover";
@@ -23,13 +23,14 @@ const FilterSelect = ({
   const { key: filterKey } = choice;
   const { data } = useEndpoint<Row>(choice.endpoint, {
     ...params,
+    ...choice.params,
     [filterKey]: undefined,
     limit: LIST_SIZE,
   });
   const current = filters[filterKey];
   const values = Array.from(
     new Set([
-      ...(data ?? []).map((row) => String(row[choice.labelKey] ?? "")).filter((value) => value !== ""),
+      ...(data ?? []).map((row) => String(row[choice.labelKey] ?? "")).filter((value) => !UNNAMED_VALUES.includes(value)),
       ...(current ? [current] : []),
     ]),
   );

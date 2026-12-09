@@ -16,6 +16,9 @@ afterEach(() => {
 const params = { date_from: "2026-11-10", date_to: "2026-11-16", domain: "a.example" };
 
 const routes = {
+  top_sources: [{ referrer: "google.com", sessions: 20 }, { referrer: "", sessions: 9 }, { referrer: "bing.com", sessions: 5 }],
+  channels: [{ channel: "Organic Search", sessions: 25 }, { channel: "Direct", sessions: 9 }],
+  campaigns: [{ utm: "spring", campaign: "spring", sessions: 7 }, { utm: "(none)", campaign: "(none)", sessions: 30 }, { utm: "50%off", campaign: "50%off", sessions: 2 }],
   top_pages: [{ pathname: "/pricing", sessions: 14 }, { pathname: "/docs", sessions: 6 }],
   top_locations: [{ location: "ES", sessions: 10 }, { location: "FR", sessions: 8 }],
   top_devices: [{ device: "desktop", sessions: 9 }, { device: "mobile-ios", sessions: 4 }],
@@ -71,13 +74,44 @@ describe("FilterMenu", () => {
     await waitFor(() => expect(optionValues("Browser")).toEqual(["", "Chrome", "Safari"]));
   });
 
+  it("offers any source, channel and campaign the API lists, leaving out the visits that name none", async () => {
+    renderMenu();
+    await openMenu();
+
+    await waitFor(() => expect(optionValues("Source")).toEqual(["", "google.com", "bing.com"]));
+    await waitFor(() => expect(optionValues("Channel")).toEqual(["", "Organic Search", "Direct"]));
+    await waitFor(() => expect(optionValues("Campaign")).toEqual(["", "spring", "50%off"]));
+  });
+
+  it("lists the campaigns by campaign alone, without the campaign filter that is already set", async () => {
+    const api = renderMenu({ campaign: "spring", channel: "Email" });
+    await openMenu();
+
+    await waitFor(() => expect(api.requestsTo("campaigns").length).toBeGreaterThan(0));
+    const query = api.requestsTo("campaigns")[0];
+    expect(query?.get("dimensions")).toBe("campaign");
+    expect(query?.get("campaign")).toBeNull();
+    expect(query?.get("channel")).toBe("Email");
+  });
+
+  it("filters by the source the viewer picks, keeping the other filters", async () => {
+    const onChange = vi.fn();
+    renderMenu({ location: "ES" }, onChange);
+    const user = await openMenu();
+    await waitFor(() => expect(optionValues("Source")).toContain("bing.com"));
+
+    await user.selectOptions(screen.getByLabelText("Source"), "bing.com");
+
+    expect(onChange).toHaveBeenCalledWith({ location: "ES", source: "bing.com" });
+  });
+
   it("offers no page to filter by, a page having its own screen", async () => {
     renderMenu({ location: "ES" }, vi.fn());
     await openMenu();
     await waitFor(() => expect(optionValues("Country")).toContain("FR"));
 
     expect(screen.queryByLabelText("Page")).toBeNull();
-    expect(within(screen.getByRole("dialog", { name: "Filters" })).getAllByRole("combobox")[0]).toBe(screen.getByLabelText("Country"));
+    expect(within(screen.getByRole("dialog", { name: "Filters" })).getAllByRole("combobox")[0]).toBe(screen.getByLabelText("Source"));
   });
 
   it("filters by the value the viewer picks, keeping the other filters", async () => {
