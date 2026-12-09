@@ -555,6 +555,19 @@ describe.concurrent('campaigns pipe', () => {
     expect(sessionsByLabel(rows)).toEqual({ 'a.b / m': 1 });
   });
 
+  it('finds a label holding a percent sign by searching for it', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      arrive(scope, { utm_source: '50%off', utm_medium: 'm' }),
+      arrive(scope, { utm_source: '50off', utm_medium: 'm' }),
+    ]);
+    await campaigns(scope, 2);
+
+    const rows = await campaigns(scope, 1, { search: '50%' });
+
+    expect(sessionsByLabel(rows)).toEqual({ '50%off / m': 1 });
+  });
+
   it('keeps only sessions from the given location', async () => {
     const scope = createScope();
     await ingestEvents(env, [
