@@ -32,8 +32,13 @@ const ENGAGEMENT: Source = [
   ["avg_session", "avg_session_sec"],
 ];
 
-/** A page in context also has an exit rate; without one the pipe's column is empty, so it is not a trend. */
-const PAGE_ENGAGEMENT: Source = [...ENGAGEMENT, ["exit_rate", "exit_rate_percent"]];
+/** A page in context also has an exit rate, an entry rate and a landing share; without one the pipe's columns are empty, so they are not trends. */
+const PAGE_ENGAGEMENT: Source = [
+  ...ENGAGEMENT,
+  ["exit_rate", "exit_rate_percent"],
+  ["entry_rate", "entry_rate_percent"],
+  ["landing_share", "landing_share_percent"],
+];
 
 type Trends = readonly (readonly [Trend, unknown])[];
 

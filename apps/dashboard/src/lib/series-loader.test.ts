@@ -699,14 +699,50 @@ describe("loadSeries", () => {
       ]);
     });
 
-    it("has no exit rate without a page in context, even when the pipe sends its empty column", async () => {
+    it("with a page in context, adds its entry rate and landing share, each paired with the comparison", async () => {
       const { deps } = fakeDeps(byCompare, () =>
-        engagementByStart().map((row) => ({ ...row, exit_rate_percent: null, previous_exit_rate_percent: null })),
+        engagementByStart().map((row, index) => ({
+          ...row,
+          exit_rate_percent: 60,
+          previous_exit_rate_percent: 50,
+          entry_rate_percent: [40, null][index],
+          previous_entry_rate_percent: [30, 20][index],
+          landing_share_percent: [12.5, 0][index],
+          previous_landing_share_percent: [10, null][index],
+        })),
+      );
+
+      const result = await load(`${both}&page=%2Fpricing`, deps);
+
+      const series = (result.body as { series: Record<string, { current: number | null; previous: number | null }[]> }).series;
+      expect(series.entry_rate?.map((point) => [point.current, point.previous])).toEqual([
+        [40, 30],
+        [null, 20],
+      ]);
+      expect(series.landing_share?.map((point) => [point.current, point.previous])).toEqual([
+        [12.5, 10],
+        [0, null],
+      ]);
+    });
+
+    it("has no exit rate, entry rate or landing share without a page in context, even when the pipe sends their empty columns", async () => {
+      const { deps } = fakeDeps(byCompare, () =>
+        engagementByStart().map((row) => ({
+          ...row,
+          exit_rate_percent: null,
+          previous_exit_rate_percent: null,
+          entry_rate_percent: null,
+          previous_entry_rate_percent: null,
+          landing_share_percent: null,
+          previous_landing_share_percent: null,
+        })),
       );
 
       const result = await load(both, deps);
 
-      expect(Object.keys((result.body as { series: object }).series)).not.toContain("exit_rate");
+      expect(Object.keys((result.body as { series: object }).series)).toEqual(
+        expect.not.arrayContaining(["exit_rate", "entry_rate", "landing_share"]),
+      );
     });
 
     it("still leaves out a count whose column is absent", async () => {
