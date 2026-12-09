@@ -580,9 +580,18 @@ test('filtering lives in the Filters menu, not in the widgets', async ({
 
   await expect(page.getByText('Click a row to filter')).toHaveCount(0);
   await page.getByRole('button', { name: /^Filters/ }).click();
-  await expect(page.getByLabel('Country', { exact: true })).toBeVisible();
-  await expect(page.getByLabel('Device', { exact: true })).toBeVisible();
-  await expect(page.getByLabel('Browser', { exact: true })).toBeVisible();
+  for (const name of [
+    'Source',
+    'Channel',
+    'Campaign',
+    'Country',
+    'Device',
+    'Browser',
+  ]) {
+    await expect(
+      page.getByRole('combobox', { name, exact: true })
+    ).toBeVisible();
+  }
 });
 
 test('a shortcut stays in the link, and the API only ever sees dates', async ({

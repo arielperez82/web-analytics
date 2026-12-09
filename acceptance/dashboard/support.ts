@@ -84,5 +84,6 @@ export const pickFilter = async (
   value: string
 ): Promise<void> => {
   await page.getByRole('button', { name: /^Filters/ }).click();
-  await page.getByLabel(title, { exact: true }).selectOption(value);
+  await page.getByRole('combobox', { name: title, exact: true }).fill(value);
+  await page.getByRole('option', { name: value, exact: true }).click();
 };

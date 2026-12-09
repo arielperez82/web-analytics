@@ -60,8 +60,18 @@ const routes = {
 const sessionsFigure = (page: Page) =>
   page.getByRole('button', { name: /^Sessions/ }).first();
 
-const optionsOf = (page: Page, title: string) =>
-  page.getByLabel(title, { exact: true }).locator('option').allTextContents();
+const filterField = (page: Page, title: string) =>
+  page
+    .getByRole('dialog', { name: 'Filters', includeHidden: true })
+    .locator('.ds-combobox', {
+      has: page.getByText(title, { exact: true }),
+    })
+    .locator('input');
+
+const optionsOf = async (page: Page, title: string) => {
+  await filterField(page, title).click();
+  return page.getByRole('option').allTextContents();
+};
 
 test('the Filters menu offers the sources, channels and campaigns the API lists', async ({
   page,
@@ -73,13 +83,33 @@ test('the Filters menu offers the sources, channels and campaigns the API lists'
 
   await expect
     .poll(() => optionsOf(page, 'Source'))
-    .toEqual(['Any', 'google.com', 'bing.com']);
+    .toEqual(['google.com', 'bing.com']);
   await expect
     .poll(() => optionsOf(page, 'Channel'))
-    .toEqual(['Any', 'Organic Search', 'Direct']);
+    .toEqual(['Organic Search', 'Direct']);
+  await expect.poll(() => optionsOf(page, 'Campaign')).toEqual(['spring']);
+});
+
+test('a source is typed, picked from the keyboard and looked up by what was typed', async ({
+  page,
+}) => {
+  const api = await stubApi(page, routes);
+  await signIn(page);
+  await page.getByRole('button', { name: /^Filters/ }).click();
+
+  await filterField(page, 'Source').pressSequentially('bing');
+  await expect(page.getByRole('option', { name: 'bing.com' })).toBeVisible();
   await expect
-    .poll(() => optionsOf(page, 'Campaign'))
-    .toEqual(['Any', 'spring']);
+    .poll(() => api.requestsTo('top_sources').at(-1)?.get('search'))
+    .toBe('bing');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+
+  await expect(
+    page.getByRole('button', { name: 'Source: bing.com ×' })
+  ).toBeVisible();
 });
 
 test('picking a source narrows every figure to the sessions from it, and its chip takes it off again', async ({
@@ -170,13 +200,13 @@ test.describe('at phone width', () => {
 
     await page.getByRole('button', { name: /^Filters/ }).click();
     await expect.poll(() => optionsOf(page, 'Campaign')).toContain(long);
-    const campaign = await page
-      .getByLabel('Campaign', { exact: true })
-      .boundingBox();
+    const field = await filterField(page, 'Campaign').boundingBox();
+    const list = await page.getByRole('listbox').boundingBox();
 
-    expect(
-      (campaign?.x ?? 0) + (campaign?.width ?? Infinity)
-    ).toBeLessThanOrEqual(375);
+    expect((field?.x ?? 0) + (field?.width ?? Infinity)).toBeLessThanOrEqual(
+      375
+    );
+    expect((list?.x ?? 0) + (list?.width ?? Infinity)).toBeLessThanOrEqual(375);
     expect(
       await page.evaluate<number>(
         'document.documentElement.scrollWidth - document.documentElement.clientWidth'
