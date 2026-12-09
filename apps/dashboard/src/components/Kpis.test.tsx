@@ -106,7 +106,7 @@ const heard = (element: Element | null | undefined): string =>
 const seriesRequests = (api: FakeApi) => api.requestsTo("series");
 
 const comparison = { compare: "previous_period" } as const;
-const CARDS = ["Known visitors", "Anonymous visitors", "Sessions", "Pageviews", "Bounce rate", "Avg session"] as const;
+const CARDS = ["Known visitors", "Anonymous visitors", "Sessions", "Pageviews", "Bounce rate", "Session duration"] as const;
 const line = async (which: "current" | "previous") => {
   const chart = await screen.findByRole("group", { name: "Sessions chart" });
   await waitFor(() => expect(chart.querySelector(`path[data-line="${which}"]`)).not.toBeNull());
@@ -129,8 +129,8 @@ describe("Kpis", () => {
     expect(within(await card("Pageviews")).getByText("1,234")).toBeTruthy();
     expect(within(await card("Bounce rate")).getByText("37.5%")).toBeTruthy();
     expect(within(await card("Bounce rate")).getByText("-3.85% (-1.5 pp)")).toBeTruthy();
-    expect(within(await card("Avg session")).getByText("95s")).toBeTruthy();
-    expect(within(await card("Avg session")).getByText("0% (0s)")).toBeTruthy();
+    expect(within(await card("Session duration")).getByText("95s")).toBeTruthy();
+    expect(within(await card("Session duration")).getByText("0% (0s)")).toBeTruthy();
   });
 
   it("marks each change with a direction word and a tone that depends on which way is better", async () => {
@@ -146,9 +146,9 @@ describe("Kpis", () => {
     expect((await change("Bounce rate", "-3.85% (-1.5 pp)")).getAttribute("data-tone")).toBe("good");
     expect((await change("Sessions", "+7.89% (+30)")).getAttribute("data-tone")).toBe("good");
     expect((await change("Pageviews", "+23.4% (+234)")).getAttribute("data-tone")).toBe("good");
-    expect((await change("Avg session", "0% (0s)")).getAttribute("data-tone")).toBe("neutral");
+    expect((await change("Session duration", "0% (0s)")).getAttribute("data-tone")).toBe("neutral");
     expect(within(await card("Bounce rate")).getByText("Down")).toBeTruthy();
-    expect(within(await card("Avg session")).getByText("No change")).toBeTruthy();
+    expect(within(await card("Session duration")).getByText("No change")).toBeTruthy();
   });
 
   it("reads the direction from the change, even when the growth rounds to 0%", async () => {
@@ -167,7 +167,7 @@ describe("Kpis", () => {
     await waitFor(async () =>
       expect(await change("Bounce rate")).toBe("Down minus 3.85 percent, minus 1.5 percentage points vs previous period"),
     );
-    expect(await change("Avg session")).toBe("No change 0 percent, 0 seconds vs previous period");
+    expect(await change("Session duration")).toBe("No change 0 percent, 0 seconds vs previous period");
     expect(await change("Anonymous visitors")).toBe("Down minus 2.86 percent, minus 10 vs previous period");
     expect(await change("Known visitors")).toBe("Up plus 20 percent, plus 20 vs previous period");
   });
@@ -184,14 +184,14 @@ describe("Kpis", () => {
     });
 
     const bounce = within(await card("Bounce rate"));
-    const avg = within(await card("Avg session"));
+    const avg = within(await card("Session duration"));
 
     expect(await bounce.findByText("No previous data")).toBeTruthy();
     expect(bounce.queryByText(/pp/)).toBeNull();
     expect(bounce.queryByText("Up")).toBeNull();
     expect(bounce.queryByText("Down")).toBeNull();
     expect(heard((await card("Bounce rate")).querySelector(".delta"))).toBe("No previous data");
-    expect(heard((await card("Avg session")).querySelector(".delta"))).toBe("No previous data");
+    expect(heard((await card("Session duration")).querySelector(".delta"))).toBe("No previous data");
     expect(avg.getByText("No previous data").closest(".ds-badge")?.getAttribute("data-tone")).toBe("neutral");
     expect(within(await card("Pageviews")).getByText("+23.4% (+234)")).toBeTruthy();
   });
@@ -231,9 +231,9 @@ describe("Kpis", () => {
     await waitFor(async () =>
       expect(await change("Bounce rate")).toBe("Up plus 2.56 percent, plus 1 percentage point vs previous period"),
     );
-    expect(await change("Avg session")).toBe("Down minus 1.05 percent, minus 1 second vs previous period");
+    expect(await change("Session duration")).toBe("Down minus 1.05 percent, minus 1 second vs previous period");
     expect(within(await card("Bounce rate")).getByText("+2.56% (+1 pp)")).toBeTruthy();
-    expect(within(await card("Avg session")).getByText("-1.05% (-1s)")).toBeTruthy();
+    expect(within(await card("Session duration")).getByText("-1.05% (-1s)")).toBeTruthy();
   });
 
   it("keeps the short change text on screen and out of what is read aloud", async () => {
@@ -242,7 +242,7 @@ describe("Kpis", () => {
       (await within(await card(name)).findByText(text)).getAttribute("aria-hidden");
 
     expect(await shown("Bounce rate", "-3.85% (-1.5 pp)")).toBe("true");
-    expect(await shown("Avg session", "0% (0s)")).toBe("true");
+    expect(await shown("Session duration", "0% (0s)")).toBe("true");
     expect(await shown("Sessions", "+7.89% (+30)")).toBe("true");
   });
 
@@ -252,7 +252,7 @@ describe("Kpis", () => {
       (await within(await card(name)).findByText(words)).classList.contains("ds-sr");
 
     expect(await hidden("Bounce rate", "minus 3.85 percent, minus 1.5 percentage points")).toBe(true);
-    expect(await hidden("Avg session", "0 percent, 0 seconds")).toBe(true);
+    expect(await hidden("Session duration", "0 percent, 0 seconds")).toBe(true);
     expect(await hidden("Sessions", "plus 7.89 percent, plus 30")).toBe(true);
   });
 
@@ -379,7 +379,7 @@ describe("Kpis", () => {
     render(<Kpis state={state} params={params} comparison={comparison} onChange={() => undefined} />);
 
     await waitFor(async () => expect((await card("Bounce rate")).querySelector("svg.spark")).not.toBeNull());
-    await waitFor(async () => expect((await card("Avg session")).querySelector("svg.spark")).not.toBeNull());
+    await waitFor(async () => expect((await card("Session duration")).querySelector("svg.spark")).not.toBeNull());
   });
 
   it("leaves no empty room on a card whose trend the server could not give", async () => {
@@ -392,7 +392,7 @@ describe("Kpis", () => {
 
     await waitFor(async () => expect((await card("Sessions")).querySelector("svg.spark")).not.toBeNull());
     expect((await card("Bounce rate")).querySelector(".spark-slot")).toBeNull();
-    expect((await card("Avg session")).querySelector(".spark-slot")).toBeNull();
+    expect((await card("Session duration")).querySelector(".spark-slot")).toBeNull();
   });
 
   it("switches the chart to the metric the viewer picks without asking the server again", async () => {
@@ -516,9 +516,9 @@ describe("Kpis", () => {
     await screen.findByRole("group", { name: "Chart granularity" });
     expect(screen.queryByRole("group", { name: "Chart series" })).toBeNull();
     const picks = screen
-      .getAllByRole("button", { name: /^(Known visitors|Anonymous visitors|Sessions|Pageviews|Bounce rate|Avg session)/ })
+      .getAllByRole("button", { name: /^(Known visitors|Anonymous visitors|Sessions|Pageviews|Bounce rate|Session duration)/ })
       .map((button) => button.querySelector("span")?.textContent);
-    expect(picks).toEqual(["Known visitors", "Anonymous visitors", "Sessions", "Pageviews", "Bounce rate", "Avg session"]);
+    expect(picks).toEqual(["Known visitors", "Anonymous visitors", "Sessions", "Pageviews", "Bounce rate", "Session duration"]);
   });
 
   it.each(CARDS)("marks only the %s card when the chart shows it", async (name) => {
@@ -579,10 +579,10 @@ describe("Kpis", () => {
       renderRates();
       const user = userEvent.setup();
 
-      await user.click(await screen.findByRole("button", { name: /^Avg session/ }));
+      await user.click(await screen.findByRole("button", { name: /^Session duration/ }));
 
-      expect(await screen.findByRole("heading", { name: "Avg session per day" })).toBeTruthy();
-      const chart = screen.getByRole("group", { name: "Avg session chart" });
+      expect(await screen.findByRole("heading", { name: "Session duration per day" })).toBeTruthy();
+      const chart = screen.getByRole("group", { name: "Session duration chart" });
       expect(within(chart).getByLabelText("2026-11-10: 40s · 2026-11-03: 20s")).toBeTruthy();
       expect(within(screen.getByRole("group", { name: "Chart y axis" })).getByText("40s")).toBeTruthy();
     });
@@ -644,7 +644,7 @@ describe("Kpis", () => {
       expect(await within(await screen.findByRole("group", { name: "Bounce rate chart" })).findByLabelText("2026-11-10 10:00:00: 30%")).toBeTruthy();
     });
 
-    it.each(["Bounce rate", "Avg session"])("says %s is not available when the server sends no series for it", async (name) => {
+    it.each(["Bounce rate", "Session duration"])("says %s is not available when the server sends no series for it", async (name) => {
       installFakeApi({ visitor_counts: [counts], engagement: [engagement], series: { sessions: days } });
       render(<Kpis state={state} params={params} comparison={comparison} onChange={() => undefined} />);
       const user = userEvent.setup();
@@ -965,7 +965,7 @@ describe("Kpis", () => {
 
       await waitFor(() => expect(document.querySelectorAll("svg.spark")).toHaveLength(4));
       expect((await card("Bounce rate")).querySelector("svg.spark")).toBeNull();
-      expect((await card("Avg session")).querySelector("svg.spark")).toBeNull();
+      expect((await card("Session duration")).querySelector("svg.spark")).toBeNull();
     });
 
     it("keeps the last trends beside the alert that says they are old when a refresh fails", async () => {
