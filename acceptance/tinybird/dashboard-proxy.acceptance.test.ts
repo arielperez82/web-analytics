@@ -500,4 +500,38 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
       [1, 0],
     ]);
   });
+
+  it('reaches a page whose stored path is percent-encoded when the dashboard asks for it as the Pages card lists it', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      createPageHitEvent({ ...scope, pathname: '/caf%C3%A9' }),
+      createPageHitEvent({ ...scope, pathname: '/café' }),
+      createPageHitEvent({ ...scope, pathname: '/café' }),
+    ]);
+
+    const sessionsOn = async (page: string) => {
+      const result = await proxyEndpoint(
+        {
+          name: 'visitor_counts',
+          authenticated: true,
+          query: new URLSearchParams({
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+            page,
+          }),
+        },
+        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+      );
+      expect(result.status).toBe(200);
+      return (result.body as { data: readonly { sessions: number }[] }).data;
+    };
+    await waitForRow(
+      () => sessionsOn('/café'),
+      data => Number(data[0]?.sessions) === 2
+    );
+
+    const rows = await sessionsOn('/caf%C3%A9');
+
+    expect(Number(rows[0]?.sessions)).toBe(1);
+  });
 });
