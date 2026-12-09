@@ -1,6 +1,6 @@
 import { p } from "@tinybirdco/sdk";
 
-import { tenantScopeSql } from "./tenant";
+import { tenantScopeSql, domainParamSql } from "./tenant";
 import { tzSql } from "./time-zone";
 
 const FROM_AT = `{{ String(from_at, description="First instant, inclusive, ISO 8601 such as 2026-11-10T05:00:00Z. Replaces the day range; on the hour so the hourly tables line up") }}`;
@@ -46,7 +46,7 @@ export const BEFORE_ANY_DATA = "2010-01-01";
 const DATE_FROM = `toDate({{ String(date_from, description="First day, inclusive, read in tz") }})`;
 
 const firstDataDaySql = `(SELECT toDate(minOrNull(first_seen), ${tzSql}) FROM tenant_domains_mv WHERE 1${tenantScopeSql}
-                {% if defined(domain) %} AND domain = {{ String(domain, description="Filter by domain") }} {% end %})`;
+                {% if defined(domain) %} AND domain = ${domainParamSql()} {% end %})`;
 
 export const startAtFirstDataSql = `{% if defined(date_from) %} if(${DATE_FROM} < toDate('${BEFORE_ANY_DATA}'), greatest(${DATE_FROM}, ifNull(${firstDataDaySql}, ${DATE_FROM})), ${DATE_FROM}) {% else %} today() - 6 {% end %} AS current_start`;
 

@@ -27,7 +27,7 @@ import { crossFilterParams, crossFilters } from "./cross-filters";
 import { pageLimitSql, searchTextSql } from "./paging";
 import { acquiredInSql, acquisitionFilterParams, acquisitionFilterSql, hasAcquisitionFilterSql, hasPageSql, hasSessionFilterSql, PAGE_PARAM_SQL, pageInContextSql, pagePathSql, pageViewsFilterSql, sessionFilterParams, sessionFilterSql } from "./session-filters";
 import { browserSql, deviceSql } from "./user-agent";
-import { tenantParam, tenantScopeSql } from "./tenant";
+import { tenantParam, tenantScopeSql, domainParamSql } from "./tenant";
 import { textParamSql } from "./text-param";
 import { dashboardToken } from "./tokens";
 import { type Period, SLOT_ORDER_SQL, type SlotColumn, checkedSlotsSql, checkedWindowSql, hourSlotsSql, hourStepsSql, hourWindowSql, pairedSlotsSql, stepOfSql } from "./hour-slots";
@@ -66,7 +66,7 @@ export const currentVisitors = defineEndpoint("current_visitors", {
             AND is_bot = 0
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
+            AND domain = ${domainParamSql()}
             {% end %}
       `,
     }),
@@ -127,7 +127,7 @@ const visitorStateSql = (period: "current" | "previous"): string => `
             AND is_bot = 0
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
+            AND domain = ${domainParamSql()}
             {% end %}${crossFilters}${pageViewsFilterSql}${acquisitionFilterSql([withinPeriodSql("timestamp", period)])}
         GROUP BY date, period, visitor_class
         {% else %}
@@ -145,7 +145,7 @@ const visitorStateSql = (period: "current" | "previous"): string => `
             AND is_bot = 0
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
+            AND domain = ${domainParamSql()}
             {% end %}
         GROUP BY date, period, visitor_class
         {% end %}
@@ -378,7 +378,7 @@ ${comparedWindowSql}
         WHERE action NOT IN ('page_hit', 'web_vital')
             AND ${withinEitherPeriodSql("timestamp")}${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
+            AND domain = ${domainParamSql()}
             {% end %}
       `,
     }),
@@ -400,7 +400,7 @@ ${comparedWindowSql}
             AND is_bot = 0
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
+            AND domain = ${domainParamSql()}
             {% end %}${crossFilters}${sessionFilterSql(withinEitherPeriodSql("timestamp"))}
         GROUP BY session_id, tenant_id, domain
       `,
@@ -664,7 +664,7 @@ const hourHitsSql = (period: Period): string => `
             AND is_bot = 0
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
+            AND domain = ${domainParamSql()}
             {% end %}${crossFilters}${pageViewsFilterSql}${acquisitionFilterSql([withinPeriodSql("timestamp", period)])}
         GROUP BY k`;
 
@@ -809,7 +809,7 @@ const periodEngagedSql = (period: Period, placement: "date" | "k"): string => `
         WHERE ${placement === "k" ? `${checkedWindowSql} AND ` : ""}action NOT IN ('page_hit', 'web_vital')
             AND ${aroundPeriodSql(period)}${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
+            AND domain = ${domainParamSql()}
             {% end %}`;
 
 /** The engaged sessions around each period read, apart, so a session's bounce is decided within its own period. */
@@ -830,7 +830,7 @@ const periodSessionsSql = (period: Period, placement: "date" | "k"): string => `
             AND is_bot = 0
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
+            AND domain = ${domainParamSql()}
             {% end %}${crossFilters}${sessionFilterSql(aroundPeriodSql(period), [withinPeriodSql("timestamp", period)])}
         GROUP BY session_id, tenant_id, domain
         HAVING ${withinPeriodSql("min(timestamp)", period)}
@@ -1282,7 +1282,7 @@ export const trend = defineEndpoint("trend", {
             AND is_bot = 0
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
+            AND domain = ${domainParamSql()}
             {% end %}
         group by toStartOfMinute(timestamp)
         order by toStartOfMinute(timestamp)
@@ -1435,7 +1435,7 @@ const periodDataSql = (
         FROM analytics_hits
         WHERE ${withinPeriodSql("timestamp", period)}${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
+            AND domain = ${domainParamSql()}
             {% end %}${hitsKept === undefined ? "" : `
             AND ${hitsKept}`}${crossFilters}${sessionFilterSql(withinPeriodSql("timestamp", period))}
         GROUP BY ${label}
@@ -1448,7 +1448,7 @@ const periodDataSql = (
         WHERE bucket >= (SELECT ${period}_start_at FROM date_calculations)
             AND bucket < (SELECT ${period}_end_at FROM date_calculations)${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
+            AND domain = ${domainParamSql()}
             {% end %}${crossFilters}
         GROUP BY ${label}
         {% end %}`;
@@ -1921,7 +1921,7 @@ const goalSessionReachedEventSql = (sessionKey: string, period: "current" | "pre
                     AND timestamp >= (SELECT ${period}_start_at FROM date_calculations)
                     AND timestamp < (SELECT ${period}_end_at FROM date_calculations)${tenantScopeSql}
                     {% if defined(domain) %}
-                    AND domain = {{ String(domain, description="Filter by domain") }}
+                    AND domain = ${domainParamSql()}
                     {% end %}
             )`;
 
@@ -1965,7 +1965,7 @@ const goalEventOnlySessionsNode = (period: "current" | "previous" = "current") =
                 AND timestamp >= (SELECT ${period}_start_at FROM date_calculations)
                 AND timestamp < (SELECT ${period}_end_at FROM date_calculations)${tenantScopeSql}
                 {% if defined(domain) %}
-                AND domain = {{ String(domain, description="Filter by domain") }}
+                AND domain = ${domainParamSql()}
                 {% end %}
                 {% if ${botGuardSql(true)} %}
                 AND is_bot = 0
@@ -2352,7 +2352,7 @@ ${comparedWindowSql}
     WHERE action NOT IN ('page_hit', 'web_vital')
         AND ${withinEitherPeriodSql("timestamp")}${tenantScopeSql}
         {% if defined(domain) %}
-        AND domain = {{ String(domain, description="Filter by domain") }}
+        AND domain = ${domainParamSql()}
         {% end %}
   `,
   }),
@@ -2380,7 +2380,7 @@ ${comparedWindowSql}
         AND is_bot = 0
         {% end %}${tenantScopeSql}
         {% if defined(domain) %}
-        AND domain = {{ String(domain, description="Filter by domain") }}
+        AND domain = ${domainParamSql()}
         {% end %}${crossFilters}${sessionFilterSql(withinEitherPeriodSql("timestamp"))}
     GROUP BY session_id, tenant_id, domain
   `,
@@ -2712,7 +2712,7 @@ ${comparedWindowSql}
                 AND ${SESSION_UNIT.presentSql}
                 ${eventInPeriodsSql}${tenantScopeSql}
                 {% if defined(domain) %}
-                AND domain = {{ String(domain, description="Filter by domain") }}
+                AND domain = ${domainParamSql()}
                 {% end %}
                 AND ${funnelStepsGuardSql} = 0
                 AND ${funnelRangeGuardSql} = 0
@@ -2892,7 +2892,7 @@ ${comparedWindowSql}
                   AND ${SESSION_UNIT.presentSql}
                   ${eventInPeriodsSql}${tenantScopeSql}
                   {% if defined(domain) %}
-                  AND domain = {{ String(domain, description="Filter by domain") }}
+                  AND domain = ${domainParamSql()}
                   {% end %}
                   {% if defined(goal_event_match) %}
                   AND ${goalMatchStructureSql} = 0
@@ -3107,7 +3107,7 @@ export const seenPagePaths = defineEndpoint("seen_page_paths", {
         WHERE bucket >= now() - INTERVAL ${SUGGESTION_WINDOW_DAYS} DAY
             AND device != 'bot'${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
+            AND domain = ${domainParamSql()}
             {% end %}
         GROUP BY pathname${suggestionsHavingSql("pathname", STEP_PATH_ACCEPTED_SQL)}
         ORDER BY sessions DESC, pathname ASC
@@ -3144,7 +3144,7 @@ export const seenEventNames = defineEndpoint("seen_event_names", {
             AND action NOT IN ('page_hit', 'web_vital')
             AND is_bot = 0${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
+            AND domain = ${domainParamSql()}
             {% end %}
         GROUP BY event${suggestionsHavingSql("event", STEP_EVENT_ACCEPTED_SQL)}
         ORDER BY sessions DESC, event ASC

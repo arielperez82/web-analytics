@@ -11,7 +11,7 @@ import {
   visitorCampaignsSql,
   visitorUtmColumnsSql,
 } from "./acquisition";
-import { tenantScopeSql } from "./tenant";
+import { tenantScopeSql, domainParamSql } from "./tenant";
 import { textParamSql } from "./text-param";
 
 const PAGE_DESCRIPTION =
@@ -61,7 +61,7 @@ export const pageViewsFilterSql = `
 
 const domainFilterSql = `
                     {% if defined(domain) %}
-                    AND domain = {{ String(domain, description="Filter by domain") }}
+                    AND domain = ${domainParamSql()}
                     {% end %}`;
 
 const anyWindowSql = (windows: readonly string[]): string => windows.map((window) => `(${window})`).join(" OR ");

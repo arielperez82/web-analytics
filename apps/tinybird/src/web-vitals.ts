@@ -13,7 +13,7 @@ import {
 import { crossFilterParams, crossFilters } from "./cross-filters";
 import { acquisitionFilterSql, pageViewsFilterSql, sessionFilterParams } from "./session-filters";
 import { pageLimitSql } from "./paging";
-import { tenantParam, tenantScopeSql } from "./tenant";
+import { tenantParam, tenantScopeSql, domainParamSql } from "./tenant";
 import { textParamSql } from "./text-param";
 import { dashboardToken } from "./tokens";
 import { browserSql, deviceSql } from "./user-agent";
@@ -79,7 +79,7 @@ const vitalsFiltersSql = (window: string): string => `${crossFilters}${pageViews
 
 const vitalsScopeSql = (window: string): string => `${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Domain to filter") }}
+            AND domain = ${domainParamSql("Domain to filter")}
             {% end %}${vitalsFiltersSql(window)}`;
 
 const routeScopeSql = (window: string): string => `${vitalsScopeSql(window)}
@@ -189,7 +189,7 @@ export const webVitalsEvents = defineEndpoint("web_vitals_events", {
                 (vital_name = 'CLS' AND vital_value < 1)
             )${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
+            AND domain = ${domainParamSql()}
             {% end %}
       `,
     }),
@@ -478,7 +478,7 @@ ${currentWindowSql}
         WHERE
             ${distributionCurrentSql}${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Domain to filter") }}
+            AND domain = ${domainParamSql("Domain to filter")}
             {% end %}${vitalsFiltersSql(distributionCurrentSql)}
             AND performance_category != 'unknown'
       `,
@@ -503,7 +503,7 @@ ${currentWindowSql}
         WHERE
             ${distributionPreviousSql}${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Domain to filter") }}
+            AND domain = ${domainParamSql("Domain to filter")}
             {% end %}${vitalsFiltersSql(distributionPreviousSql)}
             AND performance_category != 'unknown'
         {% else %}
@@ -994,7 +994,7 @@ export const webVitalsTimeseries = defineEndpoint("web_vitals_timeseries", {
             AND (SELECT ${backwardRangeCheckSql(`toDateTime(toDate({{ Date(date_from) }}), ${tzSql})`, `toDateTime(toDate({{ Date(date_to) }}) + 1, ${tzSql})`)}) = 0
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Domain to filter") }}
+            AND domain = ${domainParamSql("Domain to filter")}
             {% end %}${vitalsFiltersSql(timeseriesRangeSql)}
       `,
     }),

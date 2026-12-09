@@ -320,4 +320,28 @@ describe.concurrent('filtering by how sessions arrived', () => {
       ).toBe(1);
     });
   });
+
+  describe('a value holding a percent sign', () => {
+    it('reaches the campaign as the list writes it', async () => {
+      const scope = createScope();
+      const tagged = (campaign: string) =>
+        session(scope, [
+          {
+            pathname: '/',
+            utm: { utm_medium: 'email', utm_campaign: campaign },
+          },
+        ]);
+      await ingestEvents(env, [...tagged('50%off'), ...tagged('50off')]);
+      await settled(scope, 2);
+
+      expect(await countedSessions(scope, { campaign: '50%off' })).toEqual([
+        1, 0,
+      ]);
+      expect(
+        await breakdownSessions('campaigns', scope, 'campaign', '50%off', {
+          dimensions: 'campaign',
+        })
+      ).toEqual([1, 0]);
+    });
+  });
 });

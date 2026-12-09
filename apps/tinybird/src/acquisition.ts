@@ -1,4 +1,4 @@
-import { tenantScopeSql } from "./tenant";
+import { tenantScopeSql, domainParamSql } from "./tenant";
 
 export const botGuardSql = (honoursDeviceFilter: boolean): string =>
   honoursDeviceFilter
@@ -27,7 +27,7 @@ export const sessionVisitsSql = ({ window, honoursDeviceFilter, extraColumns = "
         FROM analytics_hits
         WHERE ${window}${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
+            AND domain = ${domainParamSql()}
             {% end %}
             {% if ${botGuardSql(honoursDeviceFilter)} %}
             AND is_bot = 0
@@ -52,7 +52,7 @@ export const visitorCampaignsSql = ({ window, extraColumns = "" }: VisitorCampai
             AND id_mode IN ('daily_direct', 'daily_proxy')
             AND ${window}${tenantScopeSql}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
+            AND domain = ${domainParamSql()}
             {% end %}
             {% if Int32(include_bots, 0) != 1 %}
             AND is_bot = 0

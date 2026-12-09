@@ -12,7 +12,7 @@ import {
   type InferOutputRow,
 } from "@tinybirdco/sdk";
 
-import { tenantParam, tenantScopeSql } from "./tenant";
+import { tenantParam, tenantScopeSql, domainParamSql } from "./tenant";
 import { dashboardToken } from "./tokens";
 import { browserSql, deviceSql } from "./user-agent";
 
@@ -84,7 +84,7 @@ export const analyticsHits = definePipe("analytics_hits", {
             AND tenant_id = {{ String(tenant_id, description="Filter by tenant ID") }}
             {% end %}
             {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
+            AND domain = ${domainParamSql()}
             {% end %}
             {% if defined(from_date) %}
             AND timestamp >= {{ Date(from_date, description="Starting date for filtering", required=False) }}
