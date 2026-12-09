@@ -11,7 +11,7 @@ import {
   type InferOutputRow,
 } from "@tinybirdco/sdk";
 import { crossFilterParams, crossFilters } from "./cross-filters";
-import { acquisitionFilterSql, pageViewsFilterSql, sessionFilterParams } from "./session-filters";
+import { acquisitionFilterSql, pageViewsFilterSql, sessionFilterParams, VITALS_ACQUISITION_NOTE } from "./session-filters";
 import { pageLimitSql } from "./paging";
 import { tenantParam, tenantScopeSql, domainParamSql } from "./tenant";
 import { textParamSql } from "./text-param";
@@ -272,7 +272,7 @@ export const webVitalsEvents = defineEndpoint("web_vitals_events", {
  */
 export const webVitalsCurrent = defineEndpoint("web_vitals_current", {
   description:
-    "Current web vitals metrics with average values, scores, and descriptions. With include_previous_period=true each vital also has its p75 over the comparison window (previous_p75), the change from it in the vital's own unit (p75_change) and in percent (p75_change_percent); all three are null when the vital was not measured then, and the percent also when the earlier p75 was zero. With page, only the vitals measured on that page",
+    `Current web vitals metrics with average values, scores, and descriptions. With include_previous_period=true each vital also has its p75 over the comparison window (previous_p75), the change from it in the vital's own unit (p75_change) and in percent (p75_change_percent); all three are null when the vital was not measured then, and the percent also when the earlier p75 was zero. With page, only the vitals measured on that page. ${VITALS_ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     vitalsCompareWindowNode(),
@@ -433,7 +433,7 @@ const distributionPreviousSql = `timestamp >= toDateTime(toDate((SELECT previous
 
 export const webVitalsDistribution = defineEndpoint("web_vitals_distribution", {
   description:
-    "Web vitals performance distribution with optional previous period comparison. With page, only the vitals measured on that page",
+    `Web vitals performance distribution with optional previous period comparison. With page, only the vitals measured on that page. ${VITALS_ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -731,7 +731,7 @@ export type WebVitalsDistributionOutput = InferOutputRow<
  */
 export const webVitalsRoutes = defineEndpoint("web_vitals_routes", {
   description:
-    "Routes with web vitals scores, sortable by performance. With include_previous_period=true each row also has its overall score over the comparison window (previous_overall_score) and the change from it in score points (overall_score_change); both are null when the route had too few measurements then. With page, only the vitals measured on that page",
+    `Routes with web vitals scores, sortable by performance. With include_previous_period=true each row also has its overall score over the comparison window (previous_overall_score) and the change from it in score points (overall_score_change); both are null when the route had too few measurements then. With page, only the vitals measured on that page. ${VITALS_ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     vitalsCompareWindowNode(),
@@ -976,7 +976,7 @@ const timeseriesRangeSql = `1=1
             {% end %}`;
 
 export const webVitalsTimeseries = defineEndpoint("web_vitals_timeseries", {
-  description: "Hourly time series of web vitals quantile values. With page, only the vitals measured on that page",
+  description: `Hourly time series of web vitals quantile values. With page, only the vitals measured on that page. ${VITALS_ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({

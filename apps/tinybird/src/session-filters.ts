@@ -26,6 +26,12 @@ const CHANNEL_DESCRIPTION =
 const CAMPAIGN_DESCRIPTION =
   "A campaign (utm_campaign) as campaigns lists it by dimensions=campaign, case ignored. Keeps the sessions whose first page view in the period carried it, an anonymous visitor's later session keeping the campaign it arrived with, as campaigns attributes them, every figure covering those sessions whole. (none) is the report's label for sessions without a campaign, not a campaign, and matches none";
 
+export const ACQUISITION_NOTE =
+  "With source, channel or campaign (combined with each other and with every other filter by AND), only the sessions that arrived that way, as top_sources, channels and campaigns count them in the period, each measured whole; sessions that sent events but no page view have no source, channel or campaign and are left out";
+
+export const VITALS_ACQUISITION_NOTE =
+  "With source, channel or campaign, only the vitals of the sessions that arrived that way in the window, as top_sources, channels and campaigns count them";
+
 export const PAGE_PARAM_SQL = textParamSql({ name: "page", description: PAGE_DESCRIPTION });
 
 const SOURCE_PARAM_SQL = textParamSql({ name: "source", description: SOURCE_DESCRIPTION });
