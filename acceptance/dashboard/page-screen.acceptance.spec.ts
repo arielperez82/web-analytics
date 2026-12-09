@@ -393,23 +393,41 @@ test('the landing share and entry rate cards each chart their figure when picked
   }
 });
 
-test('the landing share and entry rate cards explain nothing', async ({
+test('only the cards with something to explain carry an info icon: landing share and entry rate explain nothing', async ({
   page,
 }) => {
   await stubApi(page, routes);
   await signIn(page);
   await page.goto('/reports/paths?page=%2Fpricing');
   const figures = page.getByRole('group', { name: 'Key figures' });
+  await expect(
+    figures.getByRole('button', { name: 'Landing share', exact: true })
+  ).toContainText('12.5%');
 
+  await expect(figures.getByRole('button', { name: /^About / })).toHaveText(
+    Array.from({ length: 6 }, () => '')
+  );
   for (const name of ['Landing share', 'Entry rate']) {
-    const card = figures.getByRole('button', { name, exact: true });
+    const card = figures
+      .locator('.kpi')
+      .filter({ has: page.getByRole('button', { name, exact: true }) });
     await card.hover();
-    await card.focus();
+    await expect(card.getByRole('button', { name: /^About / })).toHaveCount(0);
     await expect(
       card.getByRole('tooltip', { includeHidden: true })
     ).toHaveCount(0);
-    await expect(card.locator('small')).toHaveCount(0);
   }
+  for (const name of [
+    'Known visitors',
+    'Anonymous visitors',
+    'Sessions',
+    'Pageviews',
+    'Bounce rate',
+    'Exit rate',
+  ])
+    await expect(
+      figures.getByRole('button', { name: `About ${name}`, exact: true })
+    ).toHaveCount(1);
 });
 
 test.describe('on a phone in the dark theme', () => {
