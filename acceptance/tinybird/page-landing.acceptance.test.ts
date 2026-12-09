@@ -203,4 +203,58 @@ describe.concurrent('where a page’s sessions landed', () => {
       expect(unseen?.entry_rate_percent).toBeNull();
     });
   });
+
+  describe('landing share', () => {
+    it('is the share of all sessions that started on the page, in both periods, with its change in points', async () => {
+      const scope = createScope();
+      await seeded(scope);
+
+      const row = await engagement(scope, { page: '/p' });
+
+      expect(pair(row, 'landing_share')).toEqual([25, 20]);
+      expect(Number(row?.landing_share_change)).toBe(5);
+      expect(Number(row?.landing_share_growth_percent)).toBe(25);
+    });
+
+    it('counts the sessions entry_pages lists for the page over the sessions visitor_counts counts without the page', async () => {
+      const scope = createScope();
+      await seeded(scope);
+      const entry = await entryRowOfP(scope);
+      const [all, previousAll] = await sessionsOf(scope);
+
+      const row = await engagement(scope, { page: '/p' });
+
+      expect(pair(row, 'landing_share')).toEqual([
+        percent(Number(entry?.sessions), all),
+        percent(Number(entry?.previous_sessions), previousAll),
+      ]);
+    });
+
+    it('keeps the other filters in its denominator, never the page', async () => {
+      const scope = createScope();
+      await seeded(scope);
+      const phone = { device: 'mobile-ios' };
+      const entry = await entryRowOfP(scope, phone);
+      const [all] = await sessionsOf(scope, phone);
+
+      const row = await engagement(scope, { page: '/p', ...phone });
+
+      expect(all).toBe(6);
+      expect(Number(row?.landing_share_percent)).toBe(
+        percent(Number(entry?.sessions), all)
+      );
+    });
+
+    it('is empty without a page, and nought for a page no session started on', async () => {
+      const scope = createScope();
+      await seeded(scope);
+
+      const overall = await engagement(scope);
+      const inner = await engagement(scope, { page: '/y' });
+
+      expect(overall?.landing_share_percent).toBeNull();
+      expect(overall?.landing_share_change).toBeNull();
+      expect(Number(inner?.landing_share_percent)).toBe(0);
+    });
+  });
 });
