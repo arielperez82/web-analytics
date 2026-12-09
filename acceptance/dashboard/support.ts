@@ -87,3 +87,39 @@ export const pickFilter = async (
   await page.getByRole('combobox', { name: title, exact: true }).fill(value);
   await page.getByRole('option', { name: value, exact: true }).click();
 };
+
+type PlacedCard = {
+  readonly label: string;
+  readonly x: number;
+  readonly y: number;
+};
+
+/** The key figure cards as the viewer sees them: rows top to bottom, each row's labels left to right, with where each starts. */
+export const keyFigureRows = async (
+  page: Page
+): Promise<readonly (readonly PlacedCard[])[]> => {
+  const cards = await page
+    .getByRole('group', { name: 'Key figures' })
+    .locator('.kpi')
+    .all();
+  const placed = await Promise.all(
+    cards.map(async card => {
+      const box = await card.boundingBox();
+      if (box === null) throw new Error('a key figure is not laid out');
+      return {
+        label: (await card.locator('.kpi-label').textContent()) ?? '',
+        x: Math.round(box.x),
+        y: Math.round(box.y),
+      };
+    })
+  );
+  const tops = [...new Set(placed.map(card => card.y))].sort((a, b) => a - b);
+  return tops.map(top =>
+    placed.filter(card => card.y === top).sort((a, b) => a.x - b.x)
+  );
+};
+
+export const labelsOf = (
+  rows: readonly (readonly PlacedCard[])[]
+): readonly (readonly string[])[] =>
+  rows.map(row => row.map(card => card.label));
