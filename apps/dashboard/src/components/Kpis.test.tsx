@@ -539,12 +539,11 @@ describe("Kpis", () => {
     expect(picks).toEqual([...CARDS]);
   });
 
-  it("sets the visitor, session and page view figures in one row and the bounce rate below, starting the next", async () => {
+  it("sets every figure in one row, from the visitors to the session duration and then the bounce rate", async () => {
     renderKpis();
 
     expect(await cardRows()).toEqual([
-      ["Known visitors", "Anonymous visitors", "Sessions", "Pageviews", "Session duration"],
-      ["Bounce rate"],
+      ["Known visitors", "Anonymous visitors", "Sessions", "Pageviews", "Session duration", "Bounce rate"],
     ]);
   });
 

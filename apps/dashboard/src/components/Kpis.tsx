@@ -215,11 +215,20 @@ export const Kpis = ({
     selected: metric === key,
     onSelect: () => setMetric(key),
   });
+  const bounce = (
+    <SelectableCard
+      label="Bounce rate"
+      {...pick("bounce_rate")}
+      value={rateFigure(engagement, "bounce_rate_percent")}
+      growth={growthFor({ row: engagement, key: "bounce_rate", format: spokenSignedPoints, higherIsBetter: false })}
+      caption={pageCaption(PAGE_CAPTIONS.bounce)}
+    />
+  );
   return (
     <>
       <Status loading={false} error={figuresError} stale={figuresStale} empty={false} onRetry={retryFigures} />
       <div className="cards" role="group" aria-label="Key figures">
-        <div className="cards-row">
+        <div className={inContext ? "cards-row" : "cards-row cards-row-6"}>
           <SelectableCard
             label="Known visitors"
             {...pick("known")}
@@ -258,39 +267,32 @@ export const Kpis = ({
             value={formatSeconds(field(engagement, "avg_session_sec"))}
             growth={growthFor({ row: engagement, key: "avg_session_sec", format: spokenSignedSeconds })}
           />
+          {!inContext && bounce}
         </div>
-        <div className="cards-row">
-          <SelectableCard
-            label="Bounce rate"
-            {...pick("bounce_rate")}
-            value={rateFigure(engagement, "bounce_rate_percent")}
-            growth={growthFor({ row: engagement, key: "bounce_rate", format: spokenSignedPoints, higherIsBetter: false })}
-            caption={pageCaption(PAGE_CAPTIONS.bounce)}
-          />
-          {inContext && (
-            <>
-              <SelectableCard
-                label="Landing share"
-                {...pick("landing_share")}
-                value={rateFigure(engagement, "landing_share_percent")}
-                growth={growthFor({ row: engagement, key: "landing_share", format: spokenSignedPoints })}
-              />
-              <SelectableCard
-                label="Entry rate"
-                {...pick("entry_rate")}
-                value={rateFigure(engagement, "entry_rate_percent")}
-                growth={growthFor({ row: engagement, key: "entry_rate", format: spokenSignedPoints })}
-              />
-              <SelectableCard
-                label="Exit rate"
-                {...pick("exit_rate")}
-                value={rateFigure(engagement, "exit_rate_percent")}
-                growth={growthFor({ row: engagement, key: "exit_rate", format: spokenSignedPoints, higherIsBetter: false })}
-                caption={PAGE_CAPTIONS.exit}
-              />
-            </>
-          )}
-        </div>
+        {inContext && (
+          <div className="cards-row">
+            {bounce}
+            <SelectableCard
+              label="Landing share"
+              {...pick("landing_share")}
+              value={rateFigure(engagement, "landing_share_percent")}
+              growth={growthFor({ row: engagement, key: "landing_share", format: spokenSignedPoints })}
+            />
+            <SelectableCard
+              label="Entry rate"
+              {...pick("entry_rate")}
+              value={rateFigure(engagement, "entry_rate_percent")}
+              growth={growthFor({ row: engagement, key: "entry_rate", format: spokenSignedPoints })}
+            />
+            <SelectableCard
+              label="Exit rate"
+              {...pick("exit_rate")}
+              value={rateFigure(engagement, "exit_rate_percent")}
+              growth={growthFor({ row: engagement, key: "exit_rate", format: spokenSignedPoints, higherIsBetter: false })}
+              caption={PAGE_CAPTIONS.exit}
+            />
+          </div>
+        )}
       </div>
       <Panel
         ref={chartPanel}
