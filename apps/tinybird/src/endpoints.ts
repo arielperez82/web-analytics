@@ -2554,7 +2554,7 @@ const exitSessionsSql = (period: "current" | "previous"): string => `
 export const entryPages = edgePages({
   name: "entry_pages",
   description:
-    "Pages where sessions start, ordered by most sessions, with each page's bounce rate (percent: sessions that viewed one page and did nothing else), its landing share (percent: its sessions of every session the list covers, as engagement gives it for the page) and, with include_previous_period, the same for the period before and the landing share's change in points",
+    "Pages where sessions start, ordered by most sessions, with each page's bounce rate (percent: sessions that viewed one page and did nothing else), its landing share (percent: its sessions of every session the list covers; without page, the landing share engagement gives with that page) and, with include_previous_period, the same for the period before and the landing share's change in points",
   rate: "bounce_rate",
   shareOfAllAs: "landing_share",
   sessionsSql: entrySessionsSql,

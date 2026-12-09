@@ -226,7 +226,8 @@ constant over a session, so it filters two ways:
   share only when the scope has no session.
 
 `entry_pages` gives each page its `landing_share_percent` too: its sessions of every session the list covers, taken
-before the list is paged, the same figure `engagement` gives that page.
+before the list is paged. Without `page` that is the landing share `engagement` gives with that page; with `page` the
+list covers only the sessions that viewed it, so its shares are of those.
 
 `paths_to_page` and `paths_from_page` give each session that viewed a page once: the last pages (up to `depth`, 1 to
 5, 3 by default) before its first view of the page, led by `(entry)` when they reach the start of the session, or the
