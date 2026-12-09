@@ -1,6 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
 
-import { type ApiRow, pickFilter, signIn, stubApi } from './support';
+import {
+  type ApiRow,
+  keyFigureRows,
+  labelsOf,
+  pickFilter,
+  signIn,
+  stubApi,
+} from './support';
 
 const LONG_PAGE = `/docs/${'very-long-section-name/'.repeat(6)}install`;
 
@@ -16,6 +23,8 @@ const routes = {
           pageviews: 57,
           bounce_rate_percent: 25,
           exit_rate_percent: 60,
+          entry_rate_percent: 45,
+          landing_share_percent: 12.5,
           avg_session_sec: 80,
         }
       : {
@@ -329,6 +338,59 @@ for (const width of [1280, 1920]) {
   });
 }
 
+for (const width of [1280, 1920]) {
+  test(`a page’s screen sets its key figures in two rows at ${String(width)}px: visitors to session duration, then bounce rate, landing share, entry rate and exit rate, lined up in columns`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await stubApi(page, routes);
+    await signIn(page);
+    await page.goto('/reports/paths?page=%2Fpricing');
+    const figures = page.getByRole('group', { name: 'Key figures' });
+    await expect(
+      figures.getByRole('button', { name: /^Landing share/ })
+    ).toContainText('12.5%');
+    await expect(
+      figures.getByRole('button', { name: /^Entry rate/ })
+    ).toContainText('45%');
+
+    const rows = await keyFigureRows(page);
+
+    expect(labelsOf(rows)).toEqual([
+      [
+        'Known visitors',
+        'Anonymous visitors',
+        'Sessions',
+        'Pageviews',
+        'Session duration',
+      ],
+      ['Bounce rate', 'Landing share', 'Entry rate', 'Exit rate'],
+    ]);
+    expect(rows[1]?.map(card => card.x)).toEqual(
+      rows[0]?.slice(0, 4).map(card => card.x)
+    );
+  });
+}
+
+test('the landing share and entry rate cards explain nothing', async ({
+  page,
+}) => {
+  await stubApi(page, routes);
+  await signIn(page);
+  await page.goto('/reports/paths?page=%2Fpricing');
+  const figures = page.getByRole('group', { name: 'Key figures' });
+
+  for (const name of ['Landing share', 'Entry rate']) {
+    const card = figures.getByRole('button', { name, exact: true });
+    await card.hover();
+    await card.focus();
+    await expect(
+      card.getByRole('tooltip', { includeHidden: true })
+    ).toHaveCount(0);
+    await expect(card.locator('small')).toHaveCount(0);
+  }
+});
+
 test.describe('on a phone in the dark theme', () => {
   test.use({
     viewport: { width: 375, height: 700 },
@@ -358,6 +420,11 @@ test.describe('on a phone in the dark theme', () => {
         .getByRole('group', { name: 'Key figures' })
         .getByRole('button', { name: /^Exit rate/ })
     ).toContainText('60%');
+    await expect(
+      page
+        .getByRole('group', { name: 'Key figures' })
+        .getByRole('button', { name: /^Landing share/ })
+    ).toContainText('12.5%');
     expect((await title.boundingBox())?.width).toBeLessThanOrEqual(375 - 32);
     expect(await overflowOf(page)).toBeLessThanOrEqual(0);
     expect(

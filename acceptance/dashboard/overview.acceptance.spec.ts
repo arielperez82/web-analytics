@@ -1,6 +1,13 @@
 import { expect, test } from '@playwright/test';
 
-import { type ApiRow, pickFilter, signIn, stubApi } from './support';
+import {
+  type ApiRow,
+  keyFigureRows,
+  labelsOf,
+  pickFilter,
+  signIn,
+  stubApi,
+} from './support';
 
 test.use({ timezoneId: 'UTC' });
 
@@ -278,6 +285,33 @@ for (const width of [1280, 375]) {
     expect(
       Math.max(...placements.map(placement => placement.rightGap))
     ).toBeLessThanOrEqual(1);
+  });
+}
+
+for (const width of [1280, 1920]) {
+  test(`at ${String(width)}px the key figures run from visitors to session duration in one row, with the bounce rate below the first`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await stubApi(page, routes);
+    await signIn(page);
+    await expect(
+      page.getByRole('button', { name: 'Known visitors' })
+    ).toContainText('+20% (+20)');
+
+    const rows = await keyFigureRows(page);
+
+    expect(labelsOf(rows)).toEqual([
+      [
+        'Known visitors',
+        'Anonymous visitors',
+        'Sessions',
+        'Pageviews',
+        'Session duration',
+      ],
+      ['Bounce rate'],
+    ]);
+    expect(rows[1]?.[0]?.x).toBe(rows[0]?.[0]?.x);
   });
 }
 
