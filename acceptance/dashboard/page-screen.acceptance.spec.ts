@@ -372,6 +372,27 @@ for (const width of [1280, 1920]) {
   });
 }
 
+test('the landing share and entry rate cards each chart their figure when picked', async ({
+  page,
+}) => {
+  await stubApi(page, routes);
+  await signIn(page);
+  await page.goto('/reports/paths?page=%2Fpricing');
+  const figures = page.getByRole('group', { name: 'Key figures' });
+
+  for (const name of ['Landing share', 'Entry rate']) {
+    await figures.getByRole('button', { name, exact: true }).click();
+    await expect(
+      page.getByRole('heading', { name: `${name} per day` })
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole('group', { name: `${name} chart` })
+        .getByRole('button', { name: /^2026-11-11: 9%/ })
+    ).toBeVisible();
+  }
+});
+
 test('the landing share and entry rate cards explain nothing', async ({
   page,
 }) => {

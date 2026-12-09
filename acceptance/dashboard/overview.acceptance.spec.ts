@@ -315,6 +315,43 @@ for (const width of [1280, 1920]) {
   });
 }
 
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 375, height: 700 } });
+
+  test('the Entry pages card lists each page’s landing share beside its sessions, without the page scrolling sideways', async ({
+    page,
+  }) => {
+    await stubApi(page, {
+      ...routes,
+      entry_pages: [
+        {
+          pathname: '/pricing',
+          sessions: 40,
+          bar_percent: 100,
+          landing_share_percent: 25,
+          bounce_rate_percent: 62.5,
+        },
+      ],
+    });
+    await signIn(page);
+    const entryPages = page.locator('.panel').filter({
+      has: page.getByRole('heading', { name: 'Entry pages', exact: true }),
+    });
+
+    await expect(
+      entryPages.getByRole('row', { name: /\/pricing/ })
+    ).toContainText('25%');
+    await expect(
+      entryPages.getByRole('columnheader', { name: 'Landing share' })
+    ).toBeVisible();
+    expect(
+      await page.evaluate<number>(
+        'document.documentElement.scrollWidth - document.documentElement.clientWidth'
+      )
+    ).toBeLessThanOrEqual(0);
+  });
+});
+
 test('picking a country in the filter menu slices every widget by it', async ({
   page,
 }) => {
