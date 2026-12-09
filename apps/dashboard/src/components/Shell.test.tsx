@@ -139,6 +139,13 @@ describe("Shell", () => {
     },
   );
 
+  it.each(["/reports/pages", "/reports/paths"])("titles %s Pages while no page is chosen", async (pathname) => {
+    location.pathname = pathname;
+    renderShell();
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Pages" })).toBeTruthy();
+  });
+
   it.each(["/", "/reports/paths", "/funnels"])("names each filter chip by what it filters, and never makes a chip of the chosen page on %s", async (pathname) => {
     location.pathname = pathname;
     location.search = "location=FR&page=%2Fpricing";
