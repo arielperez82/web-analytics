@@ -472,6 +472,37 @@ describe.concurrent('a page in context', () => {
     );
   });
 
+  describe('funnels and conversion paths', () => {
+    it.each([
+      [
+        'funnel',
+        { steps: JSON.stringify([{ path: '/home' }, { path: '/done' }]) },
+        'sessions',
+      ],
+      ['conversion_paths', { goal_path: '/done' }, 'conversions'],
+      ['conversion_flows', { goal_path: '/done' }, 'conversions'],
+    ] as const)(
+      '%s keeps the journeys of the sessions that viewed the page',
+      async (pipe, params, column) => {
+        const scope = createScope();
+        await ingestEvents(env, [
+          ...visit(scope, ['/home', '/pricing', '/done']),
+          ...visit(scope, ['/home', '/done']),
+        ]);
+        await firstRow(pipe, scope, params, row => Number(row[column]) === 2);
+
+        const row = await firstRow(
+          pipe,
+          scope,
+          { ...params, page: '/pricing' },
+          () => true
+        );
+
+        expect(Number(row?.[column])).toBe(1);
+      }
+    );
+  });
+
   describe('speed', () => {
     it.each([
       ['web_vitals_current', 2, 1],

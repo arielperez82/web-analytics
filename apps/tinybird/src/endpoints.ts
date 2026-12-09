@@ -25,7 +25,7 @@ import {
 import { visitorClassSql } from "./payload-columns";
 import { crossFilterParams, crossFilters } from "./cross-filters";
 import { pageLimitSql, searchTextSql } from "./paging";
-import { ACQUISITION_NOTE, acquiredInSql, acquisitionFilterParams, acquisitionFilterSql, hasAcquisitionFilterSql, hasPageSql, hasSessionFilterSql, PAGE_PARAM_SQL, pageInContextSql, pagePathSql, pageViewsFilterSql, sessionFilterParams, sessionFilterSql } from "./session-filters";
+import { ACQUISITION_NOTE, acquisitionFilterSql, hasPageSql, hasSessionFilterSql, narrowedInSql, PAGE_PARAM_SQL, pageInContextSql, pagePathSql, pageViewsFilterSql, sessionFilterParams, sessionFilterSql } from "./session-filters";
 import { browserSql, deviceSql } from "./user-agent";
 import { tenantParam, tenantScopeSql, domainParamSql } from "./tenant";
 import { textParamSql } from "./text-param";
@@ -2567,8 +2567,10 @@ const FIRST_TOUCH_COLUMNS = `
             argMin(user_agent, (user_agent = '', timestamp)) AS user_agent,
             max(is_bot) AS is_bot`;
 
+type Periods = "both" | "current";
+
 /** The journeys of a source the filters keep, judged by where each first arrived from. */
-const firstTouchFilteredSql = (columns: string, source: string): string => `
+const firstTouchFilteredSql = (columns: string, source: string, periods: Periods = "both"): string => `
         SELECT ${columns}
         FROM (
             SELECT ${columns}, tenant_id, session_id, location, is_bot,
@@ -2580,11 +2582,12 @@ const firstTouchFilteredSql = (columns: string, source: string): string => `
             {% if Int32(include_bots, 0) != 1 and String(device, '') != 'bot' %}
             AND is_bot = 0
             {% end %}${crossFilters}
-            {% if ${hasAcquisitionFilterSql} %}
-            AND ((in_current = 1 AND ${acquiredInSql(withinPeriodSql("timestamp", "current"))})
+            {% if ${hasSessionFilterSql} %}
+            AND ((in_current = 1 AND ${narrowedInSql(withinPeriodSql("timestamp", "current"))})
+${periods === "both" ? `
                 {% if ${isComparingSql} %}
-                OR (in_previous = 1 AND ${acquiredInSql(withinPeriodSql("timestamp", "previous"))})
-                {% end %})
+                OR (in_previous = 1 AND ${narrowedInSql(withinPeriodSql("timestamp", "previous"))})
+                {% end %}` : ""})
             {% end %}`;
 
 const rangeCapSql = (refusal: string): string => `(SELECT throwIf(
@@ -2785,7 +2788,7 @@ ${comparedWindowSql}
     tenant_id: tenantParam,
     domain: p.string().optional().describe("Filter by domain"),
     ...crossFilterParams,
-    ...acquisitionFilterParams,
+    ...sessionFilterParams,
     include_previous_period: p.string().optional().describe("Include previous period"),
     ...tzParam,
     ...windowParams,
@@ -2843,7 +2846,7 @@ const CONVERSION_PATH_RANKING: StepRanking = {
 };
 
 /** Each converting session's path to the goal, shared by the paths and the flows, so both judge goal, depth, range and filters alike. */
-const conversionPathNodes = () => [
+const conversionPathNodes = (periods: Periods = "both") => [
   node({
     name: "date_calculations",
     description: "The range and the period it is compared with: the one asked for, or the equal-length period before it",
@@ -2912,7 +2915,7 @@ const conversionPathNodes = () => [
   node({
     name: "filtered_journeys",
     description: "The converting sessions the filters keep, judged by where each first arrived from",
-    sql: `${firstTouchFilteredSql("in_current, in_previous, journey", "conversion_journeys")}
+    sql: `${firstTouchFilteredSql("in_current, in_previous, journey", "conversion_journeys", periods)}
     `,
   }),
   node({
@@ -2938,7 +2941,7 @@ const conversionPathParams = {
   tenant_id: tenantParam,
   domain: p.string().optional().describe("Filter by domain"),
   ...crossFilterParams,
-  ...acquisitionFilterParams,
+  ...sessionFilterParams,
   ...goalTargetParams,
   depth: p.int32().optional(CONVERSION_PATH_DEPTH).describe(`How many pages before the goal a path follows, 1 to ${CONVERSION_PATH_MAX_DEPTH}`),
   ...tzParam,
@@ -3193,7 +3196,7 @@ export const conversionFlows = defineEndpoint("conversion_flows", {
     `For one goal (goal_path, goal_event or goal_event_match), the converting sessions of conversion_paths as flows from one step to the next, for a flow diagram. A column counts steps back from the goal: (goal) is column 0, the last page before it column 1, and so on up to depth + 1. Each chain starts at (entry) when it reaches the start of the session, else at (earlier) for the pages before the depth. Each column keeps its pages_per_step busiest pages (${CONVERSION_FLOW_PAGES_PER_STEP} by default, at most ${CONVERSION_FLOW_MAX_PAGES_PER_STEP}) and groups the rest into (other), so flows into and out of a step add up to its sessions. Each row is one flow with its sessions and share of converting sessions, the sessions and share of the steps at both its ends, and the converting sessions in all; rows run from the leftmost column, most sessions first. The current period only. ${ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
-    ...conversionPathNodes(),
+    ...conversionPathNodes("current"),
     node({
       name: "flow_chains",
       description: "Each converting session's path in the current period as a chain of steps ending at (goal), led by (entry) or (earlier)",
