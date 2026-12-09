@@ -137,4 +137,51 @@ describe.concurrent('filtering by how sessions arrived', () => {
       );
     });
   });
+
+  describe('by channel', () => {
+    const later = () => new Date(Date.now() + 30_000);
+    const paid = { utm_source: 'google', utm_medium: 'cpc' };
+
+    const seed = (scope: Scope) => {
+      const anonymous = {
+        visitorId: crypto.randomUUID(),
+        idMode: 'daily_direct',
+      };
+      return ingestEvents(env, [
+        ...session(scope, [{ pathname: '/', utm: paid }]),
+        ...session(scope, [{ pathname: '/', utm: paid }], anonymous),
+        ...session(
+          scope,
+          [{ pathname: '/', referrer: 'https://google.com/' }],
+          { ...anonymous, now: later() }
+        ),
+        ...session(scope, [{ pathname: '/', referrer: 'https://bing.com/' }]),
+        ...session(scope, [{ pathname: '/' }]),
+        ...session(scope, [{ pathname: '/', utm: paid }], {
+          now: daysFromNow(-1),
+        }),
+        ...session(scope, [{ pathname: '/', referrer: 'https://bing.com/' }], {
+          now: daysFromNow(-1),
+        }),
+      ]);
+    };
+
+    it('counts the sessions the Channels list gives that channel, in both periods, a later session of an anonymous visitor keeping its campaign', async () => {
+      const scope = createScope();
+      await seed(scope);
+      await settled(scope, 7);
+
+      const counted = await countedSessions(scope, { channel: 'Paid' });
+
+      expect(counted).toEqual([3, 1]);
+      expect(counted).toEqual(
+        await breakdownSessions('channels', scope, 'channel', 'Paid')
+      );
+      expect(
+        await countedSessions(scope, { channel: 'Organic Search' })
+      ).toEqual(
+        await breakdownSessions('channels', scope, 'channel', 'Organic Search')
+      );
+    });
+  });
 });

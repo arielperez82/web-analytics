@@ -1,6 +1,6 @@
 import { p } from "@tinybirdco/sdk";
 
-import { sourceKeptSql, sourceSql } from "./acquisition";
+import { channelSql, firstTouchSql, sessionVisitsSql, sourceKeptSql, sourceSql, visitorCampaignsSql } from "./acquisition";
 import { tenantScopeSql } from "./tenant";
 import { textParamSql } from "./text-param";
 
@@ -10,9 +10,14 @@ const PAGE_DESCRIPTION =
 const SOURCE_DESCRIPTION =
   "A traffic source, e.g. google.com, spelled as top_sources lists it: keeps the sessions with a page view referred from that domain in the period, as top_sources counts them, every figure covering those sessions whole";
 
+const CHANNEL_DESCRIPTION =
+  "An acquisition channel as channels lists it: Paid, Email, Organic Search, Social, Referral or Direct. Keeps the sessions whose first page view in the period came that way, an anonymous visitor's later session keeping the campaign it arrived with, as channels attributes them, every figure covering those sessions whole";
+
 export const PAGE_PARAM_SQL = textParamSql({ name: "page", description: PAGE_DESCRIPTION });
 
 const SOURCE_PARAM_SQL = textParamSql({ name: "source", description: SOURCE_DESCRIPTION });
+
+const CHANNEL_PARAM_SQL = textParamSql({ name: "channel", description: CHANNEL_DESCRIPTION });
 
 /** A path as the page reports list it: one trailing slash dropped, the root kept. */
 export const pagePathSql = (path: string): string =>
@@ -24,7 +29,9 @@ export const pageInContextSql = `${pagePathSql("pathname")} = ${pagePathSql(PAGE
 /** True in a template when the request narrows to a page: the page's own figures (views, bounce and exit) apply. */
 export const hasPageSql = "defined(page)";
 
-const hasAcquisitionFilterSql = "defined(source)";
+const hasFirstTouchFilterSql = "defined(channel)";
+
+const hasAcquisitionFilterSql = `defined(source) or ${hasFirstTouchFilterSql}`;
 
 /** True in a template when the request narrows to some sessions, so a node must read session ids. */
 export const hasSessionFilterSql = `(${hasPageSql} or ${hasAcquisitionFilterSql})`;
@@ -42,6 +49,19 @@ const domainFilterSql = `
 
 const anyWindowSql = (windows: readonly string[]): string => windows.map((window) => `(${window})`).join(" OR ");
 
+const firstTouchSessionsSql = (window: string): string => `
+                SELECT tenant_id, session_id
+                FROM (${firstTouchSql({
+                  sessions: `(${sessionVisitsSql({ window, honoursDeviceFilter: true })})`,
+                  visitorCampaigns: `(${visitorCampaignsSql({ window })})`,
+                  extraColumns: `,
+            v.tenant_id as tenant_id`,
+                })})
+                WHERE 1
+                    {% if defined(channel) %}
+                    AND ${channelSql} = ${CHANNEL_PARAM_SQL}
+                    {% end %}`;
+
 export const acquisitionFilterSql = (windows: readonly string[]): string => `
             {% if defined(source) %}
             AND (tenant_id, session_id) IN (
@@ -51,6 +71,10 @@ export const acquisitionFilterSql = (windows: readonly string[]): string => `
                     AND ${sourceKeptSql}
                     AND ${sourceSql} = ${SOURCE_PARAM_SQL}
             )
+            {% end %}
+            {% if ${hasFirstTouchFilterSql} %}
+            AND (${windows.map((window) => `(tenant_id, session_id) IN (${firstTouchSessionsSql(window)}
+            )`).join(" OR ")})
             {% end %}`;
 
 /**
@@ -70,4 +94,5 @@ export const sessionFilterSql = (window: string, acquisitionWindows: readonly st
 export const sessionFilterParams = {
   page: p.string().optional().describe(PAGE_DESCRIPTION),
   source: p.string().optional().describe(SOURCE_DESCRIPTION),
+  channel: p.string().optional().describe(CHANNEL_DESCRIPTION),
 };
