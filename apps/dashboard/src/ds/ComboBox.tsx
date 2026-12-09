@@ -38,14 +38,14 @@ const submitUnlessHighlighted = (event: KeyboardEvent<HTMLInputElement>) => {
 
 /**
  * React Aria opens the list only as the text changes, so suggestions that arrive after the typing stopped would wait
- * for the next key. They open the list instead, unless they only repeat what is already in the field.
+ * for the next key. They open the list instead, unless they only repeat the suggestion just picked.
  */
-const OpenOnArrival = ({ suggestions }: { readonly suggestions: readonly string[] }) => {
+const OpenOnArrival = ({ suggestions, picked }: { readonly suggestions: readonly string[]; readonly picked: string | null }) => {
   const state = useContext(ComboBoxStateContext);
   const arrived = suggestions.join("\n");
   useEffect(() => {
     if (state === null || state.isOpen || !state.isFocused || arrived === "") return;
-    if (arrived.split("\n").includes(state.inputValue)) return;
+    if (state.inputValue === picked && arrived === picked) return;
     state.open();
   }, [arrived]);
   return null;
@@ -84,7 +84,7 @@ export const ComboBox = ({
       items={suggestions.map((id) => ({ id }))}
       allowsCustomValue
     >
-      <OpenOnArrival suggestions={suggestions} />
+      <OpenOnArrival suggestions={suggestions} picked={picked} />
       <Label>{label}</Label>
       <Input placeholder={placeholder} spellCheck={false} onKeyDown={submitUnlessHighlighted} />
       <Popover className="ds-combobox-popover" placement="bottom start" offset={4}>

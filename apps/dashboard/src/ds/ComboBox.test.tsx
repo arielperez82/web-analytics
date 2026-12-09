@@ -113,6 +113,15 @@ describe("ComboBox", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
+  it("opens on suggestions that arrive after a value was typed in full, so it can still be picked", async () => {
+    const { input, user } = renderBox((value) => [value]);
+
+    await user.type(input, "/pricing/team");
+    fireEvent.click(screen.getByRole("button", { name: "arrive" }));
+
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["/pricing/team"]);
+  });
+
   it("keeps a picked suggestion that was edited afterwards when the list is dismissed", async () => {
     const { input, user } = renderBox();
 
