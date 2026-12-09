@@ -184,4 +184,62 @@ describe.concurrent('filtering by how sessions arrived', () => {
       );
     });
   });
+  describe('by campaign', () => {
+    const later = () => new Date(Date.now() + 30_000);
+    const tagged = (campaign: string, medium = 'email') => ({
+      utm_source: 'newsletter',
+      utm_medium: medium,
+      utm_campaign: campaign,
+    });
+
+    const seed = (scope: Scope) => {
+      const anonymous = {
+        visitorId: crypto.randomUUID(),
+        idMode: 'daily_direct',
+      };
+      return ingestEvents(env, [
+        ...session(scope, [{ pathname: '/', utm: tagged('Spring_Sale') }]),
+        ...session(
+          scope,
+          [{ pathname: '/', utm: tagged('spring_sale', 'cpc') }],
+          anonymous
+        ),
+        ...session(scope, [{ pathname: '/' }], { ...anonymous, now: later() }),
+        ...session(scope, [{ pathname: '/', utm: tagged('autumn') }]),
+        ...session(scope, [{ pathname: '/' }]),
+        ...session(scope, [{ pathname: '/', utm: tagged('spring_sale') }], {
+          now: daysFromNow(-1),
+        }),
+      ]);
+    };
+
+    it('counts the sessions the Campaigns list by campaign gives that campaign, in both periods, written as it lists them', async () => {
+      const scope = createScope();
+      await seed(scope);
+      await settled(scope, 6);
+      const byCampaign = { dimensions: 'campaign' };
+
+      const counted = await countedSessions(scope, { campaign: 'spring_sale' });
+
+      expect(counted).toEqual([3, 1]);
+      expect(counted).toEqual(
+        await breakdownSessions(
+          'campaigns',
+          scope,
+          'campaign',
+          'spring_sale',
+          byCampaign
+        )
+      );
+      expect(await countedSessions(scope, { campaign: 'autumn' })).toEqual(
+        await breakdownSessions(
+          'campaigns',
+          scope,
+          'campaign',
+          'autumn',
+          byCampaign
+        )
+      );
+    });
+  });
 });
