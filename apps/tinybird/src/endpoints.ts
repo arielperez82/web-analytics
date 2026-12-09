@@ -864,10 +864,15 @@ export const dailyEngagementSeries = defineEndpoint("daily_engagement_series", {
       sql: `
         ${daysOnlySql}
         SELECT
-            ${startAtFirstDataSql},
-            {% if defined(date_to) %} toDate({{ String(date_to, description="Last day, inclusive, read in tz") }}) {% else %} today() {% end %} AS current_end,
+            current_start,
+            current_end,
             current_start - (dateDiff('day', current_start, current_end) + 1) AS previous_start,
 ${comparedWindowSql}
+        FROM (
+            SELECT
+                ${startAtFirstDataSql},
+                {% if defined(date_to) %} toDate({{ String(date_to, description="Last day, inclusive, read in tz") }}) {% else %} today() {% end %} AS current_end
+        )
       `,
     }),
     node({
@@ -2834,11 +2839,16 @@ const conversionPathNodes = () => [
     sql: `
       ${depthGuardSql}
       SELECT
-          ${startAtFirstDataSql},
-          {% if defined(date_to) %} toDate({{ String(date_to, description="Last day, inclusive, read in tz") }}) {% else %} today() {% end %} AS current_end,
+          current_start,
+          current_end,
           dateDiff('day', current_start, current_end) + 1 AS period_days,
           current_start - period_days AS previous_start,
 ${comparedWindowSql}
+      FROM (
+          SELECT
+              ${startAtFirstDataSql},
+              {% if defined(date_to) %} toDate({{ String(date_to, description="Last day, inclusive, read in tz") }}) {% else %} today() {% end %} AS current_end
+      )
     `,
   }),
   node({
