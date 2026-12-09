@@ -322,5 +322,30 @@ describe.concurrent(
         expect(Array.isArray(rows)).toBe(true);
       }
     );
+
+    const HOUR_MS = 3_600_000;
+    const dayAgo = new Date(
+      Math.floor((Date.now() - 24 * HOUR_MS) / HOUR_MS) * HOUR_MS
+    )
+      .toISOString()
+      .replace(/\.\d{3}Z$/, 'Z');
+    const DAYS_ONLY = ['daily_series', 'daily_engagement_series'];
+
+    it.each(REACH.filter(({ pipe }) => !DAYS_ONLY.includes(pipe)))(
+      '$pipe still answers over the last 24 hours as exact instants',
+      async ({ pipe, params }) => {
+        const rows = await pipeRows<Row>(env, pipe, {
+          tenant_id: scope.tenantId,
+          domain: scope.domain,
+          from_at: dayAgo,
+          compare: 'previous_period',
+          include_previous_period: 'true',
+          ...params,
+          ...everyFilter,
+        });
+
+        expect(Array.isArray(rows)).toBe(true);
+      }
+    );
   }
 );
