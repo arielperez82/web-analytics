@@ -2297,7 +2297,9 @@ type EdgeSpec = {
   readonly guardSql?: string;
 };
 
-const CHOSEN_PAGE_RAW = textParamSql({ name: "pathname", description: "The page to follow, e.g. /pricing; a trailing slash is ignored" });
+const CHOSEN_PAGE_DESCRIPTION =
+  "The page to follow, e.g. /pricing, spelled exactly as top_pages lists it (a percent-encoded path stays encoded, not decoded); a trailing slash is ignored";
+const CHOSEN_PAGE_RAW = textParamSql({ name: "pathname", description: CHOSEN_PAGE_DESCRIPTION });
 const CHOSEN_PAGE_SQL = pagePathSql(CHOSEN_PAGE_RAW);
 
 const edgeComparingSql = "defined(include_previous_period) and include_previous_period == 'true'";
@@ -2458,7 +2460,7 @@ const edgeParams = (spec: EdgeSpec) => ({
   domain: p.string().optional().describe("Filter by domain"),
   ...crossFilterParams,
   ...sessionFilterParams,
-  ...(spec.chosenPage === undefined ? {} : { pathname: p.string().optional().describe("The page to follow, e.g. /pricing; a trailing slash is ignored") }),
+  ...(spec.chosenPage === undefined ? {} : { pathname: p.string().optional().describe(CHOSEN_PAGE_DESCRIPTION) }),
   include_previous_period: p.string().optional().describe("Include previous period"),
   skip: p.int32().optional(0).describe("Skip for pagination"),
   limit: p.int32().optional(50).describe("Limit for pagination"),
