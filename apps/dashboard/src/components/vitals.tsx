@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { Badge } from "@/ds/Badge";
 import type { CompareChoice } from "@/lib/compare-window";
+import { FILTER_KEYS } from "@/lib/filters";
 import { spokenSignedMilliseconds, spokenSignedNumber } from "@/lib/format";
 import { statusTone } from "@/lib/status-class";
 import type { ComparisonParams, QueryParams } from "@/lib/use-dashboard-state";
@@ -18,9 +19,7 @@ export const vitalsScope = (params: QueryParams, comparison?: ComparisonParams) 
   date_to: params.date_to,
   from_at: params.from_at,
   tz: params.tz,
-  location: params.location,
-  device: params.device,
-  browser: params.browser,
+  ...Object.fromEntries(FILTER_KEYS.map((key) => [key, params[key]])),
   include_bots: params.include_bots,
   page: params.page,
   ...comparison,
