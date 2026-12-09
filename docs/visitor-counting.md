@@ -215,8 +215,18 @@ constant over a session, so it filters two ways:
 - **`engagement` and the engagement series** measure those sessions whole (pages per session, session length) and
   count only the page's views as page views. The bounce rate becomes the page's, as `entry_pages` gives it: of the
   sessions that started on it, those that bounced (none when no session started on it). `exit_rate_percent` is the
-  page's exit rate as `exit_pages` gives it: of the sessions that viewed it, those that ended on it. It is null
-  without a page.
+  page's exit rate as `exit_pages` gives it: of the sessions that viewed it, those that ended on it.
+  `entry_rate_percent` is its entry rate: of the sessions that viewed it, those that started on it (its `entry_pages`
+  sessions), the share of the path that is only `(entry)` on `paths_to_page`. `landing_share_percent` is its landing
+  share: of every session in scope, those that started on it. Its denominator keeps the other filters but is never
+  narrowed by the page, so these endpoints read every session in scope and mark the ones that viewed the page rather
+  than filtering them; it is `visitor_counts` sessions without the page for sessions that start and end inside the
+  range (`visitor_counts` also counts a session that began before it). All three, with their previous value, change in
+  points and growth, are null without a page; the entry rate is null when no session viewed the page, the landing
+  share only when the scope has no session.
+
+`entry_pages` gives each page its `landing_share_percent` too: its sessions of every session the list covers, taken
+before the list is paged, the same figure `engagement` gives that page.
 
 `paths_to_page` and `paths_from_page` give each session that viewed a page once: the last pages (up to `depth`, 1 to
 5, 3 by default) before its first view of the page, led by `(entry)` when they reach the start of the session, or the
