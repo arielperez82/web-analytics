@@ -1,20 +1,17 @@
-import type { FilterKey } from "./filters";
-
 export type Report = {
   readonly slug: string;
   readonly heading: string;
   readonly endpoint: string;
   readonly labelKey: string;
-  readonly filterKey?: FilterKey;
 };
 
 export const REPORTS: readonly Report[] = [
   { slug: "pages", heading: "Pages", endpoint: "top_pages", labelKey: "pathname" },
   { slug: "sources", heading: "Sources", endpoint: "top_sources", labelKey: "referrer" },
   { slug: "channels", heading: "Channels", endpoint: "channels", labelKey: "channel" },
-  { slug: "locations", heading: "Locations", endpoint: "top_locations", labelKey: "location", filterKey: "location" },
-  { slug: "devices", heading: "Devices", endpoint: "top_devices", labelKey: "device", filterKey: "device" },
-  { slug: "browsers", heading: "Browsers", endpoint: "top_browsers", labelKey: "browser", filterKey: "browser" },
+  { slug: "locations", heading: "Locations", endpoint: "top_locations", labelKey: "location" },
+  { slug: "devices", heading: "Devices", endpoint: "top_devices", labelKey: "device" },
+  { slug: "browsers", heading: "Browsers", endpoint: "top_browsers", labelKey: "browser" },
 ];
 
 export const reportBySlug = (slug: string): Report | undefined =>
