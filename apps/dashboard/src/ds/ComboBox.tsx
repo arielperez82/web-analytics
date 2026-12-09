@@ -17,6 +17,8 @@ export type ComboBoxProps = {
   readonly suggestions: readonly string[];
   readonly onChange: (value: string) => void;
   readonly onFocus?: () => void;
+  readonly onPick?: (value: string) => void;
+  readonly onBlur?: () => void;
   readonly placeholder?: string;
   readonly className?: string;
 };
@@ -59,6 +61,8 @@ export const ComboBox = ({
   suggestions,
   onChange,
   onFocus,
+  onPick,
+  onBlur,
   placeholder,
   className = "ds-combobox",
 }: ComboBoxProps) => {
@@ -73,8 +77,10 @@ export const ComboBox = ({
         if (key === null) return;
         setPicked(String(key));
         onChange(String(key));
+        onPick?.(String(key));
       }}
       onFocus={onFocus}
+      onBlur={onBlur}
       items={suggestions.map((id) => ({ id }))}
       allowsCustomValue
     >
