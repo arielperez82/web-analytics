@@ -54,7 +54,27 @@ import {
 /**
  * Current visitors - realtime visitor count
  */
+const LAST_FIVE_MINUTES = "timestamp >= (now() - interval 5 minute)";
+
+const LAST_THIRTY_MINUTES = "timestamp >= (now() - interval 30 minute)";
+
+const recentHitsFilterSql = (window: string): string => `
+            {% if Int32(include_bots, 0) != 1 and String(device, '') != 'bot' %}
+            AND is_bot = 0
+            {% end %}${tenantScopeSql}
+            {% if defined(domain) %}
+            AND domain = ${domainParamSql()}
+            {% end %}${crossFilters}${sessionFilterSql(window)}`;
+
+const realtimeParams = {
+  tenant_id: tenantParam,
+  domain: p.string().optional().describe("Filter by domain"),
+  ...crossFilterParams,
+  ...sessionFilterParams,
+};
+
 export const currentVisitors = defineEndpoint("current_visitors", {
+  description: `Sessions with a page view in the last five minutes. With page, the sessions that viewed it in those minutes. ${ACQUISITION_NOTE}. Bots excluded unless include_bots=1`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -62,21 +82,11 @@ export const currentVisitors = defineEndpoint("current_visitors", {
       sql: `
         SELECT uniqCombined64(session_id) AS sessions
         FROM analytics_hits
-        WHERE timestamp >= (now() - interval 5 minute)
-            {% if Int32(include_bots, 0) != 1 %}
-            AND is_bot = 0
-            {% end %}${tenantScopeSql}
-            {% if defined(domain) %}
-            AND domain = ${domainParamSql()}
-            {% end %}
+        WHERE ${LAST_FIVE_MINUTES}${recentHitsFilterSql(LAST_FIVE_MINUTES)}
       `,
     }),
   ],
-  params: {
-    tenant_id: tenantParam,
-    domain: p.string().optional().describe("Filter by domain"),
-    include_bots: p.int32().optional(0).describe("1 to count bot traffic as well"),
-  },
+  params: realtimeParams,
   output: {
     sessions: t.uint64(),
   },
@@ -1260,7 +1270,7 @@ export type ActionsOutput = InferOutputRow<typeof actions>;
  */
 export const trend = defineEndpoint("trend", {
   description:
-    "Sessions trend over time for the last 30 minutes - great for realtime chart",
+    `Sessions per minute over the last 30 minutes. With page, the sessions that viewed it in those minutes. ${ACQUISITION_NOTE}. Bots excluded unless include_bots=1`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -1278,13 +1288,7 @@ export const trend = defineEndpoint("trend", {
       sql: `
         select toStartOfMinute(timestamp) as t, uniqCombined64(session_id) as sessions
         from analytics_hits
-        where timestamp >= (now() - interval 30 minute)
-            {% if Int32(include_bots, 0) != 1 %}
-            AND is_bot = 0
-            {% end %}${tenantScopeSql}
-            {% if defined(domain) %}
-            AND domain = ${domainParamSql()}
-            {% end %}
+        where ${LAST_THIRTY_MINUTES}${recentHitsFilterSql(LAST_THIRTY_MINUTES)}
         group by toStartOfMinute(timestamp)
         order by toStartOfMinute(timestamp)
       `,
@@ -1297,11 +1301,7 @@ export const trend = defineEndpoint("trend", {
       `,
     }),
   ],
-  params: {
-    tenant_id: tenantParam,
-    domain: p.string().optional().describe("Filter by domain"),
-    include_bots: p.int32().optional(0).describe("1 to count bot traffic as well"),
-  },
+  params: realtimeParams,
   output: {
     t: t.dateTime(),
     sessions: t.uint64().nullable(),
