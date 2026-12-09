@@ -156,6 +156,10 @@ Point the client at it with `proxy: 'https://<dashboard-host>'` (the client appe
 Range, domain and filters live in the query string (`?days=30&domain=…&device=mobile-ios`, or
 `?from=2026-11-05&to=2026-11-05` for a single day), so any view can be shared or bookmarked.
 
+The sidebar's Pages item, right after Overview, leads to the full list of pages, `/reports/pages`: the Overview's Pages
+card expanded, the same list its See all opens. Pages is the current item there and on a page's own screen; Overview is
+current on `/` and on its other full lists. Moving between them keeps the range, filters, comparison and domain.
+
 A page has its own screen, `/reports/paths?page=/pricing`, opened from a row of the Pages card or its full list. It
 shows, for that page: the key figures and chart, with its exit rate; Sources, Channels, Campaigns, Locations, Devices
 and Speed for the sessions that viewed it; the paths sessions took to it (`paths_to_page`) and on from it
