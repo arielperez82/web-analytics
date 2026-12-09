@@ -29,6 +29,7 @@ import {
 } from "@/lib/format";
 import { effectiveGrain, hourAvailable, hourBucket, isExactWindow } from "@/lib/grain";
 import type { ComparisonParams, QueryParams } from "@/lib/use-dashboard-state";
+import { PAGE_TRENDS } from "@/lib/metrics";
 import { useEndpoint } from "@/lib/use-endpoint";
 import { type Trend, type TrendPoint, useSeries } from "@/lib/use-series";
 
@@ -44,10 +45,14 @@ const CHARTED: readonly {
   { key: "known", label: "Known visitors", format: formatNumber },
   { key: "anonymous", label: "Anonymous visitors", format: formatNumber },
   { key: "pageviews", label: "Pageviews", format: formatNumber },
-  { key: "bounce_rate", label: "Bounce rate", format: formatPercent },
   { key: "avg_session", label: "Session duration", format: formatSeconds },
+  { key: "bounce_rate", label: "Bounce rate", format: formatPercent },
+  { key: "landing_share", label: "Landing share", format: formatPercent },
+  { key: "entry_rate", label: "Entry rate", format: formatPercent },
   { key: "exit_rate", label: "Exit rate", format: formatPercent },
 ];
+
+const isPageTrend = (trend: Trend): boolean => PAGE_TRENDS.some((pageTrend) => pageTrend === trend);
 
 const NO_FIGURE = "—";
 
@@ -160,7 +165,7 @@ export const Kpis = ({
 }) => {
   const [picked, setMetric] = useState<Trend>("sessions");
   const inContext = params.page !== undefined;
-  const metric: Trend = picked === "exit_rate" && !inContext ? "sessions" : picked;
+  const metric: Trend = isPageTrend(picked) && !inContext ? "sessions" : picked;
   const pageCaption = (caption: string) => (inContext ? caption : undefined);
   const chartPanel = useRef<HTMLElement>(null);
   const compared = { ...params, ...comparison };
@@ -214,60 +219,78 @@ export const Kpis = ({
     <>
       <Status loading={false} error={figuresError} stale={figuresStale} empty={false} onRetry={retryFigures} />
       <div className="cards" role="group" aria-label="Key figures">
-        <SelectableCard
-          label="Known visitors"
-          {...pick("known")}
-          value={formatNumber(field(counts, "known_visitors"))}
-          growth={growthFor({ row: counts, key: "known_visitors", format: spokenSignedNumber })}
-          note={`${formatPercent(field(counts, "consented_sessions_percent"))} of sessions from people who accepted tracking`}
-          caption="Unique people, counted once across the range"
-          approximate
-        />
-        <SelectableCard
-          label="Anonymous visitors"
-          {...pick("anonymous")}
-          value={formatNumber(field(counts, "anonymous_visitors"))}
-          growth={growthFor({ row: counts, key: "anonymous_visitors", format: spokenSignedNumber })}
-          caption="Counted per visitor day, which ends at each visitor’s own midnight: a returning person counts again each day"
-          approximate
-        />
-        <SelectableCard
-          label="Sessions"
-          {...pick("sessions")}
-          value={formatNumber(field(counts, "sessions"))}
-          growth={growthFor({ row: counts, key: "sessions", format: spokenSignedNumber })}
-          caption={pageCaption(PAGE_CAPTIONS.sessions)}
-          approximate
-        />
-        <SelectableCard
-          label="Pageviews"
-          {...pick("pageviews")}
-          value={formatNumber(field(engagement, "pageviews"))}
-          growth={growthFor({ row: engagement, key: "pageviews", format: spokenSignedNumber })}
-          caption={pageCaption(PAGE_CAPTIONS.pageviews)}
-        />
-        <SelectableCard
-          label="Bounce rate"
-          {...pick("bounce_rate")}
-          value={rateFigure(engagement, "bounce_rate_percent")}
-          growth={growthFor({ row: engagement, key: "bounce_rate", format: spokenSignedPoints, higherIsBetter: false })}
-          caption={pageCaption(PAGE_CAPTIONS.bounce)}
-        />
-        {inContext && (
+        <div className="cards-row">
           <SelectableCard
-            label="Exit rate"
-            {...pick("exit_rate")}
-            value={rateFigure(engagement, "exit_rate_percent")}
-            growth={growthFor({ row: engagement, key: "exit_rate", format: spokenSignedPoints, higherIsBetter: false })}
-            caption={PAGE_CAPTIONS.exit}
+            label="Known visitors"
+            {...pick("known")}
+            value={formatNumber(field(counts, "known_visitors"))}
+            growth={growthFor({ row: counts, key: "known_visitors", format: spokenSignedNumber })}
+            note={`${formatPercent(field(counts, "consented_sessions_percent"))} of sessions from people who accepted tracking`}
+            caption="Unique people, counted once across the range"
+            approximate
           />
-        )}
-        <SelectableCard
-          label="Session duration"
-          {...pick("avg_session")}
-          value={formatSeconds(field(engagement, "avg_session_sec"))}
-          growth={growthFor({ row: engagement, key: "avg_session_sec", format: spokenSignedSeconds })}
-        />
+          <SelectableCard
+            label="Anonymous visitors"
+            {...pick("anonymous")}
+            value={formatNumber(field(counts, "anonymous_visitors"))}
+            growth={growthFor({ row: counts, key: "anonymous_visitors", format: spokenSignedNumber })}
+            caption="Counted per visitor day, which ends at each visitor’s own midnight: a returning person counts again each day"
+            approximate
+          />
+          <SelectableCard
+            label="Sessions"
+            {...pick("sessions")}
+            value={formatNumber(field(counts, "sessions"))}
+            growth={growthFor({ row: counts, key: "sessions", format: spokenSignedNumber })}
+            caption={pageCaption(PAGE_CAPTIONS.sessions)}
+            approximate
+          />
+          <SelectableCard
+            label="Pageviews"
+            {...pick("pageviews")}
+            value={formatNumber(field(engagement, "pageviews"))}
+            growth={growthFor({ row: engagement, key: "pageviews", format: spokenSignedNumber })}
+            caption={pageCaption(PAGE_CAPTIONS.pageviews)}
+          />
+          <SelectableCard
+            label="Session duration"
+            {...pick("avg_session")}
+            value={formatSeconds(field(engagement, "avg_session_sec"))}
+            growth={growthFor({ row: engagement, key: "avg_session_sec", format: spokenSignedSeconds })}
+          />
+        </div>
+        <div className="cards-row">
+          <SelectableCard
+            label="Bounce rate"
+            {...pick("bounce_rate")}
+            value={rateFigure(engagement, "bounce_rate_percent")}
+            growth={growthFor({ row: engagement, key: "bounce_rate", format: spokenSignedPoints, higherIsBetter: false })}
+            caption={pageCaption(PAGE_CAPTIONS.bounce)}
+          />
+          {inContext && (
+            <>
+              <SelectableCard
+                label="Landing share"
+                {...pick("landing_share")}
+                value={rateFigure(engagement, "landing_share_percent")}
+                growth={growthFor({ row: engagement, key: "landing_share", format: spokenSignedPoints })}
+              />
+              <SelectableCard
+                label="Entry rate"
+                {...pick("entry_rate")}
+                value={rateFigure(engagement, "entry_rate_percent")}
+                growth={growthFor({ row: engagement, key: "entry_rate", format: spokenSignedPoints })}
+              />
+              <SelectableCard
+                label="Exit rate"
+                {...pick("exit_rate")}
+                value={rateFigure(engagement, "exit_rate_percent")}
+                growth={growthFor({ row: engagement, key: "exit_rate", format: spokenSignedPoints, higherIsBetter: false })}
+                caption={PAGE_CAPTIONS.exit}
+              />
+            </>
+          )}
+        </div>
       </div>
       <Panel
         ref={chartPanel}
