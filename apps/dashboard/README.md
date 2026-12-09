@@ -161,9 +161,10 @@ card expanded, the same list its See all opens. Pages is the current item there 
 current on `/` and on its other full lists. Moving between them keeps the range, filters, comparison and domain.
 
 A page has its own screen, `/reports/paths?page=/pricing`, opened from a row of the Pages card or its full list. It
-shows, for that page: the key figures and chart, with its exit rate; Sources, Channels, Campaigns, Locations, Devices
-and Speed for the sessions that viewed it; the paths sessions took to it (`paths_to_page`) and on from it
-(`paths_from_page`); and the pages right before and after it. Every request on the screen carries the API's `page`
-filter (see `docs/visitor-counting.md`, "A page in context"), together with the other filters, which can still be
-picked there. Its widgets have no See all, since the full reports are not narrowed to the page. The page is not a
-filter chip, and the overview never narrows to it: an old `/?page=/pricing` link opens the page's screen instead.
+shows, for that page: the key figures in two rows (Known visitors, Anonymous visitors, Sessions, Pageviews, Session
+duration; then Bounce rate, Landing share, Entry rate, Exit rate) and the chart; Sources, Channels, Campaigns,
+Locations, Devices and Speed for the sessions that viewed it; the paths sessions took to it (`paths_to_page`) and on
+from it (`paths_from_page`); and the pages right before and after it. Every request on the screen carries the API's
+`page` filter (see `docs/visitor-counting.md`, "A page in context"), together with the other filters, which can still be
+picked there. Its widgets have no See all, since the full reports are not narrowed to the page. The page is not a filter
+chip, and the overview never narrows to it: an old `/?page=/pricing` link opens the page's screen instead.
