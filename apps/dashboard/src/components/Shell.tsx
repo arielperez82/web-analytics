@@ -112,7 +112,7 @@ const ShellFrame = ({
       />
       <div className="app">
         <PageHeader
-          title={shownPage ?? (onSettings ? "Settings" : onSpeed ? "Speed Insights" : onFunnels ? "Funnels" : onPaths ? "Conversion paths" : "Overview")}
+          title={shownPage ?? (onSettings ? "Settings" : onSpeed ? "Speed Insights" : onFunnels ? "Funnels" : onPaths ? "Conversion paths" : onPages ? "Pages" : "Overview")}
           subtitle={
             onSettings
               ? "Preferences for this browser"
