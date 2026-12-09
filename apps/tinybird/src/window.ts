@@ -117,7 +117,7 @@ const namedStartSql = `
 
 const namedEndSql = `{% if defined(from_at) %} addSeconds(previous_start_at, ${SPAN_SECONDS}) {% else %} toDateTime(${comparedDaySql} + ${RANGE_DAYS}, ${tzSql}) {% end %}`;
 
-export const comparedWindowSql = `${currentWindowSql},
+export const previousWindowSql = `
             {% if defined(compare) %} ${choiceGuardSql} ${namedStartSql}
             {% elif ${isComparingSql} %}
                 {% if defined(from_at) %} ${requireHourlyCompareSql}
@@ -131,6 +131,8 @@ export const comparedWindowSql = `${currentWindowSql},
             {% elif ${isComparingSql} %}
                 {% if defined(from_at) %} ${COMPARE_TO_AT} {% else %} ${COMPARE_TO_DAY} {% end %}
             {% else %} current_start_at {% end %} AS previous_end_at`;
+
+export const comparedWindowSql = `${currentWindowSql},${previousWindowSql}`;
 
 export const exactRangeSql = `timestamp >= parseDateTimeBestEffort(${FROM_AT}, 'UTC')
                 AND timestamp < {% if defined(to_at) %} parseDateTimeBestEffort(${TO_AT}, 'UTC') {% else %} ${openWindowEndSql} {% end %}`;
