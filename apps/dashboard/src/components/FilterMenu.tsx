@@ -1,53 +1,66 @@
 "use client";
 
+import { useState } from "react";
+
+import { ComboBox } from "@/ds/ComboBox";
 import { FILTER_CHOICES, FILTER_TITLE, type FilterChoice, type Filters, UNNAMED_VALUES } from "@/lib/filters";
 import type { QueryParams } from "@/lib/use-dashboard-state";
+import { useDebounced } from "@/lib/use-debounced";
 import { useEndpoint } from "@/lib/use-endpoint";
 import { usePopover } from "@/lib/use-popover";
 
 import type { Row } from "./ui";
 
-const LIST_SIZE = "100";
+const SUGGESTIONS = "20";
+const SEARCH_PAUSE_MS = 250;
 
-const FilterSelect = ({
-  choice,
-  filters,
-  params,
-  onChange,
-}: {
-  choice: FilterChoice;
-  filters: Filters;
-  params: QueryParams;
-  onChange: (filters: Filters) => void;
-}) => {
+type FieldProps = {
+  readonly choice: FilterChoice;
+  readonly filters: Filters;
+  readonly params: QueryParams;
+  readonly onChange: (filters: Filters) => void;
+};
+
+const FilterField = ({ choice, filters, params, onChange }: FieldProps) => {
   const { key: filterKey } = choice;
-  const { data } = useEndpoint<Row>(choice.endpoint, {
-    ...params,
-    ...choice.params,
-    [filterKey]: undefined,
-    limit: LIST_SIZE,
-  });
-  const current = filters[filterKey];
-  const values = Array.from(
-    new Set([
-      ...(data ?? []).map((row) => String(row[choice.labelKey] ?? "")).filter((value) => !UNNAMED_VALUES.includes(value)),
-      ...(current ? [current] : []),
-    ]),
+  const current = filters[filterKey] ?? "";
+  const [text, setText] = useState(current);
+  const [used, setUsed] = useState(false);
+  const search = useDebounced(text === current ? "" : text, SEARCH_PAUSE_MS);
+  const { data } = useEndpoint<Row>(
+    choice.endpoint,
+    {
+      ...params,
+      ...choice.params,
+      [filterKey]: undefined,
+      search: search === "" ? undefined : search,
+      limit: SUGGESTIONS,
+    },
+    used,
   );
-  const choose = (value: string) => {
-    const others = Object.fromEntries(Object.entries(filters).filter(([key]) => key !== filterKey));
-    onChange(value === "" ? others : { ...others, [filterKey]: value });
+  const suggestions = (data ?? [])
+    .map((row) => String(row[choice.labelKey] ?? ""))
+    .filter((value) => !UNNAMED_VALUES.includes(value));
+  const others = Object.fromEntries(Object.entries(filters).filter(([key]) => key !== filterKey));
+  const leave = () => {
+    if (text === "" && current !== "") {
+      onChange(others);
+      return;
+    }
+    setText(current);
   };
   return (
-    <label className="filter">
-      {FILTER_TITLE[filterKey]}
-      <select aria-label={FILTER_TITLE[filterKey]} value={current ?? ""} onChange={(e) => choose(e.target.value)}>
-        <option value="">Any</option>
-        {values.map((value) => (
-          <option key={value} value={value}>{value}</option>
-        ))}
-      </select>
-    </label>
+    <ComboBox
+      className="ds-combobox filter"
+      label={FILTER_TITLE[filterKey]}
+      value={text}
+      placeholder="Any"
+      suggestions={suggestions}
+      onChange={setText}
+      onFocus={() => setUsed(true)}
+      onPick={(value) => onChange({ ...others, [filterKey]: value })}
+      onBlur={leave}
+    />
   );
 };
 
@@ -74,7 +87,13 @@ export const FilterMenu = ({
       {popover.open && (
         <div className="popover" role="dialog" aria-label="Filters">
           {FILTER_CHOICES.map((choice) => (
-            <FilterSelect key={choice.key} choice={choice} filters={filters} params={params} onChange={onChange} />
+            <FilterField
+              key={`${choice.key}:${filters[choice.key] ?? ""}`}
+              choice={choice}
+              filters={filters}
+              params={params}
+              onChange={onChange}
+            />
           ))}
           <label>
             <input type="checkbox" checked={includeBots} onChange={(e) => onIncludeBotsChange(e.target.checked)} /> Include bots
