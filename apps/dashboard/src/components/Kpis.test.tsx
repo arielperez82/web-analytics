@@ -106,7 +106,11 @@ const heard = (element: Element | null | undefined): string =>
 const seriesRequests = (api: FakeApi) => api.requestsTo("series");
 
 const comparison = { compare: "previous_period" } as const;
-const CARDS = ["Known visitors", "Anonymous visitors", "Sessions", "Pageviews", "Bounce rate", "Session duration"] as const;
+const CARDS = ["Known visitors", "Anonymous visitors", "Sessions", "Pageviews", "Session duration", "Bounce rate"] as const;
+const cardRows = async () =>
+  Array.from((await screen.findByRole("group", { name: "Key figures" })).children).map((row) =>
+    Array.from(row.querySelectorAll(".kpi-label")).map((label) => label.textContent),
+  );
 const line = async (which: "current" | "previous") => {
   const chart = await screen.findByRole("group", { name: "Sessions chart" });
   await waitFor(() => expect(chart.querySelector(`path[data-line="${which}"]`)).not.toBeNull());
@@ -518,7 +522,16 @@ describe("Kpis", () => {
     const picks = screen
       .getAllByRole("button", { name: /^(Known visitors|Anonymous visitors|Sessions|Pageviews|Bounce rate|Session duration)/ })
       .map((button) => button.querySelector("span")?.textContent);
-    expect(picks).toEqual(["Known visitors", "Anonymous visitors", "Sessions", "Pageviews", "Bounce rate", "Session duration"]);
+    expect(picks).toEqual([...CARDS]);
+  });
+
+  it("sets the visitor, session and page view figures in one row and the bounce rate below, starting the next", async () => {
+    renderKpis();
+
+    expect(await cardRows()).toEqual([
+      ["Known visitors", "Anonymous visitors", "Sessions", "Pageviews", "Session duration"],
+      ["Bounce rate"],
+    ]);
   });
 
   it.each(CARDS)("marks only the %s card when the chart shows it", async (name) => {
@@ -673,12 +686,24 @@ describe("Kpis", () => {
       previous_exit_rate_percent: 50,
       exit_rate_growth_percent: 20,
       exit_rate_change: 10,
+      entry_rate_percent: 45,
+      previous_entry_rate_percent: 50,
+      entry_rate_growth_percent: -10,
+      entry_rate_change: -5,
+      landing_share_percent: 12.5,
+      previous_landing_share_percent: 10,
+      landing_share_growth_percent: 25,
+      landing_share_change: 2.5,
     };
+    const landingDays: readonly ApiRow[] = [
+      { label: "2026-11-10", current: 12.5, previousLabel: "2026-11-03", previous: 10 },
+      { label: "2026-11-11", current: 0, previousLabel: "2026-11-04", previous: null },
+    ];
     const renderPage = (rows: ApiRow = pageEngagement) => {
       installFakeApi({
         visitor_counts: [counts],
         engagement: [rows],
-        series: { sessions: days, exit_rate: days },
+        series: { sessions: days, exit_rate: days, entry_rate: days, landing_share: landingDays },
       });
       render(
         <Kpis state={pageState} params={{ ...params, page: "/pricing" }} comparison={comparison} onChange={() => undefined} />,
@@ -692,6 +717,56 @@ describe("Kpis", () => {
       await waitFor(() => expect(exit.getByText("60%")).toBeTruthy());
       const badge = exit.getByText("+20% (+10 pp)").closest(".ds-badge");
       expect(badge?.getAttribute("data-tone")).toBe("bad");
+    });
+
+    it("sets the page's visitor, session and page view figures in one row and where its sessions landed and left in the next", async () => {
+      renderPage();
+
+      expect(await cardRows()).toEqual([
+        ["Known visitors", "Anonymous visitors", "Sessions", "Pageviews", "Session duration"],
+        ["Bounce rate", "Landing share", "Entry rate", "Exit rate"],
+      ]);
+    });
+
+    it.each([
+      ["Landing share", "12.5%", "+25% (+2.5 pp)", "good"],
+      ["Entry rate", "45%", "-10% (-5 pp)", "bad"],
+    ])("shows the page's %s as the API computed it, a rise read as better", async (name, value, change, tone) => {
+      renderPage();
+
+      const figure = within(await card(name));
+      await waitFor(() => expect(figure.getByText(value)).toBeTruthy());
+      expect(figure.getByText(change).closest(".ds-badge")?.getAttribute("data-tone")).toBe(tone);
+    });
+
+    it.each(["Landing share", "Entry rate"])("explains nothing on the %s card", async (name) => {
+      renderPage();
+
+      expect((await card(name)).querySelector("[role=tooltip]")).toBeNull();
+    });
+
+    it.each([
+      ["Landing share", "landing_share"],
+      ["Entry rate", "entry_rate"],
+    ])("shows no %s, rather than zero, when the API has none", async (name, key) => {
+      renderPage({ ...pageEngagement, [`${key}_percent`]: null, [`${key}_change`]: null, [`${key}_growth_percent`]: null });
+
+      const figure = within(await card(name));
+      await waitFor(() => expect(figure.getByText("—")).toBeTruthy());
+      expect(figure.queryByText("0%")).toBeNull();
+    });
+
+    it.each([
+      ["Landing share", "2026-11-10: 12.5% · 2026-11-03: 10%"],
+      ["Entry rate", "2026-11-10: 40% · 2026-11-03: 20%"],
+    ])("charts the %s when its card is picked", async (name, point) => {
+      renderPage();
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole("button", { name: new RegExp(`^${name}`) }));
+
+      expect(await screen.findByRole("heading", { name: `${name} per day` })).toBeTruthy();
+      expect(within(screen.getByRole("group", { name: `${name} chart` })).getByLabelText(point)).toBeTruthy();
     });
 
     it("says what the page's bounce, exit and page view figures count", async () => {
@@ -721,11 +796,11 @@ describe("Kpis", () => {
       expect(within(screen.getByRole("group", { name: "Exit rate chart" })).getByLabelText("2026-11-10: 40% · 2026-11-03: 20%")).toBeTruthy();
     });
 
-    it("has no exit rate card without a page asked for", async () => {
+    it.each(["Exit rate", "Entry rate", "Landing share"])("has no %s card without a page asked for", async (name) => {
       renderKpis();
 
       await card("Bounce rate");
-      expect(screen.queryByText("Exit rate", { selector: "span" })).toBeNull();
+      expect(screen.queryByText(name, { selector: "span" })).toBeNull();
     });
 
     it("goes by the page the figures are asked for, not one merely chosen in the URL", async () => {
