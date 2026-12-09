@@ -135,6 +135,20 @@ describe.concurrent('cross-filters', () => {
       ).toEqual(['desktop']);
     });
 
+    it('channels keeps only the channels of visits from the given location, device and browser', async () => {
+      const scope = createScope();
+      await seedTwoVisitors(scope);
+
+      expect(
+        await filtered(
+          'channels',
+          scope,
+          { location: 'DE', device: 'mobile-ios', browser: 'safari' },
+          'channel'
+        )
+      ).toEqual(['Social']);
+    });
+
     it('top_browsers keeps only browsers seen in the given location', async () => {
       const scope = createScope();
       await seedTwoVisitors(scope);

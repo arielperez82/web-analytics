@@ -1682,10 +1682,10 @@ export const channels = defineEndpoint("channels", {
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     channelDateNode(comparedWindowSql),
-    channelVisitsNode("", "current", undefined, periodSessionFilterSql("current"), false),
+    channelVisitsNode("", "current", undefined, `${crossFilters}${periodSessionFilterSql("current")}`, true),
     channelVisitorCampaignsNode(),
     channelFirstTouchNode(),
-    channelVisitsNode("", "previous", undefined, periodSessionFilterSql("previous"), false),
+    channelVisitsNode("", "previous", undefined, `${crossFilters}${periodSessionFilterSql("previous")}`, true),
     channelVisitorCampaignsNode("previous"),
     channelFirstTouchNode("", "previous"),
     node({
@@ -1709,6 +1709,7 @@ export const channels = defineEndpoint("channels", {
   ],
   params: {
     ...channelParams,
+    ...crossFilterParams,
     include_previous_period: p.string().optional().describe("Include previous period"),
     ...compareWindowParams,
   },
