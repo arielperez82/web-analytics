@@ -571,6 +571,38 @@ describe("proxyEndpoint", () => {
     expect((await proxyEndpoint(request("engagement", `page=/${"a".repeat(999)}`), deps)).status).toBe(200);
   });
 
+  it.each([
+    ["source", "google.com", "visitor_counts"],
+    ["channel", "Organic Search", "daily_series"],
+    ["campaign", "50%off", "funnel"],
+  ])("forwards a %s filter as sent: %s to %s", async (key, value, endpoint) => {
+    const { deps, calls } = createFakeDeps();
+    const steps = JSON.stringify([{ path: "/a" }, { path: "/b" }]);
+    const query = new URLSearchParams({ [key]: value, ...(endpoint === "funnel" ? { steps } : {}) });
+
+    expect((await proxyEndpoint(request(endpoint, query.toString()), deps)).status).toBe(200);
+    expect(new URL(calls[0]?.url ?? "").searchParams.get(key)).toBe(value);
+  });
+
+  it.each([
+    ["source", ""],
+    ["channel", ""],
+    ["campaign", "a".repeat(1001)],
+    ["source", "a".repeat(1001)],
+  ])("refuses an empty or overlong %s filter and never calls Tinybird", async (key, value) => {
+    const { deps, calls } = createFakeDeps();
+    expect(await proxyEndpoint(request("engagement", new URLSearchParams({ [key]: value }).toString()), deps)).toEqual({
+      status: 400,
+      body: { error: `Invalid ${key}` },
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("accepts a campaign filter of exactly 1000 characters", async () => {
+    const { deps } = createFakeDeps();
+    expect((await proxyEndpoint(request("engagement", `campaign=${"a".repeat(1000)}`), deps)).status).toBe(200);
+  });
+
   it.each(["0", "1001", "-1", "abc", "1.5", "99999999999"])("rejects limit=%s with 400 and never calls Tinybird", async (limit) => {
     const { deps, calls } = createFakeDeps();
     const result = await proxyEndpoint(request("campaigns", `limit=${limit}`), deps);

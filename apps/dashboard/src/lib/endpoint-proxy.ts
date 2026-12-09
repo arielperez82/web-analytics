@@ -63,6 +63,9 @@ const FORWARDED_PARAMS: readonly string[] = [
   "location",
   "device",
   "browser",
+  "source",
+  "channel",
+  "campaign",
   "include_bots",
   "goal_path",
   "goal_event",
@@ -136,6 +139,8 @@ const comparedQuery = (query: URLSearchParams): Checked => {
 export const MAX_LIMIT = 1000;
 export const MAX_SEARCH_LENGTH = 200;
 export const MAX_PATHNAME_LENGTH = 1000;
+const MAX_FILTER_LENGTH = 1000;
+const ACQUISITION_FILTERS = ["source", "channel", "campaign"] as const;
 const MAX_SKIP_DIGITS = 7;
 
 const isWholeNumber = (value: string, digits: number): boolean => new RegExp(`^\\d{1,${String(digits)}}$`).test(value);
@@ -151,6 +156,11 @@ const pagingError = (query: URLSearchParams): string | undefined => {
   if (pathname !== null && pathname.length > MAX_PATHNAME_LENGTH) return "Invalid pathname";
   const page = query.get("page");
   if (page !== null && !(page.startsWith("/") && page.length <= MAX_PATHNAME_LENGTH)) return "Invalid page";
+  const malformedFilter = ACQUISITION_FILTERS.find((key) => {
+    const value = query.get(key);
+    return value !== null && (value === "" || value.length > MAX_FILTER_LENGTH);
+  });
+  if (malformedFilter !== undefined) return `Invalid ${malformedFilter}`;
   const depth = query.get("depth");
   if (depth !== null && !isPathDepth(depth)) return "Invalid depth";
   const pagesPerStep = query.get("pages_per_step");
