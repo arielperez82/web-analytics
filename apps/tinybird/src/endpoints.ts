@@ -665,7 +665,7 @@ const hourHitsSql = (period: Period): string => `
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Filter by domain") }}
-            {% end %}${crossFilters}${pageViewsFilterSql}
+            {% end %}${crossFilters}${pageViewsFilterSql}${acquisitionFilterSql([withinPeriodSql("timestamp", period)])}
         GROUP BY k`;
 
 const COUNT_COLUMNS: readonly SlotColumn[] = [
@@ -831,7 +831,7 @@ const periodSessionsSql = (period: Period, placement: "date" | "k"): string => `
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Filter by domain") }}
-            {% end %}${crossFilters}${sessionFilterSql(aroundPeriodSql(period))}
+            {% end %}${crossFilters}${sessionFilterSql(aroundPeriodSql(period), [withinPeriodSql("timestamp", period)])}
         GROUP BY session_id, tenant_id, domain
         HAVING ${withinPeriodSql("min(timestamp)", period)}
       `;

@@ -242,4 +242,82 @@ describe.concurrent('filtering by how sessions arrived', () => {
       );
     });
   });
+  describe('what the figures cover', () => {
+    const seed = (scope: Scope) =>
+      ingestEvents(env, [
+        ...session(
+          scope,
+          [
+            { pathname: '/', referrer: 'https://google.com/' },
+            { pathname: '/pricing' },
+            { pathname: '/docs' },
+          ],
+          { location: 'US' }
+        ),
+        ...session(
+          scope,
+          [
+            { pathname: '/', referrer: 'https://google.com/' },
+            { pathname: '/about' },
+          ],
+          { location: 'FR' }
+        ),
+        ...session(
+          scope,
+          [{ pathname: '/pricing', referrer: 'https://bing.com/' }],
+          { location: 'US' }
+        ),
+      ]);
+
+    const today = { date_from: dayOf(0), date_to: dayOf(0) };
+    const google = { source: 'google.com' };
+
+    const first = async (
+      pipe: string,
+      scope: Scope,
+      params: Readonly<Record<string, string>>
+    ) => (await rows(pipe, scope, { ...today, ...params }))[0];
+
+    it.each([
+      ['engagement', 'pageviews', 5, {}],
+      ['engagement', 'views_per_session', 2.5, {}],
+      ['daily_series', 'pageviews', 5, {}],
+      ['daily_series', 'sessions', 2, {}],
+      ['hourly_series', 'pageviews', 5, { bucket_hours: '24' }],
+      ['hourly_series', 'sessions', 2, { bucket_hours: '24' }],
+      ['daily_engagement_series', 'session_count', 2, {}],
+      ['hourly_engagement_series', 'session_count', 2, { bucket_hours: '24' }],
+    ] as const)(
+      '%s measures the sessions that arrived that way whole: %s is %s',
+      async (pipe, column, expected, extra) => {
+        const scope = createScope();
+        await seed(scope);
+        await settled(scope, 3);
+
+        const row = await first(pipe, scope, { ...extra, ...google });
+
+        expect(Number(row?.[column])).toBe(expected);
+      }
+    );
+
+    it('combines with the page in context and the country, each narrowing further', async () => {
+      const scope = createScope();
+      await seed(scope);
+      await settled(scope, 3);
+      const sessions = async (params: Readonly<Record<string, string>>) =>
+        Number((await first('visitor_counts', scope, params))?.sessions);
+
+      expect(await sessions({ ...google, location: 'FR' })).toBe(1);
+      expect(await sessions({ ...google, page: '/pricing' })).toBe(1);
+      expect(
+        await sessions({ ...google, page: '/pricing', location: 'FR' })
+      ).toBe(0);
+      expect(
+        Number(
+          (await first('engagement', scope, { ...google, page: '/pricing' }))
+            ?.pageviews
+        )
+      ).toBe(1);
+    });
+  });
 });
