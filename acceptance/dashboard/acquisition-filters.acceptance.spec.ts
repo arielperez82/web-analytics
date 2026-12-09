@@ -146,3 +146,41 @@ test('a source picked on a page’s own screen narrows that page’s figures, ke
     })
     .toEqual(['google.com', '/pricing']);
 });
+
+test.describe('at phone width', () => {
+  test.use({ viewport: { width: 375, height: 700 }, hasTouch: true });
+
+  test('the Filters menu holds long sources and campaigns without scrolling sideways', async ({
+    page,
+  }) => {
+    const long = `spring-${'very-long-campaign-name-'.repeat(5)}`;
+    await stubApi(page, {
+      ...routes,
+      top_sources: [
+        {
+          referrer: `${'subdomain.'.repeat(8)}example.com`,
+          sessions: 3,
+          hits: 4,
+          bar_percent: 100,
+        },
+      ],
+      campaigns: [{ utm: long, campaign: long, sessions: 7, hits: 9 }],
+    });
+    await signIn(page);
+
+    await page.getByRole('button', { name: /^Filters/ }).click();
+    await expect.poll(() => optionsOf(page, 'Campaign')).toContain(long);
+    const campaign = await page
+      .getByLabel('Campaign', { exact: true })
+      .boundingBox();
+
+    expect(
+      (campaign?.x ?? 0) + (campaign?.width ?? Infinity)
+    ).toBeLessThanOrEqual(375);
+    expect(
+      await page.evaluate<number>(
+        'document.documentElement.scrollWidth - document.documentElement.clientWidth'
+      )
+    ).toBeLessThanOrEqual(0);
+  });
+});
