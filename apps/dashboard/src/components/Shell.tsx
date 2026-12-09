@@ -65,6 +65,7 @@ const ShellFrame = ({
   const away = withoutPage(state);
   const nav: SidebarNavProps["items"] = [
     { href: hrefFor("/", away), label: "Overview", icon: "chart", active: pathname === "/" || pathname.startsWith("/reports") },
+    { href: hrefFor("/reports/pages", away), label: "Pages", icon: "pages", active: false },
     { href: hrefFor("/funnels", away), label: "Funnels", icon: "funnel", active: onFunnels },
     { href: hrefFor("/conversion-paths", away), label: "Conversion paths", icon: "paths", active: onPaths },
     { href: hrefFor("/speed", away), label: "Speed Insights", icon: "gauge", active: onSpeed },
