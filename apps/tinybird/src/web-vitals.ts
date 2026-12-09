@@ -11,7 +11,7 @@ import {
   type InferOutputRow,
 } from "@tinybirdco/sdk";
 import { crossFilterParams, crossFilters } from "./cross-filters";
-import { pageViewsFilterSql, sessionFilterParams } from "./session-filters";
+import { acquisitionFilterSql, pageViewsFilterSql, sessionFilterParams } from "./session-filters";
 import { pageLimitSql } from "./paging";
 import { tenantParam, tenantScopeSql } from "./tenant";
 import { textParamSql } from "./text-param";
@@ -74,15 +74,15 @@ const currentRangeSql = `{% if defined(from_at) or (defined(date_from) and defin
 const previousWindowRangeSql = `timestamp >= (SELECT previous_start_at FROM compare_window)
             AND timestamp < (SELECT previous_end_at FROM compare_window)`;
 
-/** The cross filters, and with a page in context the vitals measured on it. */
-const vitalsFilters = `${crossFilters}${pageViewsFilterSql}`;
+/** The cross filters, with a page in context the vitals measured on it, and the sessions that arrived the way asked within the window. */
+const vitalsFiltersSql = (window: string): string => `${crossFilters}${pageViewsFilterSql}${acquisitionFilterSql([window])}`;
 
-const vitalsScopeSql = `${tenantScopeSql}
+const vitalsScopeSql = (window: string): string => `${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Domain to filter") }}
-            {% end %}${vitalsFilters}`;
+            {% end %}${vitalsFiltersSql(window)}`;
 
-const routeScopeSql = `${vitalsScopeSql}
+const routeScopeSql = (window: string): string => `${vitalsScopeSql(window)}
             {% if defined(route) %}
             AND route = ${textParamSql({ name: "route", description: "Route to filter by" })}
             {% end %}`;
@@ -296,7 +296,7 @@ export const webVitalsCurrent = defineEndpoint("web_vitals_current", {
             tenant_id
         FROM web_vitals_events
         WHERE ${currentRangeSql}
-${vitalsScopeSql}
+${vitalsScopeSql(currentRangeSql)}
         GROUP BY metric_name, domain, tenant_id
         HAVING measurements >= 1
       `,
@@ -313,7 +313,7 @@ ${vitalsScopeSql}
             round(quantile(0.75)(value), 2) as previous_p75_value,
             count() as previous_measurements
         FROM web_vitals_events
-        WHERE ${previousWindowRangeSql}${vitalsScopeSql}
+        WHERE ${previousWindowRangeSql}${vitalsScopeSql(previousWindowRangeSql)}
         GROUP BY metric_name, domain, tenant_id
         {% else %}
         SELECT '' as previous_metric_name, '' as previous_domain, '' as previous_tenant_id,
@@ -425,6 +425,12 @@ export type WebVitalsCurrentOutput = InferOutputRow<typeof webVitalsCurrent>;
 /**
  * Web vitals distribution - performance distribution across ranges
  */
+const distributionCurrentSql = `timestamp >= (SELECT current_start_at FROM date_calculations)
+            AND timestamp < (SELECT current_end_at FROM date_calculations)`;
+
+const distributionPreviousSql = `timestamp >= toDateTime(toDate((SELECT previous_start FROM date_calculations)), ${tzSql})
+            AND timestamp < toDateTime(toDate((SELECT previous_end FROM date_calculations)) + 1, ${tzSql})`;
+
 export const webVitalsDistribution = defineEndpoint("web_vitals_distribution", {
   description:
     "Web vitals performance distribution with optional previous period comparison. With page, only the vitals measured on that page",
@@ -470,11 +476,10 @@ ${currentWindowSql}
             tenant_id
         FROM web_vitals_events
         WHERE
-            timestamp >= (SELECT current_start_at FROM date_calculations)
-            AND timestamp < (SELECT current_end_at FROM date_calculations)${tenantScopeSql}
+            ${distributionCurrentSql}${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Domain to filter") }}
-            {% end %}${vitalsFilters}
+            {% end %}${vitalsFiltersSql(distributionCurrentSql)}
             AND performance_category != 'unknown'
       `,
     }),
@@ -496,11 +501,10 @@ ${currentWindowSql}
             tenant_id
         FROM web_vitals_events
         WHERE
-            timestamp >= toDateTime(toDate((SELECT previous_start FROM date_calculations)), ${tzSql})
-            AND timestamp < toDateTime(toDate((SELECT previous_end FROM date_calculations)) + 1, ${tzSql})${tenantScopeSql}
+            ${distributionPreviousSql}${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Domain to filter") }}
-            {% end %}${vitalsFilters}
+            {% end %}${vitalsFiltersSql(distributionPreviousSql)}
             AND performance_category != 'unknown'
         {% else %}
         SELECT '' as metric_name, 0 as value, '' as performance_category, 0 as score, '' as units,
@@ -751,7 +755,7 @@ export const webVitalsRoutes = defineEndpoint("web_vitals_routes", {
             tenant_id
         FROM web_vitals_events
         WHERE ${currentRangeSql}
-${routeScopeSql}
+${routeScopeSql(currentRangeSql)}
       `,
     }),
     node({
@@ -838,7 +842,7 @@ ${routeScopeSql}
                     domain,
                     tenant_id
                 FROM web_vitals_events
-                WHERE ${previousWindowRangeSql}${routeScopeSql}
+                WHERE ${previousWindowRangeSql}${routeScopeSql(previousWindowRangeSql)}
             )
             WHERE path_key != ''
             GROUP BY path_key, metric_name, domain, tenant_id
@@ -963,6 +967,14 @@ export type WebVitalsRoutesOutput = InferOutputRow<typeof webVitalsRoutes>;
 /**
  * Web vitals timeseries - hourly quantile values
  */
+const timeseriesRangeSql = `1=1
+            {% if defined(date_from) %}
+            AND timestamp >= toDateTime(toDate({{ Date(date_from) }}), ${tzSql})
+            {% end %}
+            {% if defined(date_to) %}
+            AND timestamp < toDateTime(toDate({{ Date(date_to) }}) + 1, ${tzSql})
+            {% end %}`;
+
 export const webVitalsTimeseries = defineEndpoint("web_vitals_timeseries", {
   description: "Hourly time series of web vitals quantile values. With page, only the vitals measured on that page",
   tokens: [{ token: dashboardToken, scope: "READ" }],
@@ -977,19 +989,13 @@ export const webVitalsTimeseries = defineEndpoint("web_vitals_timeseries", {
             domain,
             tenant_id
         FROM web_vitals_events
-        WHERE 1=1
-            {% if defined(date_from) %}
-            AND timestamp >= toDateTime(toDate({{ Date(date_from) }}), ${tzSql})
-            {% end %}
-            {% if defined(date_to) %}
-            AND timestamp < toDateTime(toDate({{ Date(date_to) }}) + 1, ${tzSql})
-            {% end %}
+        WHERE ${timeseriesRangeSql}
             {% if defined(date_from) and defined(date_to) %}
             AND (SELECT ${backwardRangeCheckSql(`toDateTime(toDate({{ Date(date_from) }}), ${tzSql})`, `toDateTime(toDate({{ Date(date_to) }}) + 1, ${tzSql})`)}) = 0
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Domain to filter") }}
-            {% end %}${vitalsFilters}
+            {% end %}${vitalsFiltersSql(timeseriesRangeSql)}
       `,
     }),
     node({
