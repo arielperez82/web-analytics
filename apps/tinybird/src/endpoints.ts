@@ -2304,6 +2304,7 @@ type EdgeSpec = {
   readonly rate: "bounce_rate" | "exit_rate" | "share";
   readonly sessionsSql: (period: "current" | "previous") => string;
   readonly newOrGoneBy?: "sessions";
+  readonly shareOfAllAs?: string;
   readonly chosenPage?: true;
   readonly label?: StepLabel;
   readonly guardSql?: string;
@@ -2326,6 +2327,7 @@ const PATHNAME_LABEL: StepLabel = { column: "pathname", emptySql: "''" };
 type StepRanking = {
   readonly rate: EdgeSpec["rate"];
   readonly newOrGoneBy?: "sessions";
+  readonly shareOfAllAs?: string;
   readonly sessionsSql: EdgeSpec["sessionsSql"];
   readonly label?: StepLabel;
   readonly totalAs?: string;
@@ -2340,7 +2342,10 @@ const edgePeriodNode = (spec: StepRanking, period: "current" | "previous") => {
   });
 };
 
-const edgeRankedSql = ({ rate, newOrGoneBy, label = PATHNAME_LABEL, totalAs }: StepRanking): string => {
+/** Each row's sessions as a share of every row's, before the list is paged. */
+const shareOfAllSql = (sessions: string): string => edgeRateSql(sessions, `sum(${sessions}) OVER ()`);
+
+const edgeRankedSql = ({ rate, newOrGoneBy, shareOfAllAs, label = PATHNAME_LABEL, totalAs }: StepRanking): string => {
   const presence = newOrGoneBy === "sessions" ? ["sessions", "previous_sessions"] : ["denominator", "previous_denominator"];
   const pathname = label.column;
   const comparedTotals = totalAs === undefined ? "" : `
@@ -2348,6 +2353,12 @@ const edgeRankedSql = ({ rate, newOrGoneBy, label = PATHNAME_LABEL, totalAs }: S
             max(previous_denominator) OVER () AS previous_${totalAs},`;
   const total = totalAs === undefined ? "" : `
             max(current_denominator) OVER () AS ${totalAs},`;
+  const comparedShares = shareOfAllAs === undefined ? "" : `
+            ${shareOfAllSql("sessions")} AS ${shareOfAllAs}_percent,
+            ${shareOfAllSql("previous_sessions")} AS previous_${shareOfAllAs}_percent,
+            if(isNull(${shareOfAllAs}_percent) OR isNull(previous_${shareOfAllAs}_percent), NULL, round(${shareOfAllAs}_percent - previous_${shareOfAllAs}_percent, 2)) AS ${shareOfAllAs}_change,`;
+  const share = shareOfAllAs === undefined ? "" : `
+            ${shareOfAllSql("current_sessions")} AS ${shareOfAllAs}_percent,`;
   return `
         {% if ${edgeComparingSql} %}
         SELECT
@@ -2363,7 +2374,7 @@ const edgeRankedSql = ({ rate, newOrGoneBy, label = PATHNAME_LABEL, totalAs }: S
             END AS sessions_growth_percentage,
             ${edgeRateSql("numerator", "denominator")} AS ${rate}_percent,
             ${edgeRateSql("previous_numerator", "previous_denominator")} AS previous_${rate}_percent,
-            if(isNull(${rate}_percent) OR isNull(previous_${rate}_percent), NULL, round(${rate}_percent - previous_${rate}_percent, 2)) AS ${rate}_change,${comparedTotals}
+            if(isNull(${rate}_percent) OR isNull(previous_${rate}_percent), NULL, round(${rate}_percent - previous_${rate}_percent, 2)) AS ${rate}_change,${comparedShares}${comparedTotals}
             greatest(max(sessions) OVER (), max(previous_sessions) OVER ()) AS scale
         FROM (
             SELECT
@@ -2390,7 +2401,7 @@ const edgeRankedSql = ({ rate, newOrGoneBy, label = PATHNAME_LABEL, totalAs }: S
         SELECT
             ${pathname},
             current_sessions AS sessions,
-            ${edgeRateSql("current_numerator", "current_denominator")} AS ${rate}_percent,${total}
+            ${edgeRateSql("current_numerator", "current_denominator")} AS ${rate}_percent,${share}${total}
             max(current_sessions) OVER () AS scale
         FROM current_period_data
         WHERE current_sessions > 0
@@ -2543,8 +2554,9 @@ const exitSessionsSql = (period: "current" | "previous"): string => `
 export const entryPages = edgePages({
   name: "entry_pages",
   description:
-    "Pages where sessions start, ordered by most sessions, with each page's bounce rate (percent: sessions that viewed one page and did nothing else) and, with include_previous_period, the same for the period before",
+    "Pages where sessions start, ordered by most sessions, with each page's bounce rate (percent: sessions that viewed one page and did nothing else), its landing share (percent: its sessions of every session the list covers, as engagement gives it for the page) and, with include_previous_period, the same for the period before and the landing share's change in points",
   rate: "bounce_rate",
+  shareOfAllAs: "landing_share",
   sessionsSql: entrySessionsSql,
 });
 

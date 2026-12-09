@@ -258,6 +258,102 @@ describe.concurrent('where a page’s sessions landed', () => {
     });
   });
 
+  describe('entry_pages', () => {
+    const landingShares = (found: readonly Row[]) =>
+      Object.fromEntries(
+        found.map(row => [
+          String(row.pathname),
+          [
+            Number(row.landing_share_percent),
+            Number(row.previous_landing_share_percent),
+          ],
+        ])
+      );
+
+    const entryRows = (
+      scope: Scope,
+      params: Readonly<Record<string, string>> = {}
+    ) =>
+      rows(
+        'entry_pages',
+        scope,
+        { ...compared, include_previous_period: 'true', ...params },
+        found => found.length >= 5
+      );
+
+    it('gives each page’s share of all sessions, its sessions over visitor_counts sessions, in both periods', async () => {
+      const scope = createScope();
+      await seeded(scope);
+      const [all, previousAll] = await sessionsOf(scope);
+
+      const found = await entryRows(scope);
+
+      expect(landingShares(found)).toEqual(
+        Object.fromEntries(
+          found.map(row => [
+            String(row.pathname),
+            [
+              percent(Number(row.sessions), all),
+              percent(Number(row.previous_sessions), previousAll),
+            ],
+          ])
+        )
+      );
+      expect(landingShares(found)).toEqual({
+        '/p': [25, 20],
+        '/x': [25, 40],
+        '/home': [25, 40],
+        '/q': [12.5, 0],
+        '/z': [12.5, 0],
+      });
+      expect(
+        Number(found.find(row => row.pathname === '/x')?.landing_share_change)
+      ).toBe(-15);
+    });
+
+    it('gives the page’s row the landing share engagement gives the page', async () => {
+      const scope = createScope();
+      await seeded(scope);
+      const entry = await entryRowOfP(scope);
+
+      const row = await engagement(scope, { page: '/p' });
+
+      expect(pair(entry, 'landing_share')).toEqual(pair(row, 'landing_share'));
+    });
+
+    it('keeps each share over all sessions in scope when it lists one page at a time, and narrows with another filter', async () => {
+      const scope = createScope();
+      await seeded(scope);
+      await entryRows(scope);
+
+      const [first] = await rows('entry_pages', scope, {
+        ...today,
+        limit: '1',
+      });
+      const phone = await rows(
+        'entry_pages',
+        scope,
+        { ...today, device: 'mobile-ios' },
+        found => found.length >= 4
+      );
+
+      expect(Number(first?.landing_share_percent)).toBe(25);
+      expect(
+        Object.fromEntries(
+          phone.map(row => [
+            String(row.pathname),
+            Number(row.landing_share_percent),
+          ])
+        )
+      ).toEqual({
+        '/p': percent(1, 6),
+        '/x': percent(2, 6),
+        '/home': percent(2, 6),
+        '/q': percent(1, 6),
+      });
+    });
+  });
+
   describe('the engagement series', () => {
     const FIGURES = ['entry_rate', 'landing_share'] as const;
 
