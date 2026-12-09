@@ -2641,7 +2641,11 @@ const rangeCapSql = (refusal: string): string => `(SELECT throwIf(
                 '${refusal}'
             ) FROM date_calculations)`;
 
-const FUNNEL_STEPS_RAW = `{{ String(steps, description="JSON list of ${FUNNEL_MIN_STEPS} to ${FUNNEL_MAX_STEPS} steps, each an object with one of path, event or events as goals take them", required=True) }}`;
+const FUNNEL_STEPS_RAW = textParamSql({
+  name: "steps",
+  description: `JSON list of ${FUNNEL_MIN_STEPS} to ${FUNNEL_MAX_STEPS} steps, each an object with one of path, event or events as goals take them`,
+  required: true,
+});
 const funnelStepsSql = `JSONExtractArrayRaw(${FUNNEL_STEPS_RAW})`;
 
 const funnelConditionKeySql = `condition -> (
