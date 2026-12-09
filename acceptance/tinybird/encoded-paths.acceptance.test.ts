@@ -22,6 +22,15 @@ const SPELLINGS: Readonly<Record<string, number>> = {
 
 const PATHS = Object.keys(SPELLINGS);
 
+const DECODED_UNION: Readonly<Record<string, number>> = {
+  '/caf%C3%A9': 3,
+  '/café': 3,
+  '/a%25b': 7,
+  '/a%b': 7,
+  '/a+b': 5,
+  '/a b': 6,
+};
+
 describe.concurrent(
   'a page whose stored path holds a percent or plus sign',
   () => {
@@ -127,15 +136,25 @@ describe.concurrent(
           )
         );
 
-        expect(conversions).toEqual({
-          '/caf%C3%A9': 3,
-          '/café': 3,
-          '/a%25b': 7,
-          '/a%b': 7,
-          '/a+b': 5,
-          '/a b': 6,
-        });
+        expect(conversions).toEqual(DECODED_UNION);
       }
     );
+
+    it('funnel takes a step path holding a percent sign and, decoding paths as steps do, counts every spelling of that page', async () => {
+      const scope = createScope();
+      await seed(scope, path => [path, '/after']);
+
+      const started = await byPath(async path =>
+        Number(
+          (
+            await read('funnel', scope, {
+              steps: JSON.stringify([{ path }, { path: '/after' }]),
+            })
+          )[0]?.sessions ?? 0
+        )
+      );
+
+      expect(started).toEqual(DECODED_UNION);
+    });
   }
 );
