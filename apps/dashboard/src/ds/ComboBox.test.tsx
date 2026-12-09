@@ -132,4 +132,36 @@ describe("ComboBox", () => {
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["/pricing", "/pricing/team"]);
     expect(screen.getAllByRole("option").map((option) => option.getAttribute("aria-selected"))).toEqual(["false", "false"]);
   });
+
+  it("tells apart a suggestion picked from the list and the field being left", async () => {
+    const events: string[] = [];
+    const Picker = () => {
+      const [value, setValue] = useState("");
+      return (
+        <>
+          <ComboBox
+            label="Source"
+            value={value}
+            suggestions={["google.com", "bing.com"]}
+            onChange={setValue}
+            onPick={(picked) => events.push(`picked ${picked}`)}
+            onBlur={() => events.push(`left with ${value}`)}
+          />
+          <button type="button">elsewhere</button>
+        </>
+      );
+    };
+    render(<Picker />);
+    const user = userEvent.setup();
+    const input = screen.getByRole("combobox", { name: "Source" });
+
+    await user.type(input, "b");
+    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    await user.clear(input);
+    await user.type(input, "zz");
+    await user.keyboard("{Escape}");
+    await user.tab();
+
+    expect(events).toEqual(["picked bing.com", "left with zz"]);
+  });
 });
