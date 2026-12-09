@@ -1420,6 +1420,13 @@ type RankedSpec<L extends string> = {
   readonly hitsKept?: string;
 };
 
+const VALUE_SEARCH_DESCRIPTION = "Keep only rows whose label contains this text, ignoring case";
+
+const labelSearchSql = (label: string): string => `
+        {% if defined(search) %}
+        HAVING positionCaseInsensitive(${label}, ${searchTextSql(VALUE_SEARCH_DESCRIPTION)}) > 0
+        {% end %}`;
+
 /**
  * One period's rows of a ranked label. The materialized source has no session ids, so a session filter reads the
  * raw hits instead, kept and counted as the source keeps and counts them.
@@ -1439,7 +1446,7 @@ const periodDataSql = (
             AND domain = ${domainParamSql()}
             {% end %}${hitsKept === undefined ? "" : `
             AND ${hitsKept}`}${crossFilters}${sessionFilterSql(withinPeriodSql("timestamp", period))}
-        GROUP BY ${label}
+        GROUP BY ${label}${labelSearchSql(label)}
         {% else %}
         SELECT
             ${labelSql},
@@ -1451,7 +1458,7 @@ const periodDataSql = (
             {% if defined(domain) %}
             AND domain = ${domainParamSql()}
             {% end %}${crossFilters}
-        GROUP BY ${label}
+        GROUP BY ${label}${labelSearchSql(label)}
         {% end %}`;
 
 /**
@@ -1517,6 +1524,7 @@ ${comparedWindowSql}
       ...crossFilterParams,
       ...sessionFilterParams,
       include_previous_period: p.string().optional().describe("Include previous period"),
+      search: p.string().optional().describe(VALUE_SEARCH_DESCRIPTION),
       skip: p.int32().optional(0).describe("Skip for pagination"),
       limit: p.int32().optional(50).describe("Limit for pagination"),
       ...tzParam,
@@ -1656,7 +1664,7 @@ const channelPeriodDataSql = (source: string, period: "current" | "previous"): s
             count() as ${period}_sessions,
             sum(hits) as ${period}_hits
         FROM ${source}
-        GROUP BY channel`;
+        GROUP BY channel${labelSearchSql("channel")}`;
 
 const channelParams = {
   date_from: p.string().optional().describe("Start date"),
@@ -1703,7 +1711,7 @@ export const channels = defineEndpoint("channels", {
     }),
     node({
       name: "ranked",
-      sql: rankedSql("channel", ""),
+      sql: rankedSql("channel", pageLimitSql(50)),
     }),
     rankedBarPercentNode("channel"),
   ],
@@ -1712,6 +1720,9 @@ export const channels = defineEndpoint("channels", {
     ...crossFilterParams,
     include_previous_period: p.string().optional().describe("Include previous period"),
     ...compareWindowParams,
+    search: p.string().optional().describe(VALUE_SEARCH_DESCRIPTION),
+    skip: p.int32().optional(0).describe("Skip for pagination"),
+    limit: p.int32().optional(50).describe("Limit for pagination"),
   },
   output: {
     channel: t.string(),
