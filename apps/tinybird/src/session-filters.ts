@@ -4,7 +4,7 @@ import { tenantScopeSql } from "./tenant";
 import { textParamSql } from "./text-param";
 
 const PAGE_DESCRIPTION =
-  "A page in context, e.g. /pricing; a trailing slash is ignored. Counts keep that page's views and the sessions and visitors that viewed it; breakdowns keep the sessions that viewed it";
+  "A page in context, e.g. /pricing, spelled exactly as top_pages lists it (a percent-encoded path stays encoded, not decoded); a trailing slash is ignored. Counts keep that page's views and the sessions and visitors that viewed it; breakdowns keep the sessions that viewed it";
 
 export const PAGE_PARAM_SQL = textParamSql({ name: "page", description: PAGE_DESCRIPTION });
 

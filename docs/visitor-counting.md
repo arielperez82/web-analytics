@@ -225,9 +225,16 @@ through the page. Each path's share is of the sessions that viewed the page, so 
 the page as the page reports and `page` do: a trailing slash dropped, the path not decoded, so `/caf%C3%A9` and
 `/café` are two pages. `conversion_paths` with the page as `goal_path` does not: it decodes paths and drops every
 trailing slash, as funnels do, judges the filters by where the session first arrived from and each period on its own
-events. Asking for the encoded spelling does not reach it yet: Tinybird decodes the query parameter once
-more, so `pathname` and `page` of `/caf%C3%A9` read as `/café`, for both paths pipes and for `next_pages` and `previous_pages`
-alike.
+events.
+
+To ask for a page, give its path exactly as `top_pages` lists it, URL-encoded once like any query parameter: `page`
+or `pathname` of `/caf%C3%A9` is sent as `%2Fcaf%25C3%25A9` and reaches `/caf%C3%A9`, not `/café`; `/a+b` is sent as
+`%2Fa%2Bb`. Tinybird's `String()` puts a backslash before every `%` in a parameter (it is made for `LIKE` patterns),
+so every text parameter that can hold one (`page`, `pathname`, `goal_path`, `steps`, `search`, `route`) is read
+through `sql_unescape(..., '%')` (`apps/tinybird/src/text-param.ts`), which takes the backslash off again. Do not
+encode twice: that reaches a page whose stored path holds `%25`. A funnel step or a `goal_path` holding `%` is taken
+too and decoded before matching, as steps and goals always are, so `/caf%C3%A9` and `/café` there name the same page.
+The dashboard's goal and funnel forms still refuse `%`, `?` and `#`, so a person writes those paths decoded.
 
 A filter on a session's source, channel or campaign would be another branch of `sessionFilterSql`.
 
