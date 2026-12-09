@@ -17,6 +17,14 @@ describe("parseState", () => {
     });
   });
 
+  it("reads the source, channel and campaign filters as written", () => {
+    expect(parse("source=google.com&channel=Organic+Search&campaign=50%25off").filters).toEqual({
+      source: "google.com",
+      channel: "Organic Search",
+      campaign: "50%off",
+    });
+  });
+
   it("reads a custom day range", () => {
     expect(parse("from=2026-11-01&to=2026-11-03").range).toEqual({ from: "2026-11-01", to: "2026-11-03" });
   });
@@ -59,7 +67,7 @@ describe("toSearch", () => {
     const state = {
       range: { from: "2026-11-01", to: "2026-11-03" },
       domain: "a.com",
-      filters: { location: "DE", browser: "safari" },
+      filters: { location: "DE", browser: "safari", source: "google.com", channel: "Organic Search", campaign: "50%off" },
     };
     expect(parseState(new URLSearchParams(toSearch(state)))).toEqual(state);
   });
