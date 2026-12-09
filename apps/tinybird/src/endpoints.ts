@@ -2685,7 +2685,7 @@ const funnelPercentSql = (part: string, whole: string): string =>
  */
 export const funnel = defineEndpoint("funnel", {
   description:
-    `Sessions reaching each funnel step in order (steps: JSON list of {path}, {event} or {events}), with percent of the first step, percent of the step before, sessions dropped since the step before and, with include_previous_period, the same for the period before and the change in points. ${ACQUISITION_NOTE}`,
+    `Sessions reaching each funnel step in order (steps: JSON list of {path}, {event} or {events}), with percent of the first step, percent of the step before, sessions dropped since the step before and, with include_previous_period, the same for the period before and the change in points. With page, only the journeys of sessions that viewed it in that journey's period. ${ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -2965,7 +2965,7 @@ const conversionPathParams = {
  */
 export const conversionPaths = defineEndpoint("conversion_paths", {
   description:
-    `For one goal (goal_path, goal_event or goal_event_match), the paths of pages that converting sessions took to the goal, most sessions first: the last pages before the first conversion, repeats collapsed, led by (entry) when the path reaches the start of the session; each path's share (percent of converting sessions), the converting sessions in all and, with include_previous_period, the same for the period before with new and gone paths and the share's change in points. ${ACQUISITION_NOTE}`,
+    `For one goal (goal_path, goal_event or goal_event_match), the paths of pages that converting sessions took to the goal, most sessions first: the last pages before the first conversion, repeats collapsed, led by (entry) when the path reaches the start of the session; each path's share (percent of converting sessions), the converting sessions in all and, with include_previous_period, the same for the period before with new and gone paths and the share's change in points. With page, only the journeys of sessions that viewed it in that journey's period. ${ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     ...conversionPathNodes(),
@@ -3204,7 +3204,7 @@ const flowSharePercentSql = (sessions: string): string => `round(${sessions} * 1
  */
 export const conversionFlows = defineEndpoint("conversion_flows", {
   description:
-    `For one goal (goal_path, goal_event or goal_event_match), the converting sessions of conversion_paths as flows from one step to the next, for a flow diagram. A column counts steps back from the goal: (goal) is column 0, the last page before it column 1, and so on up to depth + 1. Each chain starts at (entry) when it reaches the start of the session, else at (earlier) for the pages before the depth. Each column keeps its pages_per_step busiest pages (${CONVERSION_FLOW_PAGES_PER_STEP} by default, at most ${CONVERSION_FLOW_MAX_PAGES_PER_STEP}) and groups the rest into (other), so flows into and out of a step add up to its sessions. Each row is one flow with its sessions and share of converting sessions, the sessions and share of the steps at both its ends, and the converting sessions in all; rows run from the leftmost column, most sessions first. The current period only. ${ACQUISITION_NOTE}`,
+    `For one goal (goal_path, goal_event or goal_event_match), the converting sessions of conversion_paths as flows from one step to the next, for a flow diagram. A column counts steps back from the goal: (goal) is column 0, the last page before it column 1, and so on up to depth + 1. Each chain starts at (entry) when it reaches the start of the session, else at (earlier) for the pages before the depth. Each column keeps its pages_per_step busiest pages (${CONVERSION_FLOW_PAGES_PER_STEP} by default, at most ${CONVERSION_FLOW_MAX_PAGES_PER_STEP}) and groups the rest into (other), so flows into and out of a step add up to its sessions. Each row is one flow with its sessions and share of converting sessions, the sessions and share of the steps at both its ends, and the converting sessions in all; rows run from the leftmost column, most sessions first. The current period only. With page, only the journeys of sessions that viewed it in that journey's period. ${ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     ...conversionPathNodes("current"),
