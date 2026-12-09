@@ -14,6 +14,7 @@ import { crossFilterParams, crossFilters } from "./cross-filters";
 import { pageViewsFilterSql, sessionFilterParams } from "./session-filters";
 import { pageLimitSql } from "./paging";
 import { tenantParam, tenantScopeSql } from "./tenant";
+import { textParamSql } from "./text-param";
 import { dashboardToken } from "./tokens";
 import { browserSql, deviceSql } from "./user-agent";
 import { tzParam, tzSql } from "./time-zone";
@@ -83,7 +84,7 @@ const vitalsScopeSql = `${tenantScopeSql}
 
 const routeScopeSql = `${vitalsScopeSql}
             {% if defined(route) %}
-            AND route = {{ String(route, description="Route to filter by") }}
+            AND route = ${textParamSql({ name: "route", description: "Route to filter by" })}
             {% end %}`;
 
 const MIN_MEASUREMENTS_SQL = `{{Int32(min_measurements, 3, description="Fewest measurements a route or page needs to be listed")}}`;
