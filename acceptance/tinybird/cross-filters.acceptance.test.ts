@@ -144,4 +144,48 @@ describe.concurrent('cross-filters', () => {
       ).toEqual(['safari']);
     });
   });
+  describe('a value holding a percent sign', () => {
+    const sessionsIn = async (scope: Scope, filter: Record<string, string>) => {
+      const rows = await pipeRows<Row>(env, 'visitor_counts', {
+        tenant_id: scope.tenantId,
+        domain: scope.domain,
+        ...filter,
+      });
+      return Number(rows[0]?.sessions ?? 0);
+    };
+
+    it('keeps the visits from a location written with one', async () => {
+      const scope = createScope();
+      await ingestEvents(env, [
+        createPageHitEvent({ ...scope, pathname: '/', location: 'A%B' }),
+        createPageHitEvent({ ...scope, pathname: '/', location: 'AB' }),
+      ]);
+      await waitForPipeRows<Row>(
+        env,
+        'top_locations',
+        {
+          tenant_id: scope.tenantId,
+          domain: scope.domain,
+        },
+        2
+      );
+
+      expect(await sessionsIn(scope, { location: 'A%B' })).toBe(1);
+    });
+
+    it('keeps the visits to a domain written with one', async () => {
+      const scope = {
+        ...createScope(),
+        domain: `${crypto.randomUUID()}%41.example`,
+      };
+      await ingestEvents(env, [
+        createPageHitEvent({ ...scope, pathname: '/' }),
+      ]);
+      await waitForPipeRows<Row>(env, 'top_pages', {
+        tenant_id: scope.tenantId,
+      });
+
+      expect(await sessionsIn(scope, {})).toBe(1);
+    });
+  });
 });
