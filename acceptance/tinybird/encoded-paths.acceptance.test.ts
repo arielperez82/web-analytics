@@ -114,5 +114,28 @@ describe.concurrent(
         expect(sessions).toEqual(SPELLINGS);
       }
     );
+
+    it.each(['conversion_summary', 'conversion_paths', 'conversion_flows'])(
+      '%s takes a goal_path holding a percent sign and, decoding paths as goals do, counts every spelling of that page',
+      async pipe => {
+        const scope = createScope();
+        await seed(scope, path => ['/before', path]);
+
+        const conversions = await byPath(async path =>
+          Number(
+            (await read(pipe, scope, { goal_path: path }))[0]?.conversions ?? 0
+          )
+        );
+
+        expect(conversions).toEqual({
+          '/caf%C3%A9': 3,
+          '/café': 3,
+          '/a%25b': 7,
+          '/a%b': 7,
+          '/a+b': 5,
+          '/a b': 6,
+        });
+      }
+    );
   }
 );

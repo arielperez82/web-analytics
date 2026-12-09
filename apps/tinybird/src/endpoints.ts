@@ -1896,6 +1896,8 @@ export const GOAL_EVENT_MATCH_MAX_CONDITIONS = 5;
 export const GOAL_EVENT_MATCH_MAX_VALUES = 10;
 export const GOAL_EVENT_MATCH_MAX_VALUE_LENGTH = 100;
 
+const GOAL_PATH_RAW = textParamSql({ name: "goal_path", description: "Path of the goal page, e.g. /book/confirmed" });
+
 const goalEventMatchParamSql = `{{ String(goal_event_match, description="JSON list of event-name conditions, each {op, values, not, ignore_case}; one event must satisfy every condition") }}`;
 
 const matchOp = "JSONExtractString(condition, 'op')";
@@ -1985,7 +1987,7 @@ const goalConvertedColumn = (period: "current" | "previous" = "current") => `,${
             {% if defined(goal_event) or defined(goal_event_match) %}
             max(${goalSessionReachedEventSql("session_id", period)}) as converted
             {% else %}
-            max(${pathKey("pathname")} = ${pathKey('{{ String(goal_path, description="Path of the goal page, e.g. /book/confirmed") }}')}) as converted
+            max(${pathKey("pathname")} = ${pathKey(GOAL_PATH_RAW)}) as converted
             {% end %}`;
 
 const goalEventOnlySessionsNode = (period: "current" | "previous" = "current") =>
@@ -2853,8 +2855,6 @@ const DEPTH_REFUSAL = `depth must be 1 to ${CONVERSION_PATH_MAX_DEPTH}`;
 /** Refused before any SQL runs, and clamped where it is read, so no expression ever sees a depth out of range. */
 const depthGuardSql = `{% if ${DEPTH_RAW} < 1 or ${DEPTH_RAW} > ${CONVERSION_PATH_MAX_DEPTH} %}{{ custom_error({'error': '${DEPTH_REFUSAL}'}) }}{% end %}`;
 const depthSql = `least(greatest({{ ${DEPTH_RAW} }}, 1), ${CONVERSION_PATH_MAX_DEPTH})`;
-
-const GOAL_PATH_RAW = `{{ String(goal_path, description="Path of the goal page, e.g. /book/confirmed") }}`;
 
 /** Whether a touch reaches the goal: a view of the goal page, or an event the goal names or matches. */
 const goalTouchSql = `{% if defined(goal_path) %}(action = 'page_hit' AND path_key = ${pathKey(GOAL_PATH_RAW)}){% else %}${goalEventMatchSql}{% end %}`;
