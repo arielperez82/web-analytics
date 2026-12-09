@@ -44,6 +44,9 @@ describe("SpeedInsights", () => {
       location: "ES",
       device: "mobile-ios",
       browser: "safari",
+      source: "google.com",
+      channel: "Organic Search",
+      campaign: "spring",
       include_bots: "1",
     });
 
@@ -54,6 +57,9 @@ describe("SpeedInsights", () => {
       expect(query?.get("location")).toBe("ES");
       expect(query?.get("device")).toBe("mobile-ios");
       expect(query?.get("browser")).toBe("safari");
+      expect(query?.get("source")).toBe("google.com");
+      expect(query?.get("channel")).toBe("Organic Search");
+      expect(query?.get("campaign")).toBe("spring");
       expect(query?.get("include_bots")).toBe("1");
     }
   });
