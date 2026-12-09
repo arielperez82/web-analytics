@@ -93,5 +93,26 @@ describe.concurrent(
 
       expect(sessions).toEqual(SPELLINGS);
     });
+
+    it.each([
+      'next_pages',
+      'previous_pages',
+      'paths_to_page',
+      'paths_from_page',
+    ])(
+      '%s follows the page spelled exactly as the Pages report lists it, given as pathname with ordinary URL encoding',
+      async pipe => {
+        const scope = createScope();
+        await seed(scope, path => ['/before', path, '/after']);
+
+        const sessions = await byPath(async path =>
+          Number(
+            (await read(pipe, scope, { pathname: path }))[0]?.sessions ?? 0
+          )
+        );
+
+        expect(sessions).toEqual(SPELLINGS);
+      }
+    );
   }
 );

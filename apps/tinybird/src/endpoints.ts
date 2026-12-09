@@ -16,6 +16,7 @@ import { pageLimitSql, searchTextSql } from "./paging";
 import { hasPageSql, hasSessionFilterSql, PAGE_PARAM_SQL, pageInContextSql, pagePathSql, pageViewsFilterSql, sessionFilterParams, sessionFilterSql } from "./session-filters";
 import { browserSql, deviceSql } from "./user-agent";
 import { tenantParam, tenantScopeSql } from "./tenant";
+import { textParamSql } from "./text-param";
 import { dashboardToken } from "./tokens";
 import { type Period, SLOT_ORDER_SQL, type SlotColumn, checkedSlotsSql, checkedWindowSql, hourSlotsSql, hourStepsSql, hourWindowSql, pairedSlotsSql, stepOfSql } from "./hour-slots";
 import { tzParam, tzSql } from "./time-zone";
@@ -2294,7 +2295,7 @@ type EdgeSpec = {
   readonly guardSql?: string;
 };
 
-const CHOSEN_PAGE_RAW = `{{ String(pathname, description="The page to follow, e.g. /pricing; a trailing slash is ignored") }}`;
+const CHOSEN_PAGE_RAW = textParamSql({ name: "pathname", description: "The page to follow, e.g. /pricing; a trailing slash is ignored" });
 const CHOSEN_PAGE_SQL = pagePathSql(CHOSEN_PAGE_RAW);
 
 const edgeComparingSql = "defined(include_previous_period) and include_previous_period == 'true'";
