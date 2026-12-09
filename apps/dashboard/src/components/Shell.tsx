@@ -55,6 +55,7 @@ const ShellFrame = ({
   const onSettings = pathname === "/settings";
   const onFunnels = pathname === "/funnels";
   const onPaths = pathname === "/conversion-paths";
+  const onPages = pathname === "/reports/pages" || pathname === "/reports/paths";
   const comparable = onOverview || onSpeed || onFunnels || onPaths || pathname.startsWith("/reports/");
   const domains = useEndpoint<Row>("domains", { tenant_id: tenant }, settled);
   const online = useEndpoint<Row>("current_visitors", { tenant_id: tenant, domain: state.domain }, settled);
@@ -64,8 +65,8 @@ const ShellFrame = ({
   const shownPage = pathname === "/reports/paths" ? state.page : undefined;
   const away = withoutPage(state);
   const nav: SidebarNavProps["items"] = [
-    { href: hrefFor("/", away), label: "Overview", icon: "chart", active: pathname === "/" || pathname.startsWith("/reports") },
-    { href: hrefFor("/reports/pages", away), label: "Pages", icon: "pages", active: false },
+    { href: hrefFor("/", away), label: "Overview", icon: "chart", active: onOverview || (pathname.startsWith("/reports/") && !onPages) },
+    { href: hrefFor("/reports/pages", away), label: "Pages", icon: "pages", active: onPages },
     { href: hrefFor("/funnels", away), label: "Funnels", icon: "funnel", active: onFunnels },
     { href: hrefFor("/conversion-paths", away), label: "Conversion paths", icon: "paths", active: onPaths },
     { href: hrefFor("/speed", away), label: "Speed Insights", icon: "gauge", active: onSpeed },

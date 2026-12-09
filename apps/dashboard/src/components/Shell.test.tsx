@@ -112,6 +112,33 @@ describe("Shell", () => {
     expect(pages.getAttribute("href")).toContain("days=30");
   });
 
+  const currentIn = (nav: HTMLElement) =>
+    within(nav).getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page").map((link) => link.textContent);
+
+  it.each([
+    ["/reports/pages", ""],
+    ["/reports/paths", "page=%2Fpricing"],
+    ["/reports/paths", ""],
+  ])("marks Pages, and only Pages, as current on %s with \"%s\"", async (pathname, search) => {
+    location.pathname = pathname;
+    location.search = search;
+    renderShell();
+
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    expect(currentIn(nav)).toEqual(["Pages"]);
+  });
+
+  it.each(["/", "/reports/sources", "/reports/channels", "/reports/campaigns", "/reports/locations", "/reports/devices", "/reports/browsers", "/reports/entry-pages", "/reports/exit-pages"])(
+    "marks Overview, and only Overview, as current on %s",
+    async (pathname) => {
+      location.pathname = pathname;
+      renderShell();
+
+      const nav = await screen.findByRole("navigation", { name: "Main" });
+      expect(currentIn(nav)).toEqual(["Overview"]);
+    },
+  );
+
   it.each(["/", "/reports/paths", "/funnels"])("names each filter chip by what it filters, and never makes a chip of the chosen page on %s", async (pathname) => {
     location.pathname = pathname;
     location.search = "location=FR&page=%2Fpricing";
