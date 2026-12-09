@@ -1,0 +1,97 @@
+import { describe, expect, inject, it } from 'vitest';
+
+import {
+  createPageHitEvent,
+  createScope,
+  type Scope,
+} from '../../testing/tinybird/helpers/factories';
+import { pipeRows } from '../../testing/tinybird/helpers/pipe-rows';
+import { ingestEvents } from '../../testing/tinybird/helpers/tinybird-client';
+import { waitForRow } from '../../testing/tinybird/helpers/wait-for-row';
+
+type Row = Record<string, number | string | null>;
+
+const SPELLINGS: Readonly<Record<string, number>> = {
+  '/caf%C3%A9': 1,
+  '/café': 2,
+  '/a%25b': 3,
+  '/a%b': 4,
+  '/a+b': 5,
+  '/a b': 6,
+};
+
+const PATHS = Object.keys(SPELLINGS);
+
+describe.concurrent(
+  'a page whose stored path holds a percent or plus sign',
+  () => {
+    const env = inject('tinybird');
+
+    const visit = (scope: Scope, pages: readonly string[]) => {
+      const sessionId = crypto.randomUUID();
+      return pages.map((pathname, index) =>
+        createPageHitEvent({
+          ...scope,
+          pathname,
+          sessionId,
+          offsetSeconds: index * 10,
+        })
+      );
+    };
+
+    const seed = async (
+      scope: Scope,
+      around: (path: string) => readonly string[]
+    ): Promise<void> => {
+      await ingestEvents(
+        env,
+        PATHS.flatMap(path =>
+          Array.from({ length: SPELLINGS[path] ?? 0 }, () =>
+            visit(scope, around(path))
+          ).flat()
+        )
+      );
+      await waitForRow(
+        () =>
+          pipeRows<Row>(env, 'top_pages', {
+            tenant_id: scope.tenantId,
+            domain: scope.domain,
+          }),
+        rows => PATHS.every(path => rows.some(row => row.pathname === path))
+      );
+    };
+
+    const read = async (
+      pipe: string,
+      scope: Scope,
+      params: Readonly<Record<string, string>>
+    ): Promise<readonly Row[]> =>
+      pipeRows<Row>(env, pipe, {
+        tenant_id: scope.tenantId,
+        domain: scope.domain,
+        ...params,
+      });
+
+    const byPath = async (
+      reach: (path: string) => Promise<number>
+    ): Promise<Record<string, number>> =>
+      Object.fromEntries(
+        await Promise.all(
+          PATHS.map(async path => [path, await reach(path)] as const)
+        )
+      );
+
+    it('page reaches the page spelled exactly as the Pages report lists it, given with ordinary URL encoding', async () => {
+      const scope = createScope();
+      await seed(scope, path => [path, '/after']);
+
+      const sessions = await byPath(async path =>
+        Number(
+          (await read('visitor_counts', scope, { page: path }))[0]?.sessions
+        )
+      );
+
+      expect(sessions).toEqual(SPELLINGS);
+    });
+  }
+);

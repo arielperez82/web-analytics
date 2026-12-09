@@ -1,11 +1,12 @@
 import { p } from "@tinybirdco/sdk";
 
 import { tenantScopeSql } from "./tenant";
+import { textParamSql } from "./text-param";
 
 const PAGE_DESCRIPTION =
   "A page in context, e.g. /pricing; a trailing slash is ignored. Counts keep that page's views and the sessions and visitors that viewed it; breakdowns keep the sessions that viewed it";
 
-export const PAGE_PARAM_SQL = `{{ String(page, description="${PAGE_DESCRIPTION}") }}`;
+export const PAGE_PARAM_SQL = textParamSql({ name: "page", description: PAGE_DESCRIPTION });
 
 /** A path as the page reports list it: one trailing slash dropped, the root kept. */
 export const pagePathSql = (path: string): string =>
