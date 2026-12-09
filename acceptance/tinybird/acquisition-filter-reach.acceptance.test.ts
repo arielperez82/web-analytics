@@ -35,6 +35,8 @@ const first =
     );
 const count = (rows: Rows): number => rows.length;
 
+const STEPS = JSON.stringify([{ path: '/landing' }, { path: '/next' }]);
+
 type Reach = {
   readonly pipe: string;
   readonly params: Readonly<Record<string, string>>;
@@ -143,6 +145,24 @@ const REACH: readonly Reach[] = [
     pipe: 'conversions',
     params: { goal_path: '/next' },
     measure: count,
+    everyone: 2,
+  },
+  {
+    pipe: 'funnel',
+    params: { steps: STEPS },
+    measure: first('sessions'),
+    everyone: 2,
+  },
+  {
+    pipe: 'conversion_paths',
+    params: { goal_path: '/next' },
+    measure: first('conversions'),
+    everyone: 2,
+  },
+  {
+    pipe: 'conversion_flows',
+    params: { goal_path: '/next' },
+    measure: first('conversions'),
     everyone: 2,
   },
   {
@@ -268,6 +288,38 @@ describe.concurrent.each(FILTERS)(
         expect(unfiltered).toBe(everyone);
         expect(filtered).not.toBe(unfiltered);
         expect(filtered).toBe(narrowed ?? everyone / 2);
+      }
+    );
+  }
+);
+
+describe.concurrent(
+  'every filter at once, compared with the period before',
+  () => {
+    const env = inject('tinybird');
+    const scope: Scope = createScope();
+    const everyFilter = {
+      source: 'google.com',
+      channel: 'Email',
+      campaign: 'spring',
+      page: '/landing',
+      location: 'US',
+    };
+
+    it.each(REACH)(
+      '$pipe still answers, within the query size Tinybird allows',
+      async ({ pipe, params }) => {
+        const rows = await pipeRows<Row>(env, pipe, {
+          tenant_id: scope.tenantId,
+          domain: scope.domain,
+          ...range,
+          compare: 'previous_period',
+          include_previous_period: 'true',
+          ...params,
+          ...everyFilter,
+        });
+
+        expect(Array.isArray(rows)).toBe(true);
       }
     );
   }

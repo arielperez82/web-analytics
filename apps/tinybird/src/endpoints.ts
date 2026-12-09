@@ -25,7 +25,7 @@ import {
 import { visitorClassSql } from "./payload-columns";
 import { crossFilterParams, crossFilters } from "./cross-filters";
 import { pageLimitSql, searchTextSql } from "./paging";
-import { acquisitionFilterSql, hasPageSql, hasSessionFilterSql, PAGE_PARAM_SQL, pageInContextSql, pagePathSql, pageViewsFilterSql, sessionFilterParams, sessionFilterSql } from "./session-filters";
+import { acquiredInSql, acquisitionFilterParams, acquisitionFilterSql, hasAcquisitionFilterSql, hasPageSql, hasSessionFilterSql, PAGE_PARAM_SQL, pageInContextSql, pagePathSql, pageViewsFilterSql, sessionFilterParams, sessionFilterSql } from "./session-filters";
 import { browserSql, deviceSql } from "./user-agent";
 import { tenantParam, tenantScopeSql } from "./tenant";
 import { textParamSql } from "./text-param";
@@ -2569,7 +2569,7 @@ const FIRST_TOUCH_COLUMNS = `
 const firstTouchFilteredSql = (columns: string, source: string): string => `
         SELECT ${columns}
         FROM (
-            SELECT ${columns}, location, is_bot,
+            SELECT ${columns}, tenant_id, session_id, location, is_bot,
                 ${deviceSql} AS device,
                 ${browserSql} AS browser
             FROM ${source}
@@ -2577,7 +2577,13 @@ const firstTouchFilteredSql = (columns: string, source: string): string => `
         WHERE 1
             {% if Int32(include_bots, 0) != 1 and String(device, '') != 'bot' %}
             AND is_bot = 0
-            {% end %}${crossFilters}`;
+            {% end %}${crossFilters}
+            {% if ${hasAcquisitionFilterSql} %}
+            AND ((in_current = 1 AND ${acquiredInSql(withinPeriodSql("timestamp", "current"))})
+                {% if ${isComparingSql} %}
+                OR (in_previous = 1 AND ${acquiredInSql(withinPeriodSql("timestamp", "previous"))})
+                {% end %})
+            {% end %}`;
 
 const rangeCapSql = (refusal: string): string => `(SELECT throwIf(
                 {% if defined(from_at) %} dateDiff('second', current_start_at, current_end_at) > ${FUNNEL_MAX_RANGE_DAYS * SECONDS_PER_DAY}
@@ -2688,6 +2694,8 @@ ${comparedWindowSql}
       sql: `
         WITH ${funnelStepsSql} AS funnel_steps
         SELECT
+            tenant_id,
+            ${SESSION_UNIT.keySql} AS session_id,
             toUInt8(period = 'current') AS in_current,
             toUInt8(period = 'previous') AS in_previous,
             windowFunnel(${SESSION_UNIT.windowSeconds})(
@@ -2775,6 +2783,7 @@ ${comparedWindowSql}
     tenant_id: tenantParam,
     domain: p.string().optional().describe("Filter by domain"),
     ...crossFilterParams,
+    ...acquisitionFilterParams,
     include_previous_period: p.string().optional().describe("Include previous period"),
     ...tzParam,
     ...windowParams,
@@ -2858,6 +2867,8 @@ ${comparedWindowSql}
     sql: `
       ${goalChoiceSql}
       SELECT
+          tenant_id,
+          session_id,
           toUInt8(period = 'current') AS in_current,
           toUInt8(period = 'previous') AS in_previous,
           location,
@@ -2866,6 +2877,8 @@ ${comparedWindowSql}
           arrayCompact(arrayMap(touch -> touch.3, arraySlice(touches, 1, toInt64(goal_index) - 1))) AS journey
       FROM (
           SELECT
+              tenant_id,
+              ${SESSION_UNIT.keySql} AS session_id,
               period,
               arraySort(touch -> (touch.1, touch.2), groupArrayIf((timestamp, is_goal, path_key), action = 'page_hit' OR is_goal = 1)) AS touches,
               arrayFirstIndex(touch -> touch.2 = 1, touches) AS goal_index,${FIRST_TOUCH_COLUMNS}
@@ -2920,6 +2933,7 @@ const conversionPathParams = {
   tenant_id: tenantParam,
   domain: p.string().optional().describe("Filter by domain"),
   ...crossFilterParams,
+  ...acquisitionFilterParams,
   ...goalTargetParams,
   depth: p.int32().optional(CONVERSION_PATH_DEPTH).describe(`How many pages before the goal a path follows, 1 to ${CONVERSION_PATH_MAX_DEPTH}`),
   ...tzParam,

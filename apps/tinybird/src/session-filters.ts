@@ -48,7 +48,7 @@ export const hasPageSql = "defined(page)";
 
 const hasFirstTouchFilterSql = "defined(channel) or defined(campaign)";
 
-const hasAcquisitionFilterSql = `defined(source) or ${hasFirstTouchFilterSql}`;
+export const hasAcquisitionFilterSql = `(defined(source) or ${hasFirstTouchFilterSql})`;
 
 /** True in a template when the request narrows to some sessions, so a node must read session ids. */
 export const hasSessionFilterSql = `(${hasPageSql} or ${hasAcquisitionFilterSql})`;
@@ -98,6 +98,9 @@ export const acquisitionFilterSql = (windows: readonly string[]): string => `
             )`).join(" OR ")})
             {% end %}`;
 
+export const acquiredInSql = (window: string): string => `(1${acquisitionFilterSql([window])}
+            )`;
+
 /**
  * Keeps the hits of the sessions the request narrows to: with a page, those that viewed it inside the window the
  * caller scans; with a source, channel or campaign, those that arrived that way in the acquisition windows.
@@ -112,9 +115,13 @@ export const sessionFilterSql = (window: string, acquisitionWindows: readonly st
             )
             {% end %}${acquisitionFilterSql(acquisitionWindows)}`;
 
-export const sessionFilterParams = {
-  page: p.string().optional().describe(PAGE_DESCRIPTION),
+export const acquisitionFilterParams = {
   source: p.string().optional().describe(SOURCE_DESCRIPTION),
   channel: p.string().optional().describe(CHANNEL_DESCRIPTION),
   campaign: p.string().optional().describe(CAMPAIGN_DESCRIPTION),
+};
+
+export const sessionFilterParams = {
+  page: p.string().optional().describe(PAGE_DESCRIPTION),
+  ...acquisitionFilterParams,
 };
