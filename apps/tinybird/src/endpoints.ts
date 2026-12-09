@@ -25,7 +25,7 @@ import {
 import { visitorClassSql } from "./payload-columns";
 import { crossFilterParams, crossFilters } from "./cross-filters";
 import { pageLimitSql, searchTextSql } from "./paging";
-import { acquiredInSql, acquisitionFilterParams, acquisitionFilterSql, hasAcquisitionFilterSql, hasPageSql, hasSessionFilterSql, PAGE_PARAM_SQL, pageInContextSql, pagePathSql, pageViewsFilterSql, sessionFilterParams, sessionFilterSql } from "./session-filters";
+import { ACQUISITION_NOTE, acquiredInSql, acquisitionFilterParams, acquisitionFilterSql, hasAcquisitionFilterSql, hasPageSql, hasSessionFilterSql, PAGE_PARAM_SQL, pageInContextSql, pagePathSql, pageViewsFilterSql, sessionFilterParams, sessionFilterSql } from "./session-filters";
 import { browserSql, deviceSql } from "./user-agent";
 import { tenantParam, tenantScopeSql, domainParamSql } from "./tenant";
 import { textParamSql } from "./text-param";
@@ -159,7 +159,7 @@ const visitorStateSql = (period: "current" | "previous"): string => `
  */
 export const visitorCounts = defineEndpoint("visitor_counts", {
   description:
-    "Known visitors, anonymous visitors (person-days), legacy visitors and sessions over a range of days read in tz, with the previous period (the days or window given by the compare params, else the equal-length period before), the change from it (count), growth and consented share. With page, only the sessions and visitors that viewed that page. Bots excluded unless include_bots=1",
+    `Known visitors, anonymous visitors (person-days), legacy visitors and sessions over a range of days read in tz, with the previous period (the days or window given by the compare params, else the equal-length period before), the change from it (count), growth and consented share. With page, only the sessions and visitors that viewed that page. Bots excluded unless include_bots=1. ${ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -354,7 +354,7 @@ const whenBothRatesSql = (rate: string, figure: string): string =>
  */
 export const engagement = defineEndpoint("engagement", {
   description:
-    "Page views, pages per session, bounce rate (percent) and average session seconds over a range of days read in tz, weighted by session, with the previous period (the days or window given by the compare params, else the equal-length period before), the change from it (pageviews as a count, rates in percentage points, session length in seconds) and growth. With page: the views of that page, the sessions that viewed it measured whole, the page's bounce rate as entry_pages gives it (of the sessions that started on it, those that bounced; none when no session did) and its exit rate as exit_pages gives it (of the sessions that viewed it, those that ended on it); exit rates are null without page. Bots excluded unless include_bots=1",
+    `Page views, pages per session, bounce rate (percent) and average session seconds over a range of days read in tz, weighted by session, with the previous period (the days or window given by the compare params, else the equal-length period before), the change from it (pageviews as a count, rates in percentage points, session length in seconds) and growth. With page: the views of that page, the sessions that viewed it measured whole, the page's bounce rate as entry_pages gives it (of the sessions that started on it, those that bounced; none when no session did) and its exit rate as exit_pages gives it (of the sessions that viewed it, those that ended on it); exit rates are null without page. Bots excluded unless include_bots=1. ${ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -518,7 +518,7 @@ const chosenMetricSql = (alias: string): string => `multiIf(
  */
 export const dailySeries = defineEndpoint("daily_series", {
   description:
-    "One value per day, read in tz, for metric = sessions, known, anonymous or pageviews, with bar_percent against the busiest day. With page, the views of that page and the sessions and visitors that viewed it that day. With compare (or the compared bounds) each day also carries the day at the same place in the compared period, as previous_date and previous_*. A compared period that would start on a day the zone skipped (Pacific/Apia, 2011-12-30) starts the day after but ends where it would have, so each day pairs one day later and the last compared day reads nothing. Bots excluded unless include_bots=1",
+    `One value per day, read in tz, for metric = sessions, known, anonymous or pageviews, with bar_percent against the busiest day. With page, the views of that page and the sessions and visitors that viewed it that day. With compare (or the compared bounds) each day also carries the day at the same place in the compared period, as previous_date and previous_*. A compared period that would start on a day the zone skipped (Pacific/Apia, 2011-12-30) starts the day after but ends where it would have, so each day pairs one day later and the last compared day reads nothing. Bots excluded unless include_bots=1. ${ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -678,7 +678,7 @@ const COUNT_COLUMNS: readonly SlotColumn[] = [
 
 export const hourlySeries = defineEndpoint("hourly_series", {
   description:
-    "One value per bucket of hours for metric = sessions, known, anonymous or pageviews, with bar_percent against the busiest bucket. Whole days (date_from, date_to) are read on the local clock of tz, labelled in local time, with buckets of bucket_hours from local midnight (one hour up to 200 bars, else four); exact instants (from_at inclusive, to_at exclusive, ISO 8601) win when given and are cut from from_at. Local hours are whole hours from local midnight, so after a clock change of half an hour (Australia/Lord_Howe) the rest of that day's hours start on the half hour. Compared days that would start on a day the zone skipped (Pacific/Apia, 2011-12-30) start the day after but end where they would have, so each hour pairs one day later and the last compared day reads nothing. At most 744 buckets. Each session or visitor counts once per bucket. With page, the views of that page and the sessions and visitors that viewed it in the bucket. Bots excluded unless include_bots=1",
+    `One value per bucket of hours for metric = sessions, known, anonymous or pageviews, with bar_percent against the busiest bucket. Whole days (date_from, date_to) are read on the local clock of tz, labelled in local time, with buckets of bucket_hours from local midnight (one hour up to 200 bars, else four); exact instants (from_at inclusive, to_at exclusive, ISO 8601) win when given and are cut from from_at. Local hours are whole hours from local midnight, so after a clock change of half an hour (Australia/Lord_Howe) the rest of that day's hours start on the half hour. Compared days that would start on a day the zone skipped (Pacific/Apia, 2011-12-30) start the day after but end where they would have, so each hour pairs one day later and the last compared day reads nothing. At most 744 buckets. Each session or visitor counts once per bucket. With page, the views of that page and the sessions and visitors that viewed it in the bucket. Bots excluded unless include_bots=1. ${ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -855,7 +855,7 @@ const avgSessionSql = (alias: string): string =>
  */
 export const dailyEngagementSeries = defineEndpoint("daily_engagement_series", {
   description:
-    "Bounce rate (percent) and average session seconds per day of a range read in tz, from the raw hits, with each session on the day of its first page view. With page: the sessions that viewed that page, its bounce rate (of the sessions that started on it) and its exit rate (of the sessions that viewed it, those that ended on it); exit rates are null without page. With compare (or the compared bounds) each day also carries the day at the same place in the compared period, as previous_date and previous_*. A compared period that would start on a day the zone skipped (Pacific/Apia, 2011-12-30) starts the day after but ends where it would have, so each day pairs one day later and the last compared day reads nothing. Bots excluded unless include_bots=1",
+    `Bounce rate (percent) and average session seconds per day of a range read in tz, from the raw hits, with each session on the day of its first page view. With page: the sessions that viewed that page, its bounce rate (of the sessions that started on it) and its exit rate (of the sessions that viewed it, those that ended on it); exit rates are null without page. With compare (or the compared bounds) each day also carries the day at the same place in the compared period, as previous_date and previous_*. A compared period that would start on a day the zone skipped (Pacific/Apia, 2011-12-30) starts the day after but ends where it would have, so each day pairs one day later and the last compared day reads nothing. Bots excluded unless include_bots=1. ${ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -979,7 +979,7 @@ const ENGAGEMENT_COLUMNS: readonly SlotColumn[] = [
  */
 export const hourlyEngagementSeries = defineEndpoint("hourly_engagement_series", {
   description:
-    "Bounce rate (percent) and average session seconds per bucket of hours, over the same windows, buckets and labels as hourly_series (whole hours from local midnight, even across a half-hour clock change), from the raw hits, with each session in the bucket of its first page view. With page: the sessions that viewed that page, its bounce rate (of the sessions that started on it) and its exit rate (of the sessions that viewed it, those that ended on it); exit rates are null without page. With compare (or the compared bounds) each bucket also carries the same slot of the compared period, as previous_*. Compared days that would start on a day the zone skipped (Pacific/Apia, 2011-12-30) start the day after but end where they would have, so each hour pairs one day later and the last compared day reads nothing. Bots excluded unless include_bots=1",
+    `Bounce rate (percent) and average session seconds per bucket of hours, over the same windows, buckets and labels as hourly_series (whole hours from local midnight, even across a half-hour clock change), from the raw hits, with each session in the bucket of its first page view. With page: the sessions that viewed that page, its bounce rate (of the sessions that started on it) and its exit rate (of the sessions that viewed it, those that ended on it); exit rates are null without page. With compare (or the compared bounds) each bucket also carries the same slot of the compared period, as previous_*. Compared days that would start on a day the zone skipped (Pacific/Apia, 2011-12-30) start the day after but end where they would have, so each hour pairs one day later and the last compared day reads nothing. Bots excluded unless include_bots=1. ${ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -1458,7 +1458,7 @@ const periodDataSql = (
  */
 const rankedEndpoint = <L extends string>(spec: RankedSpec<L>) =>
   defineEndpoint(spec.name, {
-    description: `${spec.description}. With page, only the sessions that viewed that page`,
+    description: `${spec.description}. With page, only the sessions that viewed that page. ${ACQUISITION_NOTE}`,
     tokens: [{ token: dashboardToken, scope: "READ" }],
     nodes: [
       node({
@@ -1677,7 +1677,7 @@ const periodSessionFilterSql = (period: "current" | "previous"): string =>
  */
 export const channels = defineEndpoint("channels", {
   description:
-    "Sessions and hits grouped by acquisition channel (Paid, Email, Organic Search, Social, Referral, Direct), taken from the first page view of each visit, with an optional comparison period. With page, only the sessions that viewed that page",
+    `Sessions and hits grouped by acquisition channel (Paid, Email, Organic Search, Social, Referral, Direct), taken from the first page view of each visit, with an optional comparison period. With page, only the sessions that viewed that page. ${ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     channelDateNode(comparedWindowSql),
@@ -1775,7 +1775,7 @@ const campaignPeriodDataSql = (source: string, period: "current" | "previous"): 
  */
 export const campaigns = defineEndpoint("campaigns", {
   description:
-    "Sessions and hits grouped by any combination of utm_source, utm_medium, utm_campaign, utm_term and utm_content (lower-cased, empty shown as (none)), taken from the first page view of each visit. With page, only the sessions that viewed that page",
+    `Sessions and hits grouped by any combination of utm_source, utm_medium, utm_campaign, utm_term and utm_content (lower-cased, empty shown as (none)), taken from the first page view of each visit. With page, only the sessions that viewed that page. ${ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     channelDateNode(comparedWindowSql),
@@ -2152,7 +2152,7 @@ const goalOutput = {
  */
 export const conversions = defineEndpoint("conversions", {
   description:
-    "For one goal (a page, an event or event-name conditions): per acquisition channel, the sessions, the denominator chosen by goal_denominator (session by default, visitor, page_view, or none for no rate), the conversions and the conversion rate. The goal is a query parameter, so each site chooses its own. With page, only the sessions that viewed that page",
+    `For one goal (a page, an event or event-name conditions): per acquisition channel, the sessions, the denominator chosen by goal_denominator (session by default, visitor, page_view, or none for no rate), the conversions and the conversion rate. The goal is a query parameter, so each site chooses its own. With page, only the sessions that viewed that page. ${ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     channelDateNode(comparedWindowSql),
@@ -2194,7 +2194,7 @@ export type ConversionsOutput = InferOutputRow<typeof conversions>;
  */
 export const conversionSummary = defineEndpoint("conversion_summary", {
   description:
-    "For one goal: sessions, the denominator chosen by goal_denominator, conversions and the overall conversion rate (percent) across every channel. With page, only the sessions that viewed that page",
+    `For one goal: sessions, the denominator chosen by goal_denominator, conversions and the overall conversion rate (percent) across every channel. With page, only the sessions that viewed that page. ${ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     channelDateNode(comparedWindowSql),
@@ -2411,7 +2411,7 @@ const edgeParams = (spec: EdgeSpec) => ({
   ...compareWindowParams,
 });
 
-const edgeDescription = (spec: EdgeSpec): string => `${spec.description}. With page, only the sessions that viewed that page`;
+const edgeDescription = (spec: EdgeSpec): string => `${spec.description}. With page, only the sessions that viewed that page. ${ACQUISITION_NOTE}`;
 
 const edgePages = (spec: EdgeSpec) =>
   defineEndpoint(spec.name, {
@@ -2669,7 +2669,7 @@ const funnelPercentSql = (part: string, whole: string): string =>
  */
 export const funnel = defineEndpoint("funnel", {
   description:
-    "Sessions reaching each funnel step in order (steps: JSON list of {path}, {event} or {events}), with percent of the first step, percent of the step before, sessions dropped since the step before and, with include_previous_period, the same for the period before and the change in points",
+    `Sessions reaching each funnel step in order (steps: JSON list of {path}, {event} or {events}), with percent of the first step, percent of the step before, sessions dropped since the step before and, with include_previous_period, the same for the period before and the change in points. ${ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -2946,7 +2946,7 @@ const conversionPathParams = {
  */
 export const conversionPaths = defineEndpoint("conversion_paths", {
   description:
-    "For one goal (goal_path, goal_event or goal_event_match), the paths of pages that converting sessions took to the goal, most sessions first: the last pages before the first conversion, repeats collapsed, led by (entry) when the path reaches the start of the session; each path's share (percent of converting sessions), the converting sessions in all and, with include_previous_period, the same for the period before with new and gone paths and the share's change in points",
+    `For one goal (goal_path, goal_event or goal_event_match), the paths of pages that converting sessions took to the goal, most sessions first: the last pages before the first conversion, repeats collapsed, led by (entry) when the path reaches the start of the session; each path's share (percent of converting sessions), the converting sessions in all and, with include_previous_period, the same for the period before with new and gone paths and the share's change in points. ${ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     ...conversionPathNodes(),
@@ -3185,7 +3185,7 @@ const flowSharePercentSql = (sessions: string): string => `round(${sessions} * 1
  */
 export const conversionFlows = defineEndpoint("conversion_flows", {
   description:
-    `For one goal (goal_path, goal_event or goal_event_match), the converting sessions of conversion_paths as flows from one step to the next, for a flow diagram. A column counts steps back from the goal: (goal) is column 0, the last page before it column 1, and so on up to depth + 1. Each chain starts at (entry) when it reaches the start of the session, else at (earlier) for the pages before the depth. Each column keeps its pages_per_step busiest pages (${CONVERSION_FLOW_PAGES_PER_STEP} by default, at most ${CONVERSION_FLOW_MAX_PAGES_PER_STEP}) and groups the rest into (other), so flows into and out of a step add up to its sessions. Each row is one flow with its sessions and share of converting sessions, the sessions and share of the steps at both its ends, and the converting sessions in all; rows run from the leftmost column, most sessions first. The current period only.`,
+    `For one goal (goal_path, goal_event or goal_event_match), the converting sessions of conversion_paths as flows from one step to the next, for a flow diagram. A column counts steps back from the goal: (goal) is column 0, the last page before it column 1, and so on up to depth + 1. Each chain starts at (entry) when it reaches the start of the session, else at (earlier) for the pages before the depth. Each column keeps its pages_per_step busiest pages (${CONVERSION_FLOW_PAGES_PER_STEP} by default, at most ${CONVERSION_FLOW_MAX_PAGES_PER_STEP}) and groups the rest into (other), so flows into and out of a step add up to its sessions. Each row is one flow with its sessions and share of converting sessions, the sessions and share of the steps at both its ends, and the converting sessions in all; rows run from the leftmost column, most sessions first. The current period only. ${ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     ...conversionPathNodes(),
