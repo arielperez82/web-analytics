@@ -1,0 +1,140 @@
+import { describe, expect, inject, it } from 'vitest';
+
+import {
+  createPageHitEvent,
+  createScope,
+  type Scope,
+} from '../../testing/tinybird/helpers/factories';
+import { pipeRows } from '../../testing/tinybird/helpers/pipe-rows';
+import { ingestEvents } from '../../testing/tinybird/helpers/tinybird-client';
+import { waitForRow } from '../../testing/tinybird/helpers/wait-for-row';
+
+type Row = Record<string, number | string | null>;
+
+const DAY_MS = 86_400_000;
+const daysFromNow = (days: number): Date =>
+  new Date(Date.now() + days * DAY_MS);
+const dayOf = (days: number): string =>
+  new Date(daysFromNow(days).getTime() - 60_000).toISOString().slice(0, 10);
+
+const compared = {
+  date_from: dayOf(0),
+  date_to: dayOf(0),
+  compare: 'previous_period',
+};
+
+type Touch = {
+  readonly pathname: string;
+  readonly referrer?: string;
+  readonly utm?: Readonly<Record<string, string>>;
+};
+
+type Visitor = {
+  readonly visitorId?: string;
+  readonly idMode?: string;
+  readonly now?: Date;
+  readonly location?: string;
+};
+
+describe.concurrent('filtering by how sessions arrived', () => {
+  const env = inject('tinybird');
+
+  const session = (
+    scope: Scope,
+    touches: readonly Touch[],
+    visitor: Visitor = {}
+  ) => {
+    const sessionId = crypto.randomUUID();
+    return touches.map((touch, index) =>
+      createPageHitEvent({
+        ...scope,
+        ...visitor,
+        ...touch,
+        sessionId,
+        offsetSeconds: index * 10,
+      })
+    );
+  };
+
+  const rows = (
+    pipe: string,
+    scope: Scope,
+    params: Readonly<Record<string, string>>
+  ) =>
+    pipeRows<Row>(env, pipe, {
+      tenant_id: scope.tenantId,
+      domain: scope.domain,
+      ...params,
+    });
+
+  const settled = (scope: Scope, sessions: number) =>
+    waitForRow(
+      () => rows('visitor_counts', scope, compared),
+      found =>
+        Number(found[0]?.sessions) + Number(found[0]?.previous_sessions) ===
+        sessions
+    );
+
+  const countedSessions = async (
+    scope: Scope,
+    filter: Readonly<Record<string, string>>
+  ) => {
+    const [row] = await rows('visitor_counts', scope, {
+      ...compared,
+      ...filter,
+    });
+    return [Number(row?.sessions), Number(row?.previous_sessions)];
+  };
+
+  const breakdownSessions = async (
+    pipe: string,
+    scope: Scope,
+    label: string,
+    value: string,
+    params: Readonly<Record<string, string>> = {}
+  ) => {
+    const row = (
+      await rows(pipe, scope, {
+        ...compared,
+        include_previous_period: 'true',
+        ...params,
+      })
+    ).find(found => found[label] === value);
+    return [Number(row?.sessions ?? 0), Number(row?.previous_sessions ?? 0)];
+  };
+
+  describe('by source', () => {
+    const seed = (scope: Scope) => {
+      const site = `https://${scope.domain}/`;
+      return ingestEvents(env, [
+        ...session(scope, [
+          { pathname: '/', referrer: 'https://www.google.com/' },
+          { pathname: '/docs', referrer: site },
+          { pathname: '/again', referrer: 'https://bing.com/search' },
+        ]),
+        ...session(scope, [{ pathname: '/', referrer: 'https://bing.com/' }]),
+        ...session(scope, [{ pathname: '/' }]),
+        ...session(scope, [{ pathname: '/', referrer: 'https://google.com/' }]),
+        ...session(scope, [{ pathname: '/', referrer: 'https://bing.com/' }], {
+          now: daysFromNow(-1),
+        }),
+      ]);
+    };
+
+    it('counts the sessions the Sources list gives that source, in both periods, every referrer a session carried counting', async () => {
+      const scope = createScope();
+      await seed(scope);
+      await settled(scope, 5);
+
+      const counted = await countedSessions(scope, { source: 'bing.com' });
+
+      expect(counted).toEqual([2, 1]);
+      expect(counted).toEqual(
+        await breakdownSessions('top_sources', scope, 'referrer', 'bing.com')
+      );
+      expect(await countedSessions(scope, { source: 'google.com' })).toEqual(
+        await breakdownSessions('top_sources', scope, 'referrer', 'google.com')
+      );
+    });
+  });
+});

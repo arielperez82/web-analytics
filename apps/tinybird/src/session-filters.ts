@@ -1,12 +1,18 @@
 import { p } from "@tinybirdco/sdk";
 
+import { sourceKeptSql, sourceSql } from "./acquisition";
 import { tenantScopeSql } from "./tenant";
 import { textParamSql } from "./text-param";
 
 const PAGE_DESCRIPTION =
   "A page in context, e.g. /pricing, spelled exactly as top_pages lists it (a percent-encoded path stays encoded, not decoded); a trailing slash is ignored. Counts keep that page's views and the sessions and visitors that viewed it; breakdowns keep the sessions that viewed it";
 
+const SOURCE_DESCRIPTION =
+  "A traffic source, e.g. google.com, spelled as top_sources lists it: keeps the sessions with a page view referred from that domain in the period, as top_sources counts them, every figure covering those sessions whole";
+
 export const PAGE_PARAM_SQL = textParamSql({ name: "page", description: PAGE_DESCRIPTION });
+
+const SOURCE_PARAM_SQL = textParamSql({ name: "source", description: SOURCE_DESCRIPTION });
 
 /** A path as the page reports list it: one trailing slash dropped, the root kept. */
 export const pagePathSql = (path: string): string =>
@@ -18,11 +24,10 @@ export const pageInContextSql = `${pagePathSql("pathname")} = ${pagePathSql(PAGE
 /** True in a template when the request narrows to a page: the page's own figures (views, bounce and exit) apply. */
 export const hasPageSql = "defined(page)";
 
-/**
- * True in a template when the request narrows to some sessions, so a node must read session ids. Only a page does
- * today; a session filter on sources, channels or campaigns would join it here.
- */
-export const hasSessionFilterSql = `(${hasPageSql})`;
+const hasAcquisitionFilterSql = "defined(source)";
+
+/** True in a template when the request narrows to some sessions, so a node must read session ids. */
+export const hasSessionFilterSql = `(${hasPageSql} or ${hasAcquisitionFilterSql})`;
 
 /** Keeps only the views of the page in context, for counts of views, sessions and visitors. */
 export const pageViewsFilterSql = `
@@ -30,23 +35,39 @@ export const pageViewsFilterSql = `
             AND ${pageInContextSql}
             {% end %}`;
 
-/**
- * Keeps the hits of the sessions the request narrows to: with a page, those that viewed it inside the
- * window the caller scans. A session filter on sources, channels or campaigns would join it here.
- */
-export const sessionFilterSql = (window: string): string => `
-            {% if ${hasSessionFilterSql} %}
+const domainFilterSql = `
+                    {% if defined(domain) %}
+                    AND domain = {{ String(domain, description="Filter by domain") }}
+                    {% end %}`;
+
+const anyWindowSql = (windows: readonly string[]): string => windows.map((window) => `(${window})`).join(" OR ");
+
+export const acquisitionFilterSql = (windows: readonly string[]): string => `
+            {% if defined(source) %}
             AND (tenant_id, session_id) IN (
                 SELECT tenant_id, session_id
                 FROM analytics_hits
-                WHERE ${window}${tenantScopeSql}
-                    {% if defined(domain) %}
-                    AND domain = {{ String(domain, description="Filter by domain") }}
-                    {% end %}
-                    AND ${pageInContextSql}
+                WHERE (${anyWindowSql(windows)})${tenantScopeSql}${domainFilterSql}
+                    AND ${sourceKeptSql}
+                    AND ${sourceSql} = ${SOURCE_PARAM_SQL}
             )
             {% end %}`;
 
+/**
+ * Keeps the hits of the sessions the request narrows to: with a page, those that viewed it inside the window the
+ * caller scans; with a source, channel or campaign, those that arrived that way in the acquisition windows.
+ */
+export const sessionFilterSql = (window: string, acquisitionWindows: readonly string[] = [window]): string => `
+            {% if ${hasPageSql} %}
+            AND (tenant_id, session_id) IN (
+                SELECT tenant_id, session_id
+                FROM analytics_hits
+                WHERE ${window}${tenantScopeSql}${domainFilterSql}
+                    AND ${pageInContextSql}
+            )
+            {% end %}${acquisitionFilterSql(acquisitionWindows)}`;
+
 export const sessionFilterParams = {
   page: p.string().optional().describe(PAGE_DESCRIPTION),
+  source: p.string().optional().describe(SOURCE_DESCRIPTION),
 };

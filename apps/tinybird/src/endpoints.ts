@@ -17,13 +17,15 @@ import {
   firstTouchUtmColumnsSql,
   sessionUtmColumnsSql,
   sessionVisitsSql,
+  sourceKeptSql,
+  sourceSql,
   visitorCampaignsSql,
   visitorUtmColumnsSql,
 } from "./acquisition";
 import { visitorClassSql } from "./payload-columns";
 import { crossFilterParams, crossFilters } from "./cross-filters";
 import { pageLimitSql, searchTextSql } from "./paging";
-import { hasPageSql, hasSessionFilterSql, PAGE_PARAM_SQL, pageInContextSql, pagePathSql, pageViewsFilterSql, sessionFilterParams, sessionFilterSql } from "./session-filters";
+import { acquisitionFilterSql, hasPageSql, hasSessionFilterSql, PAGE_PARAM_SQL, pageInContextSql, pagePathSql, pageViewsFilterSql, sessionFilterParams, sessionFilterSql } from "./session-filters";
 import { browserSql, deviceSql } from "./user-agent";
 import { tenantParam, tenantScopeSql } from "./tenant";
 import { textParamSql } from "./text-param";
@@ -98,6 +100,12 @@ const growthPercentSql = (current: string, previous: string): string =>
 
 const whenPreviousHasSessionsSql = (figure: string): string => `if(previous_session_count = 0, NULL, ${figure})`;
 
+const withinPeriodSql = (value: string, period: "current" | "previous"): string =>
+  `${value} >= (SELECT ${period}_start_at FROM date_calculations) AND ${value} < (SELECT ${period}_end_at FROM date_calculations)`;
+
+const withinEitherPeriodSql = (value: string): string =>
+  `((${withinPeriodSql(value, "current")}) OR (${withinPeriodSql(value, "previous")}))`;
+
 /**
  * Per-day visitor states inside one period of date_calculations, tagged with that period. Without a
  * cross filter they come from the hourly visitor state; with one, they are built from the hits in
@@ -120,7 +128,7 @@ const visitorStateSql = (period: "current" | "previous"): string => `
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = {{ String(domain, description="Filter by domain") }}
-            {% end %}${crossFilters}${pageViewsFilterSql}
+            {% end %}${crossFilters}${pageViewsFilterSql}${acquisitionFilterSql([withinPeriodSql("timestamp", period)])}
         GROUP BY date, period, visitor_class
         {% else %}
         SELECT
@@ -310,12 +318,6 @@ ${comparedWindowSql}
 
 export type ComparedWindowParams = InferParams<typeof comparedWindow>;
 export type ComparedWindowOutput = InferOutputRow<typeof comparedWindow>;
-
-const withinPeriodSql = (value: string, period: "current" | "previous"): string =>
-  `${value} >= (SELECT ${period}_start_at FROM date_calculations) AND ${value} < (SELECT ${period}_end_at FROM date_calculations)`;
-
-const withinEitherPeriodSql = (value: string): string =>
-  `((${withinPeriodSql(value, "current")}) OR (${withinPeriodSql(value, "previous")}))`;
 
 /**
  * Per session, with a page in context: whether it started on the page (its bounce counts towards the page's bounce
@@ -1577,10 +1579,10 @@ export const topSources = rankedEndpoint({
   name: "top_sources",
   description: "Top traffic sources ordered by most sessions with optional previous period comparison",
   label: "referrer",
-  labelSql: "domainWithoutWWW(referrer) as referrer",
+  labelSql: `${sourceSql} as referrer`,
   source: "analytics_sources_mv",
   sessionsSql: "uniqMerge(visits)",
-  hitsKept: "domainWithoutWWW(referrer) != current_domain",
+  hitsKept: sourceKeptSql,
 });
 
 export type TopSourcesParams = InferParams<typeof topSources>;

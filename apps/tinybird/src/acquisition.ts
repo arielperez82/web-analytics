@@ -114,3 +114,7 @@ export const channelSql = `multiIf(
                 match(referrer_domain, '(^|\\.)(facebook|instagram|linkedin|twitter|reddit|pinterest|tiktok|youtube)\\.com$') OR referrer_domain IN ('t.co', 'x.com', 'lnkd.in', 'news.ycombinator.com'), 'Social',
                 'Referral'
             )`;
+
+export const sourceSql = "domainWithoutWWW(referrer)";
+
+export const sourceKeptSql = `${sourceSql} != current_domain`;
