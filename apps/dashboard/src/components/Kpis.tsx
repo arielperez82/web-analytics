@@ -45,7 +45,7 @@ const CHARTED: readonly {
   { key: "anonymous", label: "Anonymous visitors", format: formatNumber },
   { key: "pageviews", label: "Pageviews", format: formatNumber },
   { key: "bounce_rate", label: "Bounce rate", format: formatPercent },
-  { key: "avg_session", label: "Avg session", format: formatSeconds },
+  { key: "avg_session", label: "Session duration", format: formatSeconds },
   { key: "exit_rate", label: "Exit rate", format: formatPercent },
 ];
 
@@ -263,7 +263,7 @@ export const Kpis = ({
           />
         )}
         <SelectableCard
-          label="Avg session"
+          label="Session duration"
           {...pick("avg_session")}
           value={formatSeconds(field(engagement, "avg_session_sec"))}
           growth={growthFor({ row: engagement, key: "avg_session_sec", format: spokenSignedSeconds })}

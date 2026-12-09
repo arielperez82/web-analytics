@@ -218,7 +218,7 @@ test('a screen reader hears each change with its sign and unit in words, while t
     page.getByRole('button', { name: 'Bounce rate' })
   ).toHaveAttribute('aria-pressed', 'false');
   await expect(
-    page.getByRole('button', { name: 'Avg session' })
+    page.getByRole('button', { name: 'Session duration' })
   ).toHaveAccessibleDescription(
     /^95s No change 0 percent, 0 seconds vs previous period$/
   );
