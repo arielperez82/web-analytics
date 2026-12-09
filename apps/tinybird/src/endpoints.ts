@@ -882,7 +882,7 @@ const bounceRateSql = (alias: string): string =>
 const slotPageRateSql =
   (part: string, whole: string) =>
   (alias: string): string =>
-    `{% if ${hasPageSql} %} if(${alias}.${whole} = 0, NULL, round(${alias}.${part} * 100.0 / ${alias}.${whole}, 2)) {% else %} CAST(NULL AS Nullable(Float64)) {% end %}`;
+    pageRateSql(`${alias}.${part}`, `${alias}.${whole}`);
 
 const exitRateSql = slotPageRateSql("exits", "session_count");
 
