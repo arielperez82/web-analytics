@@ -39,6 +39,7 @@ import {
   daysOnlySql,
   isComparingSql,
   pairedDaysSql,
+  previousWindowSql,
   startAtFirstDataSql,
   whenComparingSql,
   windowParams,
@@ -2848,15 +2849,18 @@ const conversionPathNodes = () => [
     sql: `
       ${depthGuardSql}
       SELECT
-          current_start,
-          current_end,
-          dateDiff('day', current_start, current_end) + 1 AS period_days,
-          current_start - period_days AS previous_start,
-${comparedWindowSql}
+          *,${previousWindowSql}
       FROM (
           SELECT
-              ${startAtFirstDataSql},
-              {% if defined(date_to) %} toDate({{ String(date_to, description="Last day, inclusive, read in tz") }}) {% else %} today() {% end %} AS current_end
+              current_start,
+              current_end,
+              dateDiff('day', current_start, current_end) + 1 AS period_days,
+              current_start - period_days AS previous_start,${currentWindowSql}
+          FROM (
+              SELECT
+                  ${startAtFirstDataSql},
+                  {% if defined(date_to) %} toDate({{ String(date_to, description="Last day, inclusive, read in tz") }}) {% else %} today() {% end %} AS current_end
+          )
       )
     `,
   }),
