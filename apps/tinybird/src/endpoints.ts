@@ -331,16 +331,19 @@ export type ComparedWindowParams = InferParams<typeof comparedWindow>;
 export type ComparedWindowOutput = InferOutputRow<typeof comparedWindow>;
 
 /**
- * Per session, with a page in context: whether it started on the page (its bounce counts towards the page's bounce
- * rate, as on the entry pages report), whether it ended there (an exit, as on the exit pages report) and how many
- * times it viewed the page. Without one every session's bounce counts, none exits and every view is a page view.
+ * Per session, with a page in context: whether it viewed the page (only those count towards the page's figures),
+ * whether it started on the page (a landing; its bounce counts towards the page's bounce rate, as on the entry pages
+ * report), whether it ended there (an exit, as on the exit pages report) and how many times it viewed the page.
+ * Without one every session counts and its bounce too, none exits and every view is a page view.
  */
 const pageEdgesSql = `
             {% if ${hasPageSql} %}
+            toUInt8(countIf(${pageInContextSql}) > 0) AS viewed_page,
             toUInt8(${pagePathSql("argMin(pathname, timestamp)")} = ${pagePathSql(PAGE_PARAM_SQL)}) AS bounce_counted,
             toUInt8(${pagePathSql("argMax(pathname, timestamp)")} = ${pagePathSql(PAGE_PARAM_SQL)}) AS is_exit,
             countIf(${pageInContextSql}) AS page_views,
             {% else %}
+            toUInt8(1) AS viewed_page,
             toUInt8(1) AS bounce_counted,
             toUInt8(0) AS is_exit,
             count() AS page_views,
@@ -365,7 +368,7 @@ const whenBothRatesSql = (rate: string, figure: string): string =>
  */
 export const engagement = defineEndpoint("engagement", {
   description:
-    `Page views, pages per session, bounce rate (percent) and average session seconds over a range of days read in tz, weighted by session, with the previous period (the days or window given by the compare params, else the equal-length period before), the change from it (pageviews as a count, rates in percentage points, session length in seconds) and growth. With page: the views of that page, the sessions that viewed it measured whole, the page's bounce rate as entry_pages gives it (of the sessions that started on it, those that bounced; none when no session did) its exit rate as exit_pages gives it (of the sessions that viewed it, those that ended on it) and its entry rate (of the sessions that viewed it, those that started on it, as entry_pages counts them; the share of its (entry) path on paths_to_page); exit and entry rates are null without page. Bots excluded unless include_bots=1. ${ACQUISITION_NOTE}`,
+    `Page views, pages per session, bounce rate (percent) and average session seconds over a range of days read in tz, weighted by session, with the previous period (the days or window given by the compare params, else the equal-length period before), the change from it (pageviews as a count, rates in percentage points, session length in seconds) and growth. With page: the views of that page, the sessions that viewed it measured whole, the page's bounce rate as entry_pages gives it (of the sessions that started on it, those that bounced; none when no session did) its exit rate as exit_pages gives it (of the sessions that viewed it, those that ended on it) and its entry rate (of the sessions that viewed it, those that started on it, as entry_pages counts them; the share of its (entry) path on paths_to_page) and its landing share (of every session in scope, under the other filters but not narrowed by the page, those that started on it); exit rates, entry rates and landing shares are null without page. Bots excluded unless include_bots=1. ${ACQUISITION_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     node({
@@ -396,7 +399,7 @@ ${comparedWindowSql}
     node({
       name: "sessions",
       description:
-        "One row per session seen in either period, placed in each period that holds its first page view: the periods may lie apart or overlap",
+        "One row per session seen in either period, placed in each period that holds its first page view: the periods may lie apart or overlap. A page does not narrow it, so the page's landings can be set against every session in scope",
       sql: `
         SELECT
             session_id,
@@ -412,27 +415,30 @@ ${comparedWindowSql}
             {% end %}${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = ${domainParamSql()}
-            {% end %}${crossFilters}${sessionFilterSql(withinEitherPeriodSql("timestamp"))}
+            {% end %}${crossFilters}${acquisitionFilterSql([withinEitherPeriodSql("timestamp")])}
         GROUP BY session_id, tenant_id, domain
       `,
     }),
     node({
       name: "period_totals",
+      description: "Each period's figures over the sessions that viewed the page in context, and every session in scope",
       sql: `
         SELECT
-            countIf(in_current = 1) AS session_count,
+            countIf(in_current = 1 AND viewed_page = 1) AS session_count,
+            countIf(in_current = 1) AS scope_session_count,
             sumIf(page_views, in_current = 1) AS pageviews,
-            sumIf(session_pageviews, in_current = 1) AS session_pageviews_total,
+            sumIf(session_pageviews, in_current = 1 AND viewed_page = 1) AS session_pageviews_total,
             countIf(in_current = 1 AND bounce_counted = 1) AS bounce_session_count,
             sumIf(is_bounce, in_current = 1 AND bounce_counted = 1) AS bounces,
             sumIf(is_exit, in_current = 1) AS exits,
-            sumIf(duration_sec, in_current = 1) AS duration_total,
-            countIf(in_previous = 1) AS previous_session_count,
+            sumIf(duration_sec, in_current = 1 AND viewed_page = 1) AS duration_total,
+            countIf(in_previous = 1 AND viewed_page = 1) AS previous_session_count,
+            countIf(in_previous = 1) AS previous_scope_session_count,
             sumIf(page_views, in_previous = 1) AS previous_pageviews,
             countIf(in_previous = 1 AND bounce_counted = 1) AS previous_bounce_session_count,
             sumIf(is_bounce, in_previous = 1 AND bounce_counted = 1) AS previous_bounces,
             sumIf(is_exit, in_previous = 1) AS previous_exits,
-            sumIf(duration_sec, in_previous = 1) AS previous_duration_total
+            sumIf(duration_sec, in_previous = 1 AND viewed_page = 1) AS previous_duration_total
         FROM sessions
       `,
     }),
@@ -445,12 +451,14 @@ ${comparedWindowSql}
             ${pageBounceRateSql("bounces", "bounce_session_count")} AS bounce_rate_percent,
             ${pageRateSql("exits", "session_count")} AS exit_rate_percent,
             ${pageRateSql("bounce_session_count", "session_count")} AS entry_rate_percent,
+            ${pageRateSql("bounce_session_count", "scope_session_count")} AS landing_share_percent,
             round(if(session_count = 0, 0, duration_total * 1.0 / session_count), 2) AS avg_session_sec,
             previous_pageviews,
             previous_session_count,
             ${pageBounceRateSql("previous_bounces", "previous_bounce_session_count")} AS previous_bounce_rate_percent,
             ${pageRateSql("previous_exits", "previous_session_count")} AS previous_exit_rate_percent,
             ${pageRateSql("previous_bounce_session_count", "previous_session_count")} AS previous_entry_rate_percent,
+            ${pageRateSql("previous_bounce_session_count", "previous_scope_session_count")} AS previous_landing_share_percent,
             round(if(previous_session_count = 0, 0, previous_duration_total * 1.0 / previous_session_count), 2) AS previous_avg_session_sec
         FROM period_totals
       `,
@@ -464,21 +472,25 @@ ${comparedWindowSql}
             bounce_rate_percent,
             exit_rate_percent,
             entry_rate_percent,
+            landing_share_percent,
             avg_session_sec,
             previous_pageviews,
             previous_bounce_rate_percent,
             previous_exit_rate_percent,
             previous_entry_rate_percent,
+            previous_landing_share_percent,
             previous_avg_session_sec,
             ${growthPercentSql("pageviews", "previous_pageviews")} AS pageviews_growth_percent,
             ${whenPreviousHasSessionsSql(whenBothRatesSql("bounce_rate_percent", growthPercentSql("bounce_rate_percent", "previous_bounce_rate_percent")))} AS bounce_rate_growth_percent,
             ${whenPreviousHasSessionsSql(whenBothRatesSql("exit_rate_percent", growthPercentSql("exit_rate_percent", "previous_exit_rate_percent")))} AS exit_rate_growth_percent,
             ${whenPreviousHasSessionsSql(whenBothRatesSql("entry_rate_percent", growthPercentSql("entry_rate_percent", "previous_entry_rate_percent")))} AS entry_rate_growth_percent,
+            ${whenBothRatesSql("landing_share_percent", growthPercentSql("landing_share_percent", "previous_landing_share_percent"))} AS landing_share_growth_percent,
             ${whenPreviousHasSessionsSql(growthPercentSql("avg_session_sec", "previous_avg_session_sec"))} AS avg_session_sec_growth_percent,
             ${countChangeSql("pageviews", "previous_pageviews")} AS pageviews_change,
             ${whenPreviousHasSessionsSql(whenBothRatesSql("bounce_rate_percent", rateChangeSql("bounce_rate_percent", "previous_bounce_rate_percent")))} AS bounce_rate_change,
             ${whenPreviousHasSessionsSql(whenBothRatesSql("exit_rate_percent", rateChangeSql("exit_rate_percent", "previous_exit_rate_percent")))} AS exit_rate_change,
             ${whenPreviousHasSessionsSql(whenBothRatesSql("entry_rate_percent", rateChangeSql("entry_rate_percent", "previous_entry_rate_percent")))} AS entry_rate_change,
+            ${whenBothRatesSql("landing_share_percent", rateChangeSql("landing_share_percent", "previous_landing_share_percent"))} AS landing_share_change,
             ${whenPreviousHasSessionsSql(rateChangeSql("avg_session_sec", "previous_avg_session_sec"))} AS avg_session_sec_change
         FROM rates
       `,
@@ -501,21 +513,25 @@ ${comparedWindowSql}
     bounce_rate_percent: t.float64().nullable(),
     exit_rate_percent: t.float64().nullable(),
     entry_rate_percent: t.float64().nullable(),
+    landing_share_percent: t.float64().nullable(),
     avg_session_sec: t.float64(),
     previous_pageviews: t.uint64(),
     previous_bounce_rate_percent: t.float64().nullable(),
     previous_exit_rate_percent: t.float64().nullable(),
     previous_entry_rate_percent: t.float64().nullable(),
+    previous_landing_share_percent: t.float64().nullable(),
     previous_avg_session_sec: t.float64(),
     pageviews_growth_percent: t.float64(),
     bounce_rate_growth_percent: t.float64().nullable(),
     exit_rate_growth_percent: t.float64().nullable(),
     entry_rate_growth_percent: t.float64().nullable(),
+    landing_share_growth_percent: t.float64().nullable(),
     avg_session_sec_growth_percent: t.float64().nullable(),
     pageviews_change: t.int64(),
     bounce_rate_change: t.float64().nullable(),
     exit_rate_change: t.float64().nullable(),
     entry_rate_change: t.float64().nullable(),
+    landing_share_change: t.float64().nullable(),
     avg_session_sec_change: t.float64().nullable(),
   },
 });
