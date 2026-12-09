@@ -289,7 +289,7 @@ for (const width of [1280, 375]) {
 }
 
 for (const width of [1280, 1920]) {
-  test(`at ${String(width)}px the key figures run from visitors to session duration in one row, with the bounce rate below the first`, async ({
+  test(`at ${String(width)}px the key figures sit in one row, from the visitors to the session duration and then the bounce rate`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -299,19 +299,16 @@ for (const width of [1280, 1920]) {
       page.getByRole('button', { name: 'Known visitors', exact: true })
     ).toContainText('+20% (+20)');
 
-    const rows = await keyFigureRows(page);
-
-    expect(labelsOf(rows)).toEqual([
+    expect(labelsOf(await keyFigureRows(page))).toEqual([
       [
         'Known visitors',
         'Anonymous visitors',
         'Sessions',
         'Pageviews',
         'Session duration',
+        'Bounce rate',
       ],
-      ['Bounce rate'],
     ]);
-    expect(rows[1]?.[0]?.x).toBe(rows[0]?.[0]?.x);
   });
 }
 
