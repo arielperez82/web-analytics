@@ -103,6 +103,20 @@ describe.concurrent(
       expect(sessions).toEqual(SPELLINGS);
     });
 
+    it.each(['entry_pages', 'exit_pages'])(
+      '%s keeps the sessions that viewed the page spelled exactly as the Pages report lists it',
+      async pipe => {
+        const scope = createScope();
+        await seed(scope, path => [path, '/after']);
+
+        const sessions = await byPath(async path =>
+          Number((await read(pipe, scope, { page: path }))[0]?.sessions ?? 0)
+        );
+
+        expect(sessions).toEqual(SPELLINGS);
+      }
+    );
+
     it.each([
       'next_pages',
       'previous_pages',
