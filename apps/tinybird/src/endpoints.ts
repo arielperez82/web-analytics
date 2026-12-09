@@ -10,6 +10,16 @@ import {
   type InferParams,
   type InferOutputRow,
 } from "@tinybirdco/sdk";
+import {
+  botGuardSql,
+  channelSql,
+  firstTouchSql,
+  firstTouchUtmColumnsSql,
+  sessionUtmColumnsSql,
+  sessionVisitsSql,
+  visitorCampaignsSql,
+  visitorUtmColumnsSql,
+} from "./acquisition";
 import { visitorClassSql } from "./payload-columns";
 import { crossFilterParams, crossFilters } from "./cross-filters";
 import { pageLimitSql, searchTextSql } from "./paging";
@@ -1601,11 +1611,6 @@ const pathKey = (expression: string): string => {
   return `if(trimRight(${decoded}, '/') = '', '/', trimRight(${decoded}, '/'))`;
 };
 
-const botGuardSql = (honoursDeviceFilter: boolean) =>
-  honoursDeviceFilter
-    ? "Int32(include_bots, 0) != 1 and String(device, '') != 'bot'"
-    : "Int32(include_bots, 0) != 1";
-
 const channelVisitsNode = (
   extraColumns = "",
   period: "current" | "previous" = "current",
@@ -1616,86 +1621,26 @@ const channelVisitsNode = (
   node({
     name: name ?? (period === "current" ? "sessions" : "prior_sessions"),
     description: "First page view of each session, with its UTMs and referrer",
-    sql: `
-        SELECT
-            tenant_id,
-            domain,
-            session_id,
-            any(visitor_id) as visitor_id,
-            any(id_mode) as id_mode,
-            min(timestamp) as started_at,
-            argMin(lower(utm_medium), timestamp) as utm_medium,
-            argMin(domainWithoutWWW(referrer), timestamp) as referrer_domain,
-            argMin(current_domain, timestamp) as site_domain,
-            count() as hits${extraColumns}
-        FROM analytics_hits
-        WHERE timestamp >= (SELECT ${period}_start_at FROM date_calculations)
-            AND timestamp < (SELECT ${period}_end_at FROM date_calculations)${tenantScopeSql}
-            {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
-            {% end %}
-            {% if ${botGuardSql(honoursDeviceFilter)} %}
-            AND is_bot = 0
-            {% end %}${filters}
-        GROUP BY tenant_id, domain, session_id
-      `,
+    sql: sessionVisitsSql({ window: withinPeriodSql("timestamp", period), honoursDeviceFilter, extraColumns, filters }),
   });
 
 const channelVisitorCampaignsNode = (period: "current" | "previous" = "current", extraColumns = "") =>
   node({
     name: period === "current" ? "visitor_campaigns" : "prior_visitor_campaigns",
     description: "The first campaign each anonymous visitor arrived with. Daily ids only: stored ids already carry their campaign in the browser.",
-    sql: `
-        SELECT
-            tenant_id,
-            domain,
-            visitor_id,
-            argMinIf(lower(utm_medium), timestamp, utm_medium != '') as campaign_medium,
-            minIf(timestamp, utm_medium != '') as campaign_at${extraColumns}
-        FROM analytics_hits
-        WHERE visitor_id != ''
-            AND id_mode IN ('daily_direct', 'daily_proxy')
-            AND timestamp >= (SELECT ${period}_start_at FROM date_calculations)
-            AND timestamp < (SELECT ${period}_end_at FROM date_calculations)${tenantScopeSql}
-            {% if defined(domain) %}
-            AND domain = {{ String(domain, description="Filter by domain") }}
-            {% end %}
-            {% if Int32(include_bots, 0) != 1 %}
-            AND is_bot = 0
-            {% end %}
-        GROUP BY tenant_id, domain, visitor_id
-        HAVING countIf(utm_medium != '') > 0
-      `,
+    sql: visitorCampaignsSql({ window: withinPeriodSql("timestamp", period), extraColumns }),
   });
-
-const inheritsCampaignSql = `v.utm_medium = '' AND v.id_mode IN ('daily_direct', 'daily_proxy') AND c.campaign_medium != '' AND c.campaign_at <= v.started_at`;
 
 const channelFirstTouchNode = (extraColumns = "", period: "current" | "previous" = "current") =>
   node({
     name: period === "current" ? "first_touch" : "prior_first_touch",
     description: "Each session with its campaign: its own, or the one its anonymous visitor arrived with earlier",
-    sql: `
-        SELECT
-            v.session_id as session_id,
-            if(${inheritsCampaignSql}, c.campaign_medium, v.utm_medium) as utm_medium,
-            v.referrer_domain as referrer_domain,
-            v.site_domain as site_domain,
-            v.hits as hits${extraColumns}
-        FROM ${period === "current" ? "sessions" : "prior_sessions"} v
-        LEFT JOIN ${period === "current" ? "visitor_campaigns" : "prior_visitor_campaigns"} c
-            ON v.tenant_id = c.tenant_id AND v.domain = c.domain AND v.visitor_id = c.visitor_id
-      `,
+    sql: firstTouchSql({
+      sessions: period === "current" ? "sessions" : "prior_sessions",
+      visitorCampaigns: period === "current" ? "visitor_campaigns" : "prior_visitor_campaigns",
+      extraColumns,
+    }),
   });
-
-const channelSql = `multiIf(
-                match(utm_medium, '^(cpc|ppc|paid.*|display|cpm|retargeting)$'), 'Paid',
-                match(utm_medium, '^(e-?mail|newsletter)$'), 'Email',
-                match(utm_medium, '^(social|social-media|sm)$'), 'Social',
-                referrer_domain = '' OR referrer_domain = site_domain, 'Direct',
-                match(referrer_domain, '(^|\\.)(google|bing|duckduckgo|yahoo|baidu|ecosia|yandex)\\.') OR referrer_domain = 'search.brave.com', 'Organic Search',
-                match(referrer_domain, '(^|\\.)(facebook|instagram|linkedin|twitter|reddit|pinterest|tiktok|youtube)\\.com$') OR referrer_domain IN ('t.co', 'x.com', 'lnkd.in', 'news.ycombinator.com'), 'Social',
-                'Referral'
-            )`;
 
 const channelPeriodDataSql = (source: string, period: "current" | "previous"): string => `
         SELECT
@@ -1778,23 +1723,13 @@ const CAMPAIGN_DIMENSIONS = [
   ["content", "utm_content"],
 ] as const;
 
-const campaignSessionUtmColumns = `,
-            argMin(lower(utm_source), timestamp) as utm_source,
-            argMin(lower(utm_campaign), timestamp) as utm_campaign,
-            argMin(lower(utm_term), timestamp) as utm_term,
-            argMin(lower(utm_content), timestamp) as utm_content`;
-
 const INHERITED_CAMPAIGN_UTMS = CAMPAIGN_DIMENSIONS.filter(([name]) => name !== "medium").map(([, column]) => column);
 
-const campaignVisitorColumns = INHERITED_CAMPAIGN_UTMS.map(
-  (column) => `,
-            argMinIf(lower(${column}), timestamp, utm_medium != '') as campaign_${column}`,
-).join("");
+const campaignSessionUtmColumns = sessionUtmColumnsSql(INHERITED_CAMPAIGN_UTMS);
 
-const campaignFirstTouchColumns = INHERITED_CAMPAIGN_UTMS.map(
-  (column) => `,
-            if(${inheritsCampaignSql}, c.campaign_${column}, v.${column}) as ${column}`,
-).join("");
+const campaignVisitorColumns = visitorUtmColumnsSql(INHERITED_CAMPAIGN_UTMS);
+
+const campaignFirstTouchColumns = firstTouchUtmColumnsSql(INHERITED_CAMPAIGN_UTMS);
 
 const campaignRequestedSql = "split_to_array(String(dimensions, 'source,medium'))";
 
