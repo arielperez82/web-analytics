@@ -12,9 +12,13 @@ permissions:
 
 jobs:
   acceptance-tinybird:
-    name: Tinybird acceptance
+    name: Tinybird acceptance (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     services:
       tinybird:
         image: tinybirdco/tinybird-local@sha256:37170ddc9643fdcc6ba387230aeac1258b5807f024c329373185db6fe8fe1ebd
@@ -36,7 +40,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Run tests
-        run: pnpm run test:acceptance:tinybird
+        run: pnpm run test:acceptance:tinybird --shard=${{ matrix.shard }}/3
 
   e2e:
     name: Capture-to-read e2e
