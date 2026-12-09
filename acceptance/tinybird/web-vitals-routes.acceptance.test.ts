@@ -204,6 +204,19 @@ describe.concurrent('web_vitals_routes pipe', () => {
     expect(rows.map(row => row.route)).toEqual(['en']);
   });
 
+  it('keeps the route given, spelled as listed even when it holds a percent sign', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      ...lcpEvents(scope, '/caf%C3%A9/menu', GOOD_LCP),
+      ...lcpEvents(scope, '/café/menu', GOOD_LCP),
+    ]);
+    await routes(scope, {}, 2);
+
+    const rows = await routes(scope, { route: 'caf%C3%A9' });
+
+    expect(rows.map(row => row.route)).toEqual(['caf%C3%A9']);
+  });
+
   it('pages through routes with skip and limit', async () => {
     const scope = createScope();
     await ingestEvents(env, [
