@@ -257,4 +257,45 @@ describe.concurrent('where a page’s sessions landed', () => {
       expect(Number(inner?.landing_share_percent)).toBe(0);
     });
   });
+
+  describe('the engagement series', () => {
+    const FIGURES = ['entry_rate', 'landing_share'] as const;
+
+    const figuresOf = (row: Row | undefined) =>
+      FIGURES.flatMap(figure => pair(row, figure));
+
+    it.each([
+      ['daily_engagement_series', {}],
+      ['hourly_engagement_series', { bucket_hours: '24' }],
+    ] as const)(
+      '%s gives the page’s entry rate and landing share for its day, as engagement does over that day',
+      async (pipe, grain) => {
+        const scope = createScope();
+        await seeded(scope);
+        const whole = await engagement(scope, { page: '/p' });
+
+        const [row] = await rows(pipe, scope, {
+          ...compared,
+          ...grain,
+          page: '/p',
+        });
+
+        expect(figuresOf(row)).toEqual([50, 33.33, 25, 20]);
+        expect(figuresOf(row)).toEqual(figuresOf(whole));
+      }
+    );
+
+    it.each(['daily_engagement_series', 'hourly_engagement_series'])(
+      '%s has neither without a page',
+      async pipe => {
+        const scope = createScope();
+        await seeded(scope);
+
+        const [row] = await rows(pipe, scope, today);
+
+        expect(row?.entry_rate_percent).toBeNull();
+        expect(row?.landing_share_percent).toBeNull();
+      }
+    );
+  });
 });
