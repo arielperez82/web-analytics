@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { activeFilters, FILTER_LABEL_KEYS, toggleFilter } from "./filters";
+import { activeFilters, toggleFilter } from "./filters";
 
 describe("toggleFilter", () => {
   it("sets a filter that is not active", () => {
@@ -36,15 +36,5 @@ describe("activeFilters", () => {
       { key: "location", value: "US" },
       { key: "browser", value: "chrome" },
     ]);
-  });
-});
-
-describe("FILTER_LABEL_KEYS", () => {
-  it("maps the table label columns that can be sliced", () => {
-    expect(FILTER_LABEL_KEYS).toEqual({
-      location: "location",
-      device: "device",
-      browser: "browser",
-    });
   });
 });

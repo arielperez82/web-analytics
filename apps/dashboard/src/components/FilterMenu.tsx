@@ -1,7 +1,6 @@
 "use client";
 
-import { FILTER_TITLE, type FilterKey, type Filters } from "@/lib/filters";
-import { type Report,REPORTS } from "@/lib/reports";
+import { FILTER_CHOICES, FILTER_TITLE, type FilterChoice, type Filters } from "@/lib/filters";
 import type { QueryParams } from "@/lib/use-dashboard-state";
 import { useEndpoint } from "@/lib/use-endpoint";
 import { usePopover } from "@/lib/use-popover";
@@ -10,23 +9,19 @@ import type { Row } from "./ui";
 
 const LIST_SIZE = "100";
 
-const FILTER_REPORTS = REPORTS.flatMap((report) =>
-  report.filterKey ? [{ ...report, filterKey: report.filterKey }] : [],
-);
-
 const FilterSelect = ({
-  report,
+  choice,
   filters,
   params,
   onChange,
 }: {
-  report: Report & { readonly filterKey: FilterKey };
+  choice: FilterChoice;
   filters: Filters;
   params: QueryParams;
   onChange: (filters: Filters) => void;
 }) => {
-  const { filterKey } = report;
-  const { data } = useEndpoint<Row>(report.endpoint, {
+  const { key: filterKey } = choice;
+  const { data } = useEndpoint<Row>(choice.endpoint, {
     ...params,
     [filterKey]: undefined,
     limit: LIST_SIZE,
@@ -34,7 +29,7 @@ const FilterSelect = ({
   const current = filters[filterKey];
   const values = Array.from(
     new Set([
-      ...(data ?? []).map((row) => String(row[report.labelKey] ?? "")).filter((value) => value !== ""),
+      ...(data ?? []).map((row) => String(row[choice.labelKey] ?? "")).filter((value) => value !== ""),
       ...(current ? [current] : []),
     ]),
   );
@@ -77,8 +72,8 @@ export const FilterMenu = ({
       </button>
       {popover.open && (
         <div className="popover" role="dialog" aria-label="Filters">
-          {FILTER_REPORTS.map((report) => (
-            <FilterSelect key={report.slug} report={report} filters={filters} params={params} onChange={onChange} />
+          {FILTER_CHOICES.map((choice) => (
+            <FilterSelect key={choice.key} choice={choice} filters={filters} params={params} onChange={onChange} />
           ))}
           <label>
             <input type="checkbox" checked={includeBots} onChange={(e) => onIncludeBotsChange(e.target.checked)} /> Include bots
