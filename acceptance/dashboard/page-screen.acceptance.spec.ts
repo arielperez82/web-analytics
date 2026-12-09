@@ -169,6 +169,79 @@ test('a page on the Pages card opens its own screen: its key figures and chart, 
   ).toBeVisible();
 });
 
+const ENCODED_PAGE = '/caf%C3%A9';
+
+const onlyFor =
+  (key: string, rows: readonly ApiRow[]) =>
+  (query: URLSearchParams): readonly ApiRow[] =>
+    query.get(key) === ENCODED_PAGE ? rows : [];
+
+const encodedRoutes = {
+  ...routes,
+  top_pages: [
+    { pathname: ENCODED_PAGE, sessions: 14, hits: 20, bar_percent: 100 },
+    { pathname: '/café', sessions: 6, hits: 9, bar_percent: 43 },
+  ],
+  visitor_counts: (query: URLSearchParams): readonly ApiRow[] => [
+    { sessions: query.get('page') === ENCODED_PAGE ? 42 : 0 },
+  ],
+  series: onlyFor('page', routes.series),
+  paths_to_page: onlyFor('pathname', routes.paths_to_page),
+  paths_from_page: onlyFor('pathname', routes.paths_from_page),
+  previous_pages: onlyFor('pathname', routes.previous_pages),
+  next_pages: onlyFor('pathname', routes.next_pages),
+};
+
+test('a page whose path is percent-encoded opens its own screen from the Pages card, titled as listed, with its figures, chart and paths', async ({
+  page,
+}) => {
+  const api = await stubApi(page, encodedRoutes);
+  await signIn(page);
+
+  await pagesCard(page)
+    .getByRole('link', { name: ENCODED_PAGE, exact: true })
+    .click();
+
+  await expect(page).toHaveURL(/\/reports\/paths\?.*page=%2Fcaf%25C3%25A9/);
+  await expect(
+    page.getByRole('heading', { level: 1, name: ENCODED_PAGE, exact: true })
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole('group', { name: 'Key figures' })
+      .getByRole('button', { name: /^Sessions/ })
+  ).toContainText('42');
+  await expect(
+    page
+      .getByRole('group', { name: 'Sessions chart' })
+      .getByRole('button', { name: /^2026-11-11: 9/ })
+  ).toBeVisible();
+  await expect
+    .poll(() => stepsOf(page, 'Paths to this page'))
+    .toEqual(['Entry', '/home', '/features', 'This page']);
+  expect(await stepsOf(page, 'Paths from this page')).toEqual([
+    'This page',
+    '/signup',
+    'Exit',
+  ]);
+  for (const [list, row] of [
+    ['Previous pages', '/home'],
+    ['Next pages', '/signup'],
+  ] as const)
+    await expect(
+      page
+        .locator('.panel')
+        .filter({ has: heading(page, list) })
+        .getByText(row, { exact: true })
+    ).toBeVisible();
+  expect(api.requestsTo('visitor_counts').at(-1)?.get('page')).toBe(
+    ENCODED_PAGE
+  );
+  expect(api.requestsTo('next_pages').at(-1)?.get('pathname')).toBe(
+    ENCODED_PAGE
+  );
+});
+
 test('a page in the full Pages list opens its own screen too', async ({
   page,
 }) => {
