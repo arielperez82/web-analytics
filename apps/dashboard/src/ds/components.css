@@ -65,7 +65,7 @@
 .kpi .kpi-tip::before{content:"";position:absolute;left:0;right:0;top:-8px;height:8px}
 .kpi .kpi-tip[hidden]{display:none}
 .kpi .kpi-tip small{color:var(--tip-fg);font-size:12px}
-.kpi>.delta{flex:0 0 100%;justify-content:flex-start}
+.kpi>.delta{flex:0 0 100%;justify-content:flex-end}
 .vitals{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column}
 .vital{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;padding:10px 0;border-top:1px solid var(--line)}
 .vital:first-child{border-top:0}

@@ -243,7 +243,7 @@ test('a screen reader hears each change with its sign and unit in words, while t
 });
 
 for (const width of [1280, 375]) {
-  test(`at ${String(width)}px every key figure has its change directly beneath it, left-aligned`, async ({
+  test(`at ${String(width)}px every key figure has its change directly beneath it, both right-aligned to the card edge`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -258,20 +258,25 @@ for (const width of [1280, 375]) {
     const placements = await Promise.all(
       Array.from({ length: 6 }, async (_, index) => {
         const card = cards.nth(index);
+        const edge = await card.locator('.kpi-label').boundingBox();
         const value = await card.locator('strong').boundingBox();
-        const change = await card.locator('.delta').boundingBox();
-        if (value === null || change === null)
+        const change = await card.locator('.delta > *').last().boundingBox();
+        if (edge === null || value === null || change === null)
           throw new Error(`card ${String(index)} is not laid out`);
+        const right = edge.x + edge.width;
         return {
           below: change.y >= value.y + value.height - 1,
-          leftGap: Math.abs(change.x - value.x),
+          rightGap: Math.max(
+            Math.abs(value.x + value.width - right),
+            Math.abs(change.x + change.width - right)
+          ),
         };
       })
     );
 
     expect(placements.every(placement => placement.below)).toBe(true);
     expect(
-      Math.max(...placements.map(placement => placement.leftGap))
+      Math.max(...placements.map(placement => placement.rightGap))
     ).toBeLessThanOrEqual(1);
   });
 }
