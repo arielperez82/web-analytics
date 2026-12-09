@@ -118,10 +118,10 @@ test('the overview shows the figures the API computed', async ({ page }) => {
   await signIn(page);
 
   await expect(
-    page.getByRole('button', { name: 'Known visitors' })
+    page.getByRole('button', { name: 'Known visitors', exact: true })
   ).toContainText('+20% (+20)');
   await expect(
-    page.getByRole('button', { name: 'Known visitors' })
+    page.getByRole('button', { name: 'Known visitors', exact: true })
   ).toContainText('Up');
   await expect(page.getByText('+7.89% (+30)')).toBeVisible();
   await expect(page.getByText('-3.85% (-1.5 pp)')).toBeVisible();
@@ -217,22 +217,22 @@ test('a screen reader hears each change with its sign and unit in words, while t
   await signIn(page);
 
   await expect(
-    page.getByRole('button', { name: 'Bounce rate' })
+    page.getByRole('button', { name: 'Bounce rate', exact: true })
   ).toHaveAccessibleDescription(
     /^37\.5% Down minus 3\.85 percent, minus 1\.5 percentage points vs previous period$/
   );
   await expect(
-    page.getByRole('button', { name: 'Bounce rate' })
+    page.getByRole('button', { name: 'Bounce rate', exact: true })
   ).toHaveAttribute('aria-pressed', 'false');
   await expect(
-    page.getByRole('button', { name: 'Session duration' })
+    page.getByRole('button', { name: 'Session duration', exact: true })
   ).toHaveAccessibleDescription(
     /^95s No change 0 percent, 0 seconds vs previous period$/
   );
   await expect(
-    page.getByRole('button', { name: 'Known visitors' })
+    page.getByRole('button', { name: 'Known visitors', exact: true })
   ).toHaveAccessibleDescription(
-    /^120 Up plus 20 percent, plus 20 vs previous period /
+    /^120 Up plus 20 percent, plus 20 vs previous period$/
   );
   await expect(page.getByText('-3.85% (-1.5 pp)')).toBeVisible();
   await expect(page.getByText('0% (0s)')).toBeVisible();
@@ -296,7 +296,7 @@ for (const width of [1280, 1920]) {
     await stubApi(page, routes);
     await signIn(page);
     await expect(
-      page.getByRole('button', { name: 'Known visitors' })
+      page.getByRole('button', { name: 'Known visitors', exact: true })
     ).toContainText('+20% (+20)');
 
     const rows = await keyFigureRows(page);
@@ -393,10 +393,10 @@ test('bots are left out until the viewer includes them', async ({ page }) => {
   const api = await stubApi(page, routes);
   await signIn(page);
   await expect(
-    page.getByRole('button', { name: 'Known visitors' })
+    page.getByRole('button', { name: 'Known visitors', exact: true })
   ).toContainText('+20%');
   await expect(
-    page.getByRole('button', { name: 'Known visitors' })
+    page.getByRole('button', { name: 'Known visitors', exact: true })
   ).toContainText('Up');
   for (const endpoint of BOT_AWARE) {
     expect(api.requestsTo(endpoint).at(-1)?.has('include_bots')).toBe(false);
@@ -597,7 +597,7 @@ test('the chart granularity is chosen apart from what it counts', async ({
     )
     .toBeGreaterThanOrEqual(1);
   const asked = api.requestsTo('series').length;
-  await page.getByRole('button', { name: 'Pageviews' }).click();
+  await page.getByRole('button', { name: 'Pageviews', exact: true }).click();
   await expect(page.getByText('Pageviews per hour')).toBeVisible();
   await page.waitForLoadState('networkidle');
   expect(api.requestsTo('series')).toHaveLength(asked);
@@ -722,60 +722,107 @@ test.describe('time zone', () => {
       .toEqual(ZONE_AWARE.map(() => 'America/New_York'));
   });
 
-  test('anonymous visitors are described as counted per visitor day', async ({
+  test('anonymous visitors are described as counted per visitor day, behind the card’s info icon', async ({
     page,
   }) => {
     await stubApi(page, routes);
     await signIn(page);
-    await page.getByRole('button', { name: 'Anonymous visitors' }).hover();
+    await page
+      .getByRole('button', { name: 'About Anonymous visitors' })
+      .click();
 
     await expect(
       page.getByText('which ends at each visitor’s own midnight')
     ).toBeVisible();
   });
 
-  test('a key figure carries no mark, and its explanation opens on focus and closes with Escape', async ({
+  test('a key figure carries no mark, and its explanation opens from its info icon with the keyboard and closes with Escape', async ({
     page,
   }) => {
     await stubApi(page, routes);
     await signIn(page);
-    const sessions = page.getByRole('button', { name: 'Sessions' });
-    const tip = sessions.getByRole('tooltip');
+    const sessions = page.getByRole('button', {
+      name: 'Sessions',
+      exact: true,
+    });
+    const about = page.getByRole('button', { name: 'About Sessions' });
+    const tip = page.getByRole('tooltip').filter({
+      hasText: 'within 1% for large ones',
+    });
 
     await expect(sessions.locator('strong')).not.toContainText('*');
+    await sessions.focus();
     await expect(tip).toBeHidden();
 
-    await sessions.focus();
-    await expect(tip).toContainText('within 1% for large ones');
+    await about.focus();
+    await page.keyboard.press('Enter');
+    await expect(tip).toBeVisible();
+    await expect(about).toHaveAttribute('aria-expanded', 'true');
 
     await page.keyboard.press('Escape');
     await expect(tip).toBeHidden();
-    await expect(sessions).toBeFocused();
+    await expect(about).toBeFocused();
+
+    await page.keyboard.press('Space');
+    await expect(tip).toBeVisible();
   });
 
-  test('a key figure explains itself to a resting pointer, and stays open while the pointer moves onto the explanation', async ({
+  test('a key figure explains nothing to a resting pointer; its info icon opens the explanation on click without picking the card, and a click again or outside closes it', async ({
     page,
   }) => {
     await stubApi(page, routes);
     await signIn(page);
-    const sessions = page.getByRole('button', { name: 'Sessions' });
-    const tip = sessions.getByRole('tooltip');
+    const known = page.getByRole('button', {
+      name: 'Known visitors',
+      exact: true,
+    });
+    const about = page.getByRole('button', { name: 'About Known visitors' });
+    const tip = page.getByRole('tooltip').filter({
+      hasText: 'Unique people, counted once across the range',
+    });
+    await expect(known).toContainText('+20% (+20)');
 
-    await sessions.hover();
-    await expect(tip).toBeVisible();
-
-    const card = await sessions.boundingBox();
-    const box = await tip.boundingBox();
-    if (card === null || box === null)
-      throw new Error('card or tooltip not laid out');
-    const x = box.x + 16;
-    await page.mouse.move(x, card.y + card.height - 2);
-    await page.mouse.move(x, card.y + card.height + 3, { steps: 4 });
-    await page.mouse.move(x, box.y + box.height / 2, { steps: 4 });
-    await expect(tip).toBeVisible();
-
-    await page.mouse.move(0, 0);
+    await known.hover();
+    await expect(about).toHaveAttribute('aria-expanded', 'false');
     await expect(tip).toBeHidden();
+
+    await about.click();
+    await expect(tip).toBeVisible();
+    await expect(known).toHaveAttribute('aria-pressed', 'false');
+    await about.click();
+    await expect(tip).toBeHidden();
+
+    await about.click();
+    await expect(tip).toBeVisible();
+    await page.getByRole('heading', { level: 1 }).click();
+    await expect(tip).toBeHidden();
+    await expect(known).toHaveAttribute('aria-pressed', 'false');
+
+    await known.click();
+    await expect(known).toHaveAttribute('aria-pressed', 'true');
+    await expect(tip).toBeHidden();
+  });
+
+  test('a key figure’s info icon looks small beside the label but takes a 24px tap', async ({
+    page,
+  }) => {
+    await stubApi(page, routes);
+    await signIn(page);
+    const about = page.getByRole('button', { name: 'About Known visitors' });
+    const label = page
+      .getByRole('group', { name: 'Key figures' })
+      .locator('.kpi-label')
+      .first();
+
+    const target = await about.boundingBox();
+    const icon = await about.locator('svg').boundingBox();
+    const row = await label.boundingBox();
+    if (target === null || icon === null || row === null)
+      throw new Error('info icon not laid out');
+
+    expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(24);
+    expect(Math.max(icon.width, icon.height)).toBeLessThanOrEqual(14);
+    expect(row.height).toBeLessThan(24);
   });
 });
 
@@ -933,7 +980,7 @@ test('the key figures are compared with the period before, and show no change on
 }) => {
   const api = await stubApi(page, routes);
   await signIn(page);
-  const sessions = page.getByRole('button', { name: 'Sessions' });
+  const sessions = page.getByRole('button', { name: 'Sessions', exact: true });
 
   await expect
     .poll(() => api.requestsTo('visitor_counts').at(-1)?.get('compare'))

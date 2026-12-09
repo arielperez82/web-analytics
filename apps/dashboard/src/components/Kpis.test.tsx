@@ -278,6 +278,23 @@ describe("Kpis", () => {
     expect(known.getByText("120").closest("[role=tooltip]")).toBeNull();
   });
 
+  it("gives an info icon only to the cards that have something to explain, and opens their notes on click", async () => {
+    renderKpis();
+    const user = userEvent.setup();
+
+    await card("Session duration");
+    expect(screen.getAllByRole("button", { name: /^About / }).map((icon) => icon.getAttribute("aria-label"))).toEqual([
+      "About Known visitors",
+      "About Anonymous visitors",
+      "About Sessions",
+    ]);
+    await user.click(screen.getByRole("button", { name: "About Known visitors" }));
+    expect(within(await card("Known visitors")).getByRole("tooltip").textContent).toContain(
+      "41.5% of sessions from people who accepted tracking",
+    );
+    expect(screen.getByRole("button", { name: "Known visitors" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
   it("says what the change is measured against only to those who cannot see the comparison", async () => {
     renderKpis();
 
@@ -286,7 +303,7 @@ describe("Kpis", () => {
     expect((await known.findByText("vs previous period")).className).toContain("ds-sr");
   });
 
-  it("describes a card by its figures, change and notes, and only those it has", async () => {
+  it("describes a card by its figures and change, its notes left to its info icon", async () => {
     renderKpis();
     const describedBy = async (name: string) => {
       const ids = (await screen.findByRole("button", { name })).getAttribute("aria-describedby") ?? "";
@@ -296,14 +313,11 @@ describe("Kpis", () => {
     const known = await describedBy("Known visitors");
     const sessions = await describedBy("Sessions");
 
-    expect(known).toContain("plus 20 percent, plus 20");
-    expect(known).toContain("Unique people, counted once across the range");
-    expect(known).toContain("41.5% of sessions from people who accepted tracking");
-    expect(sessions.split(" | ")).toEqual([
-      "410",
-      "Up plus 7.89 percent, plus 30 vs previous period",
-      "Exact for small counts, within 1% for large ones.",
-    ]);
+    expect(known.split(" | ")).toEqual(["120", "Up plus 20 percent, plus 20 vs previous period"]);
+    expect(sessions.split(" | ")).toEqual(["410", "Up plus 7.89 percent, plus 30 vs previous period"]);
+    expect(screen.getByRole("button", { name: "About Known visitors" }).getAttribute("aria-controls")).toBe(
+      within(await card("Known visitors")).getByRole("tooltip", { hidden: true }).id,
+    );
   });
 
   it("lets the keyboard pick a card", async () => {
@@ -520,8 +534,8 @@ describe("Kpis", () => {
     await screen.findByRole("group", { name: "Chart granularity" });
     expect(screen.queryByRole("group", { name: "Chart series" })).toBeNull();
     const picks = screen
-      .getAllByRole("button", { name: /^(Known visitors|Anonymous visitors|Sessions|Pageviews|Bounce rate|Session duration)/ })
-      .map((button) => button.querySelector("span")?.textContent);
+      .getAllByRole("button", { name: /^(Known visitors|Anonymous visitors|Sessions|Pageviews|Bounce rate|Session duration)$/ })
+      .map((button) => button.closest(".kpi")?.querySelector(".kpi-label")?.textContent);
     expect(picks).toEqual([...CARDS]);
   });
 
@@ -743,6 +757,21 @@ describe("Kpis", () => {
       renderPage();
 
       expect((await card(name)).querySelector("[role=tooltip]")).toBeNull();
+      expect(screen.queryByRole("button", { name: `About ${name}` })).toBeNull();
+    });
+
+    it("gives the page's bounce, exit, page view and session cards an info icon", async () => {
+      renderPage();
+
+      await card("Exit rate");
+      expect(screen.getAllByRole("button", { name: /^About / }).map((icon) => icon.getAttribute("aria-label"))).toEqual([
+        "About Known visitors",
+        "About Anonymous visitors",
+        "About Sessions",
+        "About Pageviews",
+        "About Bounce rate",
+        "About Exit rate",
+      ]);
     });
 
     it.each([
@@ -1061,12 +1090,12 @@ describe("Kpis", () => {
       await waitFor(() => expect(document.querySelectorAll("svg.spark")).toHaveLength(3));
       expect(screen.queryByRole("alert")).toBeNull();
 
-      await userEvent.click(await card("Pageviews"));
+      await userEvent.click(await screen.findByRole("button", { name: "Pageviews" }));
 
       expect((await screen.findByRole("alert")).textContent).toMatch(/Pageviews.*not available/);
       expect(document.querySelectorAll("svg.spark")).toHaveLength(3);
 
-      await userEvent.click(await card("Sessions"));
+      await userEvent.click(await screen.findByRole("button", { name: "Sessions" }));
 
       await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     });
