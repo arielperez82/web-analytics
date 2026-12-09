@@ -18,28 +18,25 @@ const GOAL = '/goal';
 type Endpoint = {
   readonly pipe: string;
   readonly extra?: Readonly<Record<string, string>>;
-  readonly filtersByDevice: boolean;
 };
 
 const endpoints: readonly Endpoint[] = [
-  { pipe: 'top_pages', filtersByDevice: true },
-  { pipe: 'top_sources', filtersByDevice: true },
-  { pipe: 'top_locations', filtersByDevice: true },
-  { pipe: 'top_devices', filtersByDevice: true },
-  { pipe: 'top_browsers', filtersByDevice: true },
-  { pipe: 'entry_pages', filtersByDevice: true },
-  { pipe: 'exit_pages', filtersByDevice: true },
-  { pipe: 'channels', filtersByDevice: false },
-  { pipe: 'campaigns', filtersByDevice: true },
+  { pipe: 'top_pages' },
+  { pipe: 'top_sources' },
+  { pipe: 'top_locations' },
+  { pipe: 'top_devices' },
+  { pipe: 'top_browsers' },
+  { pipe: 'entry_pages' },
+  { pipe: 'exit_pages' },
+  { pipe: 'channels' },
+  { pipe: 'campaigns' },
   {
     pipe: 'conversions',
     extra: { goal_path: GOAL },
-    filtersByDevice: true,
   },
   {
     pipe: 'conversion_summary',
     extra: { goal_path: GOAL },
-    filtersByDevice: true,
   },
 ];
 
@@ -57,7 +54,7 @@ const visitsIn = (rows: readonly Row[]): number =>
 
 describe.concurrent.each(endpoints)('bot traffic in $pipe', endpoint => {
   const env = inject('tinybird');
-  const { pipe, extra = {}, filtersByDevice } = endpoint;
+  const { pipe, extra = {} } = endpoint;
 
   const read = (scope: Scope, params: Record<string, string> = {}) =>
     pipeRows<Row>(env, pipe, {
@@ -89,34 +86,10 @@ describe.concurrent.each(endpoints)('bot traffic in $pipe', endpoint => {
     expect(visitsIn(await read(scope, { include_bots: '1' }))).toBe(2);
   });
 
-  it.runIf(filtersByDevice)(
-    'shows only the crawler when the device filter is bot',
-    async () => {
-      const scope = await seeded();
+  it('shows only the crawler when the device filter is bot', async () => {
+    const scope = await seeded();
 
-      expect(visitsIn(await read(scope, { device: 'bot' }))).toBe(1);
-    }
-  );
-});
-
-describe('channels, which has no device filter', () => {
-  const env = inject('tinybird');
-
-  it('still leaves a crawler out when asked for the bot device', async () => {
-    const scope = createScope();
-    await ingestEvents(env, [hit(scope, CRAWLER), hit(scope, BROWSER)]);
-    const read = (params: Record<string, string>) =>
-      pipeRows<Row>(env, 'channels', {
-        tenant_id: scope.tenantId,
-        domain: scope.domain,
-        ...params,
-      });
-    await waitForRow(
-      () => read({ include_bots: '1' }),
-      rows => visitsIn(rows) === 2
-    );
-
-    expect(visitsIn(await read({ device: 'bot' }))).toBe(1);
+    expect(visitsIn(await read(scope, { device: 'bot' }))).toBe(1);
   });
 });
 
