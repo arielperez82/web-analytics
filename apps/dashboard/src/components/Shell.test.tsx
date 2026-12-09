@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { installFakeApi, removeFakeApi } from "@/test/fake-api";
@@ -23,12 +23,13 @@ afterEach(() => {
 });
 
 const renderShell = () => {
-  installFakeApi({ tenants: [], domains: [], current_visitors: [] });
+  const api = installFakeApi({ tenants: [], domains: [], current_visitors: [] });
   render(
     <Shell email="viewer@example.com">
       <p>page</p>
     </Shell>,
   );
+  return api;
 };
 
 describe("Shell", () => {
@@ -153,6 +154,25 @@ describe("Shell", () => {
 
     const chips = await screen.findAllByRole("button", { name: / ×$/ });
     expect(chips.map((chip) => chip.textContent)).toEqual(["Country: FR ×"]);
+  });
+
+  it("counts the visitors online now under every filter, and on a page's screen only those on the page", async () => {
+    location.pathname = "/reports/paths";
+    location.search = "tenant=acme&page=%2Fpricing&source=google.com&channel=Email&campaign=spring&location=FR&device=desktop&browser=chrome&bots=1";
+    const api = renderShell();
+
+    await waitFor(() => expect(api.requestsTo("current_visitors").length).toBeGreaterThan(0));
+    const query = api.requestsTo("current_visitors").at(-1);
+    expect(Object.fromEntries(["page", "source", "channel", "campaign", "location", "device", "browser", "include_bots"].map((key) => [key, query?.get(key)]))).toEqual({
+      page: "/pricing",
+      source: "google.com",
+      channel: "Email",
+      campaign: "spring",
+      location: "FR",
+      device: "desktop",
+      browser: "chrome",
+      include_bots: "1",
+    });
   });
 
   it("names the source, channel and campaign chips the way the other filters are named", async () => {
