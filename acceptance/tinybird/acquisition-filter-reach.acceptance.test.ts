@@ -304,6 +304,8 @@ describe.concurrent(
       campaign: 'spring',
       page: '/landing',
       location: 'US',
+      device: 'mobile-ios',
+      browser: 'safari',
     };
 
     it.each(REACH)(
