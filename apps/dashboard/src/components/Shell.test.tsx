@@ -90,12 +90,26 @@ describe("Shell", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "/pricing" })).toBeTruthy();
     const nav = screen.getByRole("navigation", { name: "Main" });
-    for (const name of ["Overview", "Funnels", "Conversion paths", "Speed Insights"]) {
+    for (const name of ["Overview", "Pages", "Funnels", "Conversion paths", "Speed Insights"]) {
       const href = within(nav).getByRole("link", { name }).getAttribute("href") ?? "";
       expect(href).not.toContain("page=");
       expect(href).toContain("domain=a.example");
       expect(href).toContain("location=FR");
     }
+  });
+
+  it("offers Pages right after Overview, leading to the full list of pages with the dashboard settings", async () => {
+    location.search = "domain=a.example&location=FR&days=30";
+    renderShell();
+
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    const links = within(nav).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual(["Overview", "Pages", "Funnels", "Conversion paths", "Speed Insights"]);
+    const pages = await within(nav).findByRole("link", { name: "Pages" });
+    expect(pages).toHaveProperty("pathname", "/reports/pages");
+    expect(pages.getAttribute("href")).toContain("domain=a.example");
+    expect(pages.getAttribute("href")).toContain("location=FR");
+    expect(pages.getAttribute("href")).toContain("days=30");
   });
 
   it.each(["/", "/reports/paths", "/funnels"])("names each filter chip by what it filters, and never makes a chip of the chosen page on %s", async (pathname) => {
