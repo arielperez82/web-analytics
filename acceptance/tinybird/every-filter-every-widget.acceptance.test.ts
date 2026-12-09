@@ -13,8 +13,7 @@ import { waitForRow } from '../../testing/tinybird/helpers/wait-for-row';
 type Row = Record<string, unknown>;
 type Params = Readonly<Record<string, string>>;
 
-const NOW = new Date(Date.now() - 60_000);
-const today = new Date(NOW.getTime() - 60_000).toISOString().slice(0, 10);
+const today = new Date(Date.now() - 120_000).toISOString().slice(0, 10);
 const range = { date_from: today, date_to: today };
 const VITALS_PER_SESSION = 5;
 const IPHONE_SAFARI =
@@ -54,7 +53,7 @@ const OTHER: Visit = {
   userAgent: DESKTOP_CHROME,
 };
 
-const visit = (scope: Scope, from: Visit) => {
+const visit = (scope: Scope, from: Visit, now: Date) => {
   const sessionId = crypto.randomUUID();
   return [
     ...from.pages.map((pathname, index) =>
@@ -65,7 +64,7 @@ const visit = (scope: Scope, from: Visit) => {
         location: from.location,
         userAgent: from.userAgent,
         offsetSeconds: index * 10,
-        now: NOW,
+        now,
         ...(index === 0 ? { referrer: from.referrer, utm: from.utm } : {}),
       })
     ),
@@ -78,7 +77,7 @@ const visit = (scope: Scope, from: Visit) => {
         sessionId,
         location: from.location,
         userAgent: from.userAgent,
-        now: NOW,
+        now,
       })
     ),
   ];
@@ -124,6 +123,9 @@ const WIDGETS: readonly Widget[] = [
     pipe: 'web_vitals_routes',
     params: { min_measurements: '1', analysis_type: 'pathnames' },
   },
+];
+
+const REALTIME_WIDGETS: readonly Widget[] = [
   { pipe: 'current_visitors', params: {} },
   {
     pipe: 'trend',
@@ -163,75 +165,81 @@ const shaped = (widget: Widget, rows: readonly Row[]): readonly unknown[] =>
         )
         .sort((a, b) => a.localeCompare(b));
 
-describe.concurrent(
-  'every filter narrows every widget the dashboard reads',
-  () => {
-    const env = inject('tinybird');
-    const both: Scope = createScope();
-    const elsewhere: Scope = { ...createScope(), tenantId: both.tenantId };
-    const alone: Scope = createScope();
+const narrowing = (widgets: readonly Widget[]) => {
+  const env = inject('tinybird');
+  const both: Scope = createScope();
+  const elsewhere: Scope = { ...createScope(), tenantId: both.tenantId };
+  const alone: Scope = createScope();
 
-    const read = (tenant: string, widget: Widget, params: Params) =>
-      pipeRows<Row>(env, widget.pipe, {
-        tenant_id: tenant,
-        ...range,
-        ...widget.params,
-        ...params,
-      });
+  const read = (tenant: string, widget: Widget, params: Params) =>
+    pipeRows<Row>(env, widget.pipe, {
+      tenant_id: tenant,
+      ...range,
+      ...widget.params,
+      ...params,
+    });
 
-    beforeAll(async () => {
-      await ingestEvents(env, [
-        ...visit(both, ALIKE),
-        ...visit(elsewhere, OTHER),
-        ...visit(alone, ALIKE),
-      ]);
-      const settled = (tenant: string, sessions: number) =>
-        waitForRow(
-          () =>
-            pipeRows<Row>(env, 'web_vitals_current', {
-              tenant_id: tenant,
-              ...range,
-            }),
-          rows =>
-            rows.reduce(
-              (sum, row) => sum + Number(row.measurements ?? 0),
-              0
-            ) ===
-            sessions * VITALS_PER_SESSION
-        );
-      await settled(both.tenantId, 2);
-      await settled(alone.tenantId, 1);
-      await waitForRow(
+  beforeAll(async () => {
+    const now = new Date();
+    await ingestEvents(env, [
+      ...visit(both, ALIKE, now),
+      ...visit(elsewhere, OTHER, now),
+      ...visit(alone, ALIKE, now),
+    ]);
+    const settled = (tenant: string, sessions: number) =>
+      waitForRow(
         () =>
-          pipeRows<Row>(env, 'visitor_counts', {
-            tenant_id: both.tenantId,
+          pipeRows<Row>(env, 'web_vitals_current', {
+            tenant_id: tenant,
             ...range,
           }),
-        rows => Number(rows[0]?.sessions) === 2
+        rows =>
+          rows.reduce((sum, row) => sum + Number(row.measurements ?? 0), 0) ===
+          sessions * VITALS_PER_SESSION
       );
-    });
+    await settled(both.tenantId, 2);
+    await settled(alone.tenantId, 1);
+    await waitForRow(
+      () =>
+        pipeRows<Row>(env, 'visitor_counts', {
+          tenant_id: both.tenantId,
+          ...range,
+        }),
+      rows => Number(rows[0]?.sessions) === 2
+    );
+  });
 
-    describe.each(FILTERS)('$name', ({ of }) => {
-      it.each(WIDGETS)(
-        '$pipe shows just what the matching visit alone shows',
-        async widget => {
-          const everyone = shaped(
-            widget,
-            await read(both.tenantId, widget, {})
-          );
-          const narrowed = shaped(
-            widget,
-            await read(both.tenantId, widget, of(both.domain))
-          );
-          const theVisitAlone = shaped(
-            widget,
-            await read(alone.tenantId, widget, of(alone.domain))
-          );
+  describe.each(FILTERS)('$name', ({ of }) => {
+    it.each(widgets)(
+      '$pipe shows just what the matching visit alone shows',
+      async widget => {
+        const everyone = shaped(widget, await read(both.tenantId, widget, {}));
+        const narrowed = shaped(
+          widget,
+          await read(both.tenantId, widget, of(both.domain))
+        );
+        const theVisitAlone = shaped(
+          widget,
+          await read(alone.tenantId, widget, of(alone.domain))
+        );
 
-          expect(narrowed).toEqual(theVisitAlone);
-          expect(narrowed).not.toEqual(everyone);
-        }
-      );
-    });
+        expect(narrowed).toEqual(theVisitAlone);
+        expect(narrowed).not.toEqual(everyone);
+      }
+    );
+  });
+};
+
+describe.concurrent(
+  'every filter narrows the visitors online now and the last half hour, read while the visits are recent',
+  () => {
+    narrowing(REALTIME_WIDGETS);
+  }
+);
+
+describe.concurrent(
+  'every filter narrows every other widget the dashboard reads',
+  () => {
+    narrowing(WIDGETS);
   }
 );
