@@ -58,11 +58,16 @@ const ShellFrame = ({
   const onPages = pathname === "/reports/pages" || pathname === "/reports/paths";
   const comparable = onOverview || onSpeed || onFunnels || onPaths || pathname.startsWith("/reports/");
   const domains = useEndpoint<Row>("domains", { tenant_id: tenant }, settled);
-  const online = useEndpoint<Row>("current_visitors", { tenant_id: tenant, domain: state.domain }, settled);
+
   const showTenants = scope.kind === "ready" && scope.tenants.length > 0;
   const filters = activeFilters(state.filters);
   const custom = "from" in state.range ? state.range : undefined;
   const shownPage = pathname === "/reports/paths" ? state.page : undefined;
+  const online = useEndpoint<Row>(
+    "current_visitors",
+    { tenant_id: tenant, domain: state.domain, include_bots: params.include_bots, ...state.filters, page: shownPage },
+    settled,
+  );
   const away = withoutPage(state);
   const nav: SidebarNavProps["items"] = [
     { href: hrefFor("/", away), label: "Overview", icon: "chart", active: onOverview || (pathname.startsWith("/reports/") && !onPages) },
