@@ -2,19 +2,18 @@
 
 import { useRef, useState } from "react";
 
-import { Badge } from "@/ds/Badge";
 import { KpiCard } from "@/ds/KpiCard";
 import { SegmentedControl } from "@/ds/SegmentedControl";
 import { Sparkline } from "@/ds/Sparkline";
 import { xLabels, yTicks } from "@/lib/chart-axis";
 import type { CompareChoice } from "@/lib/compare-window";
-import { comparisonTitle, comparisonWords } from "@/lib/comparison-words";
+import { comparisonTitle } from "@/lib/comparison-words";
 import {
   type DashboardState,
   drillDay,
   type Grain,
 } from "@/lib/dashboard-state";
-import { type Delta, deltaOf } from "@/lib/delta";
+import { deltaOf } from "@/lib/delta";
 import {
   APPROXIMATE_COUNT_NOTE,
   formatNumber,
@@ -25,17 +24,18 @@ import {
   spokenSignedNumber,
   spokenSignedPercent,
   spokenSignedPoints,
-  spokenSignedScorePoints,
   spokenSignedSeconds,
 } from "@/lib/format";
 import { effectiveGrain, hourAvailable, hourBucket, isExactWindow } from "@/lib/grain";
-import type { ComparisonParams, QueryParams } from "@/lib/use-dashboard-state";
 import { PAGE_TRENDS } from "@/lib/metrics";
-import { bandTone, bandWord, readScore, type ScoreRow, scoreNote } from "@/lib/real-experience-score";
+import { readScore } from "@/lib/real-experience-score";
+import type { ComparisonParams, QueryParams } from "@/lib/use-dashboard-state";
 import { useEndpoint } from "@/lib/use-endpoint";
 import { type Trend, type TrendPoint, useSeries } from "@/lib/use-series";
 
+import { deltaOfGrowth,type Growth } from "./growth";
 import { LineChart } from "./LineChart";
+import { ScoreCard } from "./ScoreCard";
 import { Panel, type Row, Status } from "./ui";
 import { vitalsScope } from "./vitals";
 
@@ -77,10 +77,6 @@ const field = (row: Row | undefined, key: string): number =>
 const rateFigure = (row: Row | undefined, key: string): string =>
   row !== undefined && row[key] === null ? NO_FIGURE : formatPercent(field(row, key));
 
-type Growth = (Spoken & { readonly delta: Delta; readonly against: CompareChoice }) | "no-previous-data";
-
-const NO_PREVIOUS_DATA = "No previous data";
-
 type CardContent = {
   readonly label: string;
   readonly value: string;
@@ -116,28 +112,6 @@ const growthOf = ({
     delta: deltaOf({ change, higherIsBetter }),
     against,
   };
-};
-
-const scoreGrowth = ({ row, against }: { readonly row: ScoreRow | undefined; readonly against: CompareChoice }): Growth => {
-  if (row?.score_change == null) return "no-previous-data";
-  return { ...spokenSignedScorePoints(row.score_change), delta: deltaOf({ change: row.score_change, higherIsBetter: true }), against };
-};
-
-const deltaOfGrowth = (growth: Growth | undefined) => {
-  if (growth === undefined) return undefined;
-  if (growth === "no-previous-data")
-    return (
-      <Badge tone="neutral">{NO_PREVIOUS_DATA}</Badge>
-    );
-  return (
-    <>
-      <Badge tone={growth.delta.tone} arrow={growth.delta.arrow} word={growth.delta.word}>
-        <span aria-hidden="true">{growth.text}</span>
-        <span className="ds-sr">{growth.spoken}</span>
-      </Badge>
-      <span className="ds-sr">vs {comparisonWords(growth.against)}</span>
-    </>
-  );
 };
 
 const cardProps = ({ label, value, growth, approximate = false, caption, note, trend }: CardContent) => ({
@@ -192,16 +166,7 @@ export const Kpis = ({
     if (engagementFeed.error !== undefined) engagementFeed.retry();
     if (scoreFeed.error !== undefined) scoreFeed.retry();
   };
-  const scoreCard = (
-    <KpiCard
-      label="Real experience score"
-      value={score?.score == null ? NO_FIGURE : formatNumber(score.score)}
-      delta={comparison === undefined ? undefined : deltaOfGrowth(scoreGrowth({ row: score, against: comparison.compare }))}
-      tips={[score === undefined ? undefined : scoreNote(score)].filter((tip): tip is string => tip !== undefined)}
-      tone={bandTone(score?.band ?? null)}
-      toneWord={bandWord(score?.band ?? null)}
-    />
-  );
+  const scoreCard = <ScoreCard label="Real experience score" row={score} against={comparison?.compare} />;
   const grain = effectiveGrain({ grain: state.grain, params });
   const hourly = grain === "hour";
   const bucket = hourBucket(params) ?? 1;
