@@ -2,7 +2,7 @@ import { defineEndpoint, node, p, t, type InferOutputRow, type InferParams } fro
 import { crossFilterParams } from "./cross-filters";
 import { pageLimitSql } from "./paging";
 import { sessionFilterParams } from "./session-filters";
-import { tzParam } from "./time-zone";
+import { tzParam, tzSql } from "./time-zone";
 import { tenantParam } from "./tenant";
 import { dashboardToken } from "./tokens";
 import { windowParams } from "./window";
@@ -357,29 +357,26 @@ const dimensionSql = `{% if defined(dimension) and dimension == 'page' %} pathna
             {% elif defined(dimension) and dimension == 'country' %} location
             {% else %} route {% end %}`;
 
-export const webVitalsScoreBreakdown = defineEndpoint("web_vitals_score_breakdown", {
-  description: `The Real Experience Score of each route, page, device, browser or country (dimension), worst first (sort_order=desc for best first). A metric counts for a row only with at least min_measurements measurements of it in the row, so a row can be left out, or listed last with a null score when too little of the weight was measured. measurements counts the vital measurements of the metrics that counted. ${SCORE_NOTE}`,
-  tokens: [{ token: dashboardToken, scope: "READ" }],
-  nodes: [
-    vitalsCompareWindowNode(),
-    node({
-      name: "scoped_values",
-      sql: `
-        ${dimensionGuardSql}
+const labelledScoreNodes = ({ labelSql, guardSql = "" }: { readonly labelSql: string; readonly guardSql?: string }) => [
+  vitalsCompareWindowNode(),
+  node({
+    name: "scoped_values",
+    sql: `
+        ${guardSql}
         SELECT
             metric_name,
             value,
             ${FORM_FACTOR_SQL} AS form_factor,
-            ${dimensionSql} AS label
+            ${labelSql} AS label
         FROM web_vitals_events
         WHERE ${currentRangeSql}
 ${vitalsScopeSql(currentRangeSql)}
       `,
-    }),
-    node({
-      name: "scored_classes",
-      description: "Each metric of each label and device class on that class's curve, kept when the label has enough measurements of the metric",
-      sql: `
+  }),
+  node({
+    name: "scored_classes",
+    description: "Each metric of each label and device class on that class's curve, kept when the label has enough measurements of the metric",
+    sql: `
         SELECT
             label,
             metric_name,
@@ -400,10 +397,10 @@ ${vitalsScopeSql(currentRangeSql)}
         )
         WHERE metric_n >= ${MIN_MEASUREMENTS_SQL}
       `,
-    }),
-    node({
-      name: "metric_scores",
-      sql: `
+  }),
+  node({
+    name: "metric_scores",
+    sql: `
         SELECT
             label,
             metric_name,
@@ -413,10 +410,10 @@ ${vitalsScopeSql(currentRangeSql)}
         FROM scored_classes
         GROUP BY label, metric_name
       `,
-    }),
-    node({
-      name: "coverage",
-      sql: `
+  }),
+  node({
+    name: "coverage",
+    sql: `
         SELECT
             label,
             sum(weight) AS weight_covered,
@@ -426,10 +423,10 @@ ${vitalsScopeSql(currentRangeSql)}
         FROM metric_scores
         GROUP BY label
       `,
-    }),
-    node({
-      name: "endpoint",
-      sql: `
+  }),
+];
+
+const labelledScoreSql = `
         SELECT
             label,
             ${coveredScoreSql("exact", "weight_covered")} AS score,
@@ -437,7 +434,25 @@ ${vitalsScopeSql(currentRangeSql)}
             toUInt16(weight_covered) AS weight_covered,
             arrayFilter(metric -> NOT has(measured, metric), ${METRIC_LIST_SQL}) AS missing_metrics,
             measurements
-        FROM coverage
+        FROM coverage`;
+
+const labelledOutput = {
+  label: t.string(),
+  score: t.uint8().nullable(),
+  band: t.string().nullable(),
+  weight_covered: t.uint16(),
+  missing_metrics: t.array(t.string()),
+  measurements: t.uint64(),
+};
+
+export const webVitalsScoreBreakdown = defineEndpoint("web_vitals_score_breakdown", {
+  description: `The Real Experience Score of each route, page, device, browser or country (dimension), worst first (sort_order=desc for best first). A metric counts for a row only with at least min_measurements measurements of it in the row, so a row can be left out, or listed last with a null score when too little of the weight was measured. measurements counts the vital measurements of the metrics that counted. ${SCORE_NOTE}`,
+  tokens: [{ token: dashboardToken, scope: "READ" }],
+  nodes: [
+    ...labelledScoreNodes({ labelSql: dimensionSql, guardSql: dimensionGuardSql }),
+    node({
+      name: "endpoint",
+      sql: `${labelledScoreSql}
         ORDER BY
             isNull(score) ASC,
             {% if defined(sort_order) and sort_order == 'desc' %} score DESC {% else %} score ASC {% end %},
@@ -463,15 +478,42 @@ ${vitalsScopeSql(currentRangeSql)}
     skip: p.int32().optional(0).describe("Skip for pagination"),
     limit: p.int32().optional(10).describe("Limit for pagination"),
   },
-  output: {
-    label: t.string(),
-    score: t.uint8().nullable(),
-    band: t.string().nullable(),
-    weight_covered: t.uint16(),
-    missing_metrics: t.array(t.string()),
-    measurements: t.uint64(),
-  },
+  output: labelledOutput,
 });
 
 export type WebVitalsScoreBreakdownParams = InferParams<typeof webVitalsScoreBreakdown>;
 export type WebVitalsScoreBreakdownOutput = InferOutputRow<typeof webVitalsScoreBreakdown>;
+
+const bucketSql = `{% if defined(grain) and grain == 'hour' %} formatDateTime(toStartOfHour(timestamp, ${tzSql}), '%Y-%m-%d %H:00', ${tzSql})
+            {% else %} toString(toDate(timestamp, ${tzSql})) {% end %}`;
+
+export const webVitalsScoreSeries = defineEndpoint("web_vitals_score_series", {
+  description: `The Real Experience Score of each day (grain=day, default) or hour (grain=hour), oldest first, labelled YYYY-MM-DD or YYYY-MM-DD HH:00 in tz. Buckets without any counted metric are not listed; a listed bucket with too little of the weight has a null score. A metric counts in a bucket only with at least min_measurements measurements of it there. ${SCORE_NOTE}`,
+  tokens: [{ token: dashboardToken, scope: "READ" }],
+  nodes: [
+    ...labelledScoreNodes({ labelSql: bucketSql }),
+    node({
+      name: "endpoint",
+      sql: `${labelledScoreSql}
+        ORDER BY label ASC
+      `,
+    }),
+  ],
+  params: {
+    ...crossFilterParams,
+    ...sessionFilterParams,
+    ...tzParam,
+    ...windowParams,
+    days: p.int32().optional(1).describe("Number of days to analyze"),
+    date_from: p.date().optional().describe("Start date; with date_to it replaces days"),
+    date_to: p.date().optional().describe("End date; with date_from it replaces days"),
+    tenant_id: tenantParam,
+    domain: p.string().optional().describe("Domain to filter"),
+    grain: p.string().optional().describe("'day' (default) or 'hour'"),
+    min_measurements: p.int32().optional(3).describe("Fewest measurements of a metric for it to count in a bucket"),
+  },
+  output: labelledOutput,
+});
+
+export type WebVitalsScoreSeriesParams = InferParams<typeof webVitalsScoreSeries>;
+export type WebVitalsScoreSeriesOutput = InferOutputRow<typeof webVitalsScoreSeries>;
