@@ -14,274 +14,380 @@ afterEach(() => {
 
 const params = { date_from: "2026-11-10", date_to: "2026-11-16", days: "7", domain: "a.example", tz: "Asia/Tokyo" };
 
-const vital = (metric_name: string, p75: number): ApiRow => ({
-  domain: "a.example",
-  metric_name,
-  p75,
-  units: "ms",
-  status: "Good",
+const score = (form_factor: string, value: number | null, band: string | null, extra: ApiRow = {}): ApiRow => ({
+  form_factor,
+  score: value,
+  band,
+  previous_score: null,
+  score_change: null,
+  weight_covered: 100,
+  missing_metrics: [],
+  measurements: 120,
+  ...extra,
 });
 
-const badgeOf = (element: HTMLElement): HTMLElement => {
-  const badge = element.closest<HTMLElement>(".ds-badge");
-  if (badge === null) throw new Error("not inside a badge");
-  return badge;
-};
+const scores: readonly ApiRow[] = [
+  score("all", 72, "needs_improvement"),
+  score("desktop", 91, "good"),
+  score("mobile", 41, "poor"),
+];
 
-const spokenOf = (badge: HTMLElement): string | null | undefined =>
-  Array.from(badge.querySelectorAll(".ds-sr")).at(-1)?.textContent;
+const metric = (form_factor: string, metric_name: string, p75: number, extra: ApiRow = {}): ApiRow => ({
+  form_factor,
+  metric_name,
+  weight: 25,
+  units: "ms",
+  measurements: 80,
+  p75,
+  score: 80,
+  band: "needs_improvement",
+  good_percent: 60,
+  needs_improvement_percent: 30,
+  poor_percent: 10,
+  previous_p75: null,
+  p75_change: null,
+  p75_change_percent: null,
+  previous_score: null,
+  score_change: null,
+  ...extra,
+});
 
-const renderPage = (vitals: readonly ApiRow[] = [vital("LCP", 2100)], pageParams: Record<string, string> = params) => {
-  const api = installFakeApi({ web_vitals_current: vitals, web_vitals_routes: [] });
-  render(<SpeedInsights params={pageParams} />);
+const metrics: readonly ApiRow[] = [
+  metric("all", "TTFB", 400, { weight: 10, score: 95, band: "good" }),
+  metric("all", "LCP", 2100.5),
+  metric("desktop", "LCP", 1900),
+  metric("mobile", "LCP", 3200, { score: 55 }),
+];
+
+const days: readonly ApiRow[] = [
+  { label: "2026-11-10", score: 70, band: "needs_improvement", weight_covered: 100, missing_metrics: [], measurements: 10 },
+  { label: "2026-11-11", score: null, band: null, weight_covered: 25, missing_metrics: ["INP"], measurements: 4 },
+  { label: "2026-11-12", score: 74, band: "needs_improvement", weight_covered: 100, missing_metrics: [], measurements: 12 },
+];
+
+const breakdown = (dimension: string, label: string, value: number | null = 33): ApiRow => ({
+  label: `${label} (${dimension})`,
+  score: value,
+  band: value === null ? null : "poor",
+  weight_covered: value === null ? 25 : 100,
+  missing_metrics: [],
+  measurements: 42,
+});
+
+const install = (overrides: Record<string, readonly ApiRow[] | ((query: URLSearchParams) => readonly ApiRow[])> = {}) =>
+  installFakeApi({
+    web_vitals_score: scores,
+    web_vitals_score_metrics: metrics,
+    web_vitals_score_series: days,
+    web_vitals_score_breakdown: (query) => [breakdown(query.get("dimension") ?? "", "worst")],
+    ...overrides,
+  });
+
+const renderPage = (
+  pageParams: Record<string, string> = params,
+  overrides: Parameters<typeof install>[0] = {},
+  comparison?: Parameters<typeof SpeedInsights>[0]["comparison"],
+) => {
+  const api = install(overrides);
+  render(<SpeedInsights params={pageParams} comparison={comparison} />);
   return api;
 };
 
+const panel = async (title: string): Promise<HTMLElement> => {
+  const heading = await screen.findByRole("heading", { name: title });
+  const section = heading.closest<HTMLElement>("section");
+  if (section === null) throw new Error(`no panel ${title}`);
+  return section;
+};
+
+const ENDPOINTS = ["web_vitals_score", "web_vitals_score_metrics", "web_vitals_score_series", "web_vitals_score_breakdown"];
+
+const settled = (api: ReturnType<typeof install>) =>
+  waitFor(() => {
+    for (const endpoint of ENDPOINTS) expect(api.requestsTo(endpoint).length).toBeGreaterThan(0);
+    expect(api.requestsTo("web_vitals_score_breakdown")).toHaveLength(5);
+  });
+
 describe("SpeedInsights", () => {
-  it("asks both endpoints for the same visitor filters as the rest of the dashboard", async () => {
-    const api = renderPage(undefined, {
-      ...params,
-      location: "ES",
-      device: "mobile-ios",
-      browser: "safari",
-      source: "google.com",
-      channel: "Organic Search",
-      campaign: "spring",
-      include_bots: "1",
-    });
+  describe("what it asks for", () => {
+    it.each(ENDPOINTS)("asks %s for the dates of the range, the domain and the zone, not a number of days", async (endpoint) => {
+      const api = renderPage();
 
-    await screen.findByText("LCP p75");
-    await waitFor(() => expect(api.requestsTo("web_vitals_routes")).toHaveLength(1));
-    for (const endpoint of ["web_vitals_current", "web_vitals_routes"]) {
-      const query = api.requestsTo(endpoint)[0];
-      expect(query?.get("location")).toBe("ES");
-      expect(query?.get("device")).toBe("mobile-ios");
-      expect(query?.get("browser")).toBe("safari");
-      expect(query?.get("source")).toBe("google.com");
-      expect(query?.get("channel")).toBe("Organic Search");
-      expect(query?.get("campaign")).toBe("spring");
-      expect(query?.get("include_bots")).toBe("1");
-    }
-  });
-
-  it("asks both endpoints for the picked tenant and the exact start of the window", async () => {
-    const api = renderPage(undefined, { ...params, tenant_id: "acme", from_at: "2026-11-15T16:00:00Z" });
-
-    await screen.findByText("LCP p75");
-    await waitFor(() => expect(api.requestsTo("web_vitals_routes")).toHaveLength(1));
-    for (const endpoint of ["web_vitals_current", "web_vitals_routes"]) {
-      const query = api.requestsTo(endpoint)[0];
-      expect(query?.get("tenant_id")).toBe("acme");
-      expect(query?.get("from_at")).toBe("2026-11-15T16:00:00Z");
-    }
-  });
-
-  it("asks both endpoints for the dates of the range, not a number of days", async () => {
-    const api = renderPage();
-
-    await screen.findByText("LCP p75");
-    await waitFor(() => expect(api.requestsTo("web_vitals_routes")).toHaveLength(1));
-    for (const endpoint of ["web_vitals_current", "web_vitals_routes"]) {
+      await settled(api);
       const query = api.requestsTo(endpoint)[0];
       expect(query?.get("date_from")).toBe("2026-11-10");
       expect(query?.get("date_to")).toBe("2026-11-16");
       expect(query?.get("domain")).toBe("a.example");
-      expect(query?.has("days")).toBe(false);
       expect(query?.get("tz")).toBe("Asia/Tokyo");
-    }
-  });
-
-  it("shows each vital's p75 as the API returned it, in the vitals order", async () => {
-    renderPage([vital("TTFB", 400), vital("LCP", 2100.5)]);
-
-    await screen.findByText("LCP p75");
-    const labels = Array.from(document.querySelectorAll(".card>span:not(.ds-badge)")).map((span) => span.textContent);
-    expect(labels).toEqual(["LCP p75", "TTFB p75"]);
-    expect(screen.getByText("2,100.5")).toBeTruthy();
-  });
-
-  it("retries only the panel that failed, and brings its rows back", async () => {
-    const api = installFakeApi({
-      web_vitals_current: [vital("LCP", 2100)],
-      web_vitals_routes: [{ domain: "a.example", route: "/checkout", overall_score: 80, lcp_avg: 1, inp_avg: 2, cls_avg: 0 }],
+      expect(query?.has("days")).toBe(false);
     });
-    failOnce("web_vitals_routes");
-    render(<SpeedInsights params={params} />);
 
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("warehouse down");
-    await screen.findByText("LCP p75");
+    it.each(ENDPOINTS)("asks %s for the same visitor filters, tenant and exact start as the rest of the dashboard", async (endpoint) => {
+      const api = renderPage({
+        ...params,
+        location: "ES",
+        device: "mobile-ios",
+        browser: "safari",
+        source: "google.com",
+        channel: "Organic Search",
+        campaign: "spring",
+        include_bots: "1",
+        page: "/pricing",
+        tenant_id: "acme",
+        from_at: "2026-11-15T16:00:00Z",
+      });
 
-    await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
-
-    expect(await screen.findByText("/checkout")).toBeTruthy();
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(api.requestsTo("web_vitals_current")).toHaveLength(1);
-  });
-
-  it.each([
-    ["Excellent", "good"],
-    ["Good", "good"],
-    ["Needs Improvement", "warn"],
-    ["Poor", "bad"],
-    ["Something new", "neutral"],
-  ])("shows a %s vital as a %s badge, with the status written out", async (status, tone) => {
-    renderPage([{ ...vital("LCP", 2100), status }]);
-
-    const badge = await screen.findByText(status);
-
-    expect(badge.getAttribute("data-tone")).toBe(tone);
-  });
-
-  describe("compared with another period", () => {
-    const comparison = { compare: "previous_period" } as const;
-    const route = (overall_score_change: number | null): ApiRow => ({
-      domain: "a.example",
-      route: "/checkout",
-      overall_score: 80,
-      lcp_avg: 1,
-      inp_avg: 2,
-      cls_avg: 0,
-      previous_overall_score: overall_score_change === null ? null : 70,
-      overall_score_change,
+      await settled(api);
+      const query = api.requestsTo(endpoint)[0];
+      for (const [key, value] of Object.entries({
+        location: "ES",
+        device: "mobile-ios",
+        browser: "safari",
+        source: "google.com",
+        channel: "Organic Search",
+        campaign: "spring",
+        include_bots: "1",
+        page: "/pricing",
+        tenant_id: "acme",
+        from_at: "2026-11-15T16:00:00Z",
+      }))
+        expect(query?.get(key)).toBe(value);
     });
-    const renderCompared = (vitals: readonly ApiRow[], routes: readonly ApiRow[] = []) => {
-      const api = installFakeApi({ web_vitals_current: vitals, web_vitals_routes: routes });
-      render(<SpeedInsights params={params} comparison={comparison} />);
-      return api;
-    };
 
-    it("asks both endpoints for the figures of the chosen period", async () => {
-      const api = renderCompared([vital("LCP", 2100)]);
+    it("asks the score and its metrics to be compared, and nothing else", async () => {
+      const api = renderPage(params, {}, { compare: "previous_week" });
 
-      await screen.findByText("LCP p75");
-      await waitFor(() => expect(api.requestsTo("web_vitals_routes")).toHaveLength(1));
-      for (const endpoint of ["web_vitals_current", "web_vitals_routes"]) {
+      await settled(api);
+      for (const endpoint of ["web_vitals_score", "web_vitals_score_metrics"]) {
         const query = api.requestsTo(endpoint)[0];
         expect(query?.get("include_previous_period")).toBe("true");
-        expect(query?.get("compare")).toBe("previous_period");
-        expect(query?.has("compare_from")).toBe(false);
+        expect(query?.get("compare")).toBe("previous_week");
       }
-    });
-
-    it("asks for no comparison when none is chosen", async () => {
-      const api = renderPage([{ ...vital("LCP", 2100), previous_p75: 2300, p75_change: -200, p75_change_percent: -8.7 }]);
-
-      await screen.findByText("LCP p75");
-      await waitFor(() => expect(api.requestsTo("web_vitals_routes")).toHaveLength(1));
-      for (const endpoint of ["web_vitals_current", "web_vitals_routes"]) {
+      for (const endpoint of ["web_vitals_score_series", "web_vitals_score_breakdown"]) {
         const query = api.requestsTo(endpoint)[0];
         expect(query?.has("include_previous_period")).toBe(false);
         expect(query?.has("compare")).toBe(false);
       }
-      expect(screen.queryByText(/8\.7%/)).toBeNull();
-      expect(screen.queryByRole("columnheader", { name: "Score vs previous" })).toBeNull();
     });
 
-    it("shows a vital that got faster as a good change, with the API's figures", async () => {
-      renderCompared([{ ...vital("LCP", 2100), previous_p75: 2300, p75_change: -200, p75_change_percent: -8.7 }]);
+    it("asks for no comparison when none is chosen", async () => {
+      const api = renderPage();
 
-      const badge = badgeOf(await screen.findByText("-8.7% (-200)"));
+      await settled(api);
+      expect(api.requestsTo("web_vitals_score")[0]?.has("compare")).toBe(false);
+    });
 
-      expect(badge.getAttribute("data-tone")).toBe("good");
-      expect(within(badge).getByText("Down")).toBeTruthy();
+    it("asks for the score by each dimension, worst first and with the fewest measurements a metric needs", async () => {
+      const api = renderPage();
+
+      await settled(api);
+      const queries = api.requestsTo("web_vitals_score_breakdown");
+      expect(queries.map((query) => query.get("dimension"))).toEqual(["route", "page", "device", "browser", "country"]);
+      for (const query of queries) {
+        expect(query.get("min_measurements")).toBe("3");
+        expect(query.get("limit")).toBe("10");
+        expect(query.has("sort_order")).toBe(false);
+      }
+    });
+
+    it("asks for the score by day over several days and by hour over one", async () => {
+      const several = renderPage();
+      await settled(several);
+      expect(several.requestsTo("web_vitals_score_series")[0]?.get("grain")).toBe("day");
+      cleanup();
+      removeFakeApi();
+
+      const one = renderPage({ ...params, date_from: "2026-11-10", date_to: "2026-11-10" });
+      await settled(one);
+      expect(one.requestsTo("web_vitals_score_series")[0]?.get("grain")).toBe("hour");
+    });
+  });
+
+  describe("the real experience score", () => {
+    it("shows the score of all visitors, of mobile and of desktop visitors, each with its band", async () => {
+      renderPage();
+
+      const section = within(await panel("Real experience score"));
+      const figure = async (label: string) =>
+        (await section.findByText(label, { selector: "span" })).closest(".card")?.querySelector("strong");
+      expect((await figure("All visitors"))?.textContent).toContain("72");
+      expect((await figure("All visitors"))?.getAttribute("data-tone")).toBe("warn");
+      expect((await figure("Mobile"))?.textContent).toContain("41");
+      expect((await figure("Mobile"))?.getAttribute("data-tone")).toBe("bad");
+      expect((await figure("Desktop"))?.textContent).toContain("91");
+      expect((await figure("Desktop"))?.getAttribute("data-tone")).toBe("good");
+    });
+
+    it("shows a dash for a device class the API has no row for", async () => {
+      renderPage(params, { web_vitals_score: [score("all", 72, "needs_improvement")] });
+
+      const card = (await within(await panel("Real experience score")).findByText("Mobile", { selector: "span" })).closest(".card");
+      expect(card?.querySelector("strong")?.textContent).toBe("—");
+    });
+
+    it("shows the change in points against the period before", async () => {
+      renderPage(params, { web_vitals_score: [score("all", 72, "needs_improvement", { previous_score: 68, score_change: 4 })] }, { compare: "previous_period" });
+
+      const badge = (await within(await panel("Real experience score")).findByText("+4")).closest(".ds-badge");
+      expect(badge?.getAttribute("data-tone")).toBe("good");
+    });
+
+    it("draws the score of each day as the API gave it, naming the days", async () => {
+      renderPage();
+
+      const chart = await screen.findByRole("group", { name: "Real experience score chart" });
+      await waitFor(() => expect(chart.querySelector('path[data-line="current"]')).not.toBeNull());
+      const points = Array.from(chart.querySelectorAll("button.col")).map((button) => button.getAttribute("aria-label"));
+      expect(points).toEqual(["2026-11-10: 70", "2026-11-11: no data", "2026-11-12: 74"]);
+    });
+
+    it("titles the trend by its grain", async () => {
+      renderPage();
+
+      expect(await screen.findByRole("heading", { name: "Real experience score per day" })).toBeTruthy();
+    });
+  });
+
+  describe("Core Web Vitals", () => {
+    it("shows each vital's p75 as the API returned it, in the vitals order, with its score and weight", async () => {
+      renderPage();
+
+      const section = await panel("Core Web Vitals");
+      await within(section).findByText("LCP p75");
+      const labels = Array.from(section.querySelectorAll(".card>span:first-child")).map((span) => span.textContent);
+      expect(labels).toEqual(["LCP p75", "TTFB p75"]);
+      expect(within(section).getByText("2,100.5")).toBeTruthy();
+      expect(within(section).getByText("Score 80")).toBeTruthy();
+      expect(within(section).getAllByText("Weight 25%")).toHaveLength(1);
+      expect(within(section).getByText("Weight 10%")).toBeTruthy();
+    });
+
+    it("tones each vital's score by its band, with the band written out", async () => {
+      renderPage();
+
+      const lcp = (await within(await panel("Core Web Vitals")).findByText("Score 80")).closest(".ds-badge");
+      expect(lcp?.getAttribute("data-tone")).toBe("warn");
+      expect(lcp?.textContent).toContain("needs improvement");
+    });
+
+    it("draws the split into good, needs improvement and poor from the API's percentages", async () => {
+      renderPage();
+
+      const section = await panel("Core Web Vitals");
+      const split = await within(section).findAllByRole("img", { name: /Good 60%/ });
+      expect(split[0]?.getAttribute("aria-label")).toBe("Good 60%, needs improvement 30%, poor 10%");
+      expect(Array.from(split[0]?.children ?? []).map((part) => (part as HTMLElement).style.width)).toEqual(["60%", "30%", "10%"]);
+    });
+
+    it("shows a vital that got faster as a good change, and the earlier p75", async () => {
+      renderPage(
+        params,
+        { web_vitals_score_metrics: [metric("all", "LCP", 2100, { previous_p75: 2300, p75_change: -200, p75_change_percent: -8.7 })] },
+        { compare: "previous_period" },
+      );
+
+      const badge = (await within(await panel("Core Web Vitals")).findByText("-8.7% (-200)")).closest(".ds-badge");
+      expect(badge?.getAttribute("data-tone")).toBe("good");
       expect(screen.getByText("was 2,300 ms")).toBeTruthy();
     });
 
-    it("shows a vital that got slower as a bad change", async () => {
-      renderCompared([{ ...vital("LCP", 2100), previous_p75: 1600, p75_change: 500, p75_change_percent: 31.25 }]);
-
-      const badge = badgeOf(await screen.findByText("+31.25% (+500)"));
-
-      expect(badge.getAttribute("data-tone")).toBe("bad");
-      expect(within(badge).getByText("Up")).toBeTruthy();
-    });
-
-    it("shows a change without a percentage when the API gives none", async () => {
-      renderCompared([{ ...vital("CLS", 0.2), previous_p75: 0, p75_change: 0.2, p75_change_percent: null }]);
-
-      const badge = badgeOf(await screen.findByText("+0.2"));
-
-      expect(badge.textContent).not.toContain("%");
-      expect(badge.getAttribute("data-tone")).toBe("bad");
-    });
-
-    it.each([
-  ["previous_period", "previous period", "Previous period"],
-  ["previous_week", "previous week", "Previous week"],
-  ["previous_month", "previous month", "Previous month"],
-  ["previous_year", "previous year", "Previous year"],
-] as const)("names the chosen comparison %s beside each change", async (compare, words, _title) => {
-      const api = installFakeApi({
-        web_vitals_current: [{ ...vital("LCP", 2100), previous_p75: 2300, p75_change: -200, p75_change_percent: -8.7 }],
-        web_vitals_routes: [route(10)],
-      });
-      render(<SpeedInsights params={params} comparison={{ compare }} />);
-
-      expect(await screen.findByRole("columnheader", { name: `Score vs ${words}` })).toBeTruthy();
-      expect((await screen.findAllByText(`vs ${words}`)).map((node) => node.className)).toEqual(["ds-sr", "ds-sr"]);
-      expect(api.requestsTo("web_vitals_current")[0]?.get("compare")).toBe(compare);
-    });
-
     it("says so when a vital was not measured in the chosen period", async () => {
-      renderCompared([{ ...vital("LCP", 2100), previous_p75: null, p75_change: null, p75_change_percent: null }]);
+      renderPage(params, { web_vitals_score_metrics: [metric("all", "LCP", 2100)] }, { compare: "previous_period" });
 
-      expect(await screen.findByText("No earlier data")).toBeTruthy();
+      expect(await within(await panel("Core Web Vitals")).findByText("No earlier data")).toBeTruthy();
     });
 
-    it("shows each route's score change, a rise being good", async () => {
-      renderCompared([vital("LCP", 2100)], [route(10)]);
+    it("shows the score's change of a vital in points", async () => {
+      renderPage(
+        params,
+        { web_vitals_score_metrics: [metric("all", "LCP", 2100, { previous_score: 70, score_change: 10 })] },
+        { compare: "previous_period" },
+      );
 
-      expect(await screen.findByRole("columnheader", { name: "Score vs previous period" })).toBeTruthy();
-      const badge = badgeOf(await screen.findByText("+10"));
-      expect(badge.getAttribute("data-tone")).toBe("good");
-      expect(within(badge).getByText("Up")).toBeTruthy();
+      const badge = (await within(await panel("Core Web Vitals")).findByText("+10")).closest(".ds-badge");
+      expect(badge?.getAttribute("data-tone")).toBe("good");
+    });
+  });
+
+  describe("mobile and desktop", () => {
+    it("sets each vital's p75 and score for mobile beside desktop, as the API gave them", async () => {
+      renderPage();
+
+      const table = within(await panel("Mobile and desktop"));
+      const row = (await table.findByText("LCP")).closest("tr");
+      expect(Array.from(row?.querySelectorAll("td") ?? []).map((cell) => cell.textContent)).toEqual([
+        "LCP",
+        "3,200 ms",
+        "55",
+        "1,900 ms",
+        "80",
+      ]);
     });
 
-    it("shows a fallen route score as a bad change, and none where the API gives none", async () => {
-      renderCompared([vital("LCP", 2100)], [route(-12.5), { ...route(null), route: "/new" }]);
+    it("leaves a dash where a device class did not measure the vital", async () => {
+      renderPage();
 
-      const badge = badgeOf(await screen.findByText("-12.5"));
-      expect(badge.getAttribute("data-tone")).toBe("bad");
-      const fresh = (await screen.findByText("/new")).closest("tr");
-      expect(fresh?.querySelector(".ds-badge")).toBeNull();
-      const cell = fresh?.lastElementChild;
-      expect(cell?.querySelector('[aria-hidden="true"]')?.textContent).toBe("—");
-      expect(cell?.querySelector(".ds-sr")?.textContent).toBe("No earlier data");
+      const row = (await within(await panel("Mobile and desktop")).findByText("TTFB")).closest("tr");
+      expect(Array.from(row?.querySelectorAll("td") ?? []).map((cell) => cell.textContent)).toEqual(["TTFB", "—", "—", "—", "—"]);
+    });
+  });
+
+  describe("the score by route, page, device, browser and country", () => {
+    it.each([
+      ["Routes, worst first", "route"],
+      ["Pages, worst first", "page"],
+      ["Devices, worst first", "device"],
+      ["Browsers, worst first", "browser"],
+      ["Countries, worst first", "country"],
+    ])("lists %s from the API in its order, with score and measurements", async (title, dimension) => {
+      renderPage();
+
+      const section = within(await panel(title));
+      const row = (await section.findByText(`worst (${dimension})`)).closest("tr");
+      expect(Array.from(row?.querySelectorAll("td") ?? []).map((cell) => cell.textContent)).toEqual([`worst (${dimension})`, "33poor", "42"]);
     });
 
-    it("speaks a vital's change in words with the vital's unit, and hides the symbols", async () => {
-      renderCompared([{ ...vital("LCP", 2100), previous_p75: 2300, p75_change: -200, p75_change_percent: -8.69 }]);
+    it("names the cut-off under each list", async () => {
+      renderPage();
 
-      const badge = badgeOf(await screen.findByText("-8.69% (-200)"));
-
-      expect(spokenOf(badge)).toBe("minus 8.69 percent, minus 200 milliseconds");
-      expect(screen.getByText("-8.69% (-200)").getAttribute("aria-hidden")).toBe("true");
+      const section = await panel("Routes, worst first");
+      expect(await within(section).findByText(/at least 3 measurements/)).toBeTruthy();
     });
 
-    it("speaks a unitless vital's change without a unit", async () => {
-      renderCompared([{ ...vital("CLS", 0.2), units: "score", previous_p75: 0.1, p75_change: 0.1, p75_change_percent: 100 }]);
+    it("shows a dash, and why, for a row without a score", async () => {
+      renderPage(params, { web_vitals_score_breakdown: [breakdown("route", "thin", null)] });
 
-      const badge = badgeOf(await screen.findByText("+100% (+0.1)"));
-
-      expect(spokenOf(badge)).toBe("plus 100 percent, plus 0.1");
+      const row = (await within(await panel("Routes, worst first")).findByText("thin (route)")).closest("tr");
+      expect(row?.querySelector("td:nth-child(2)")?.textContent).toBe("—Too few metrics measured");
     });
 
-    it("says there was no change when a vital's change is zero", async () => {
-      renderCompared([{ ...vital("LCP", 2100), previous_p75: 2100, p75_change: 0, p75_change_percent: 0 }]);
+    it("tones each score by its band", async () => {
+      renderPage();
 
-      const badge = badgeOf(await screen.findByText("0% (0)"));
-
-      expect(badge.getAttribute("data-tone")).toBe("neutral");
-      expect(within(badge).getByText("No change")).toBeTruthy();
+      const badge = (await within(await panel("Routes, worst first")).findByText("33")).closest(".ds-badge");
+      expect(badge?.getAttribute("data-tone")).toBe("bad");
     });
 
-    it("speaks a route's score change in points", async () => {
-      renderCompared([vital("LCP", 2100)], [route(10)]);
+    it("says there is nothing to list when the API lists nothing", async () => {
+      renderPage(params, { web_vitals_score_breakdown: [] });
 
-      const badge = badgeOf(await screen.findByText("+10"));
-
-      expect(spokenOf(badge)).toBe("plus 10 points");
+      expect(await within(await panel("Routes, worst first")).findAllByText(/No data for this range/)).toHaveLength(1);
     });
+  });
+
+  it("retries only the panel that failed, and brings its rows back", async () => {
+    const api = install();
+    failOnce("web_vitals_score_breakdown", (query) => query.get("dimension") === "route");
+    render(<SpeedInsights params={params} />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("warehouse down");
+    await waitFor(() => expect(api.requestsTo("web_vitals_score_breakdown").length).toBeGreaterThanOrEqual(4));
+
+    await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+
+    expect(await screen.findByText("worst (route)")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(api.requestsTo("web_vitals_score")).toHaveLength(1);
   });
 });
