@@ -14,6 +14,7 @@ tinybird/
 │   ├── materializations.ts # analytics_pages / sessions / sources, tenant_*
 │   ├── endpoints.ts        # analytics API endpoints
 │   ├── web-vitals.ts       # web vitals endpoints
+│   ├── web-vitals-score.ts # Real Experience Score endpoints
 │   └── client.ts           # typed client
 ├── fixtures
 ├── tinybird.json
@@ -133,3 +134,24 @@ person-days. Never sum per-day counts. Half-hour zones (India, Nepal) can fill t
 hours from `analytics_hits`, build a state there and merge it with the hourly ones.
 Filter `is_bot = 0` for the default view. It answers only these dimensions;
 cross-filtered counts read `analytics_hits`.
+
+## Real Experience Score
+
+The `web_vitals_score*` endpoints score real visitors' web vitals from 0 to 100; the numbers live in `src/web-vitals-score.ts`.
+
+- `web_vitals_score`: the headline score for all, mobile and desktop visitors, with the previous period.
+- `web_vitals_score_metrics`: each vital's p75, score, band, weight and good, needs improvement and poor split.
+- `web_vitals_score_breakdown`: the score by route, page, device, browser or country, worst first.
+- `web_vitals_score_series`: the score by day or by hour.
+- Each vital's p75 goes through Lighthouse's log-normal curve, 90 at the p10 point and 50 at the median.
+- The curve uses the control points of the visitor's device class: iPhone, iPad and Android user agents are mobile.
+- Lighthouse values come from github.com/GoogleChrome/lighthouse at 76bc6c9ba2207c22c450b04111b1402489150fe2.
+- LCP is 2500/4000 mobile and 1200/2400 desktop, FCP 1800/3000 and 934/1600, CLS 0.1/0.25 for both.
+- INP is 200/500, from Lighthouse's `interaction-to-next-paint` audit, which Lighthouse itself weights 0.
+- The curve is `getLogNormalScore` in Lighthouse's `shared/statistics.js`.
+- TTFB is not scored by Lighthouse: web.dev's 800/1800 ms stand in for p10 and median, a stand-in, not a Lighthouse value.
+- `web_vitals_current` and `web_vitals_events` still classify TTFB with 500/1000 ms, which does not match.
+- Weights: INP 30 (standing in for Total Blocking Time), LCP 25, CLS 25, FCP 10, TTFB 10 (standing in for Speed Index).
+- The metrics measured are combined by weight, renormalised over those measured.
+- With less than 60 of the 100 weight measured the score is null; `weight_covered` and `missing_metrics` say why.
+- The `all` rows mix the two device classes per metric, each class weighted by its measurements of that metric.
