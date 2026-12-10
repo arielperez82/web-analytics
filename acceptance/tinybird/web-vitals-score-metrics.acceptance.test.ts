@@ -15,6 +15,7 @@ type MetricRow = {
   score: number;
   weight: number;
   units: string;
+  band: string;
   measurements: number;
   good_percent: number;
   needs_improvement_percent: number;
@@ -97,6 +98,20 @@ describe.concurrent('real experience score per metric', () => {
     expect(of(rows, 'all', 'LCP')?.weight).toBe(25);
     expect(of(rows, 'all', 'INP')?.weight).toBe(30);
   });
+
+  it.each([
+    { value: 2500, band: 'good' },
+    { value: 4000, band: 'needs_improvement' },
+    { value: 9000, band: 'poor' },
+  ])(
+    'puts a metric scoring as LCP at $value in the band $band',
+    async ({ value, band }) => {
+      const scope = createScope();
+      await ingestEvents(env, [lcp(scope, value)]);
+
+      expect(of(await metrics(scope), 'all')?.band).toBe(band);
+    }
+  );
 
   it('names the unit of each metric', async () => {
     const scope = createScope();
