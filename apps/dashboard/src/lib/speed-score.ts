@@ -120,6 +120,9 @@ export const bandWord = (band: string | null): string | undefined => WORDS[band 
 const listed = (metrics: readonly string[]): string =>
   metrics.length < 2 ? metrics.join("") : `${metrics.slice(0, -1).join(", ")} and ${metrics[metrics.length - 1]}`;
 
+export const SPEED_SCORE_EXPLANATION =
+  "Scored 0 to 100 from real visitors' LCP, INP, CLS, FCP and TTFB at the 75th percentile, on Lighthouse's scoring curves. 90 and up is good, 50 to 89 needs improvement, below 50 poor.";
+
 export const scoreNote = (row: ScoreRow): string | undefined => {
   if (row.measurements === 0) return "No web vitals were measured in this range.";
   if (row.missing_metrics.length === 0) return undefined;
