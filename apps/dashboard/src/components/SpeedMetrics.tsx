@@ -1,7 +1,7 @@
 import { Badge } from "@/ds/Badge";
 import type { CompareChoice } from "@/lib/compare-window";
 import { formatNumber, formatPercent, spokenSignedScorePoints } from "@/lib/format";
-import { bandTone, bandWord, type MetricRow } from "@/lib/real-experience-score";
+import { bandTone, bandWord, type MetricRow } from "@/lib/speed-score";
 import { orderVitals } from "@/lib/vitals-order";
 
 import { ChangeBadge } from "./ChangeBadge";

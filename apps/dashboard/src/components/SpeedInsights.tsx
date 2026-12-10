@@ -1,6 +1,6 @@
 "use client";
 
-import { readMetrics } from "@/lib/real-experience-score";
+import { readMetrics } from "@/lib/speed-score";
 import type { ComparisonParams, QueryParams } from "@/lib/use-dashboard-state";
 import { useEndpoint } from "@/lib/use-endpoint";
 

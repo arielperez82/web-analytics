@@ -54,7 +54,7 @@ const measurements = (
     )
   );
 
-describe.concurrent('real experience score', () => {
+describe.concurrent('speed score', () => {
   const env = inject('tinybird');
   const scoreOf = async (
     scope: Scope,
@@ -284,7 +284,7 @@ const twoHourWindow = () => {
   };
 };
 
-describe.concurrent('real experience score against the period before', () => {
+describe.concurrent('speed score against the period before', () => {
   const env = inject('tinybird');
   const compared = (scope: Scope, params: Record<string, number | string>) =>
     waitForPipeRows<ScoreRow>(env, 'web_vitals_score', {

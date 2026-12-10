@@ -203,11 +203,11 @@ describe("SpeedInsights", () => {
     });
   });
 
-  describe("the real experience score", () => {
+  describe("the speed score", () => {
     it("shows the score of all visitors, of mobile and of desktop visitors, each with its band", async () => {
       renderPage();
 
-      const section = within(await panel("Real experience score"));
+      const section = within(await panel("Speed score"));
       const figure = async (label: string) =>
         (await section.findByText(label, { selector: "span" })).closest(".card")?.querySelector("strong");
       expect((await figure("All visitors"))?.textContent).toContain("72");
@@ -221,21 +221,21 @@ describe("SpeedInsights", () => {
     it("shows a dash for a device class the API has no row for", async () => {
       renderPage(params, { web_vitals_score: [score("all", 72, "needs_improvement")] });
 
-      const card = (await within(await panel("Real experience score")).findByText("Mobile", { selector: "span" })).closest(".card");
+      const card = (await within(await panel("Speed score")).findByText("Mobile", { selector: "span" })).closest(".card");
       expect(card?.querySelector("strong")?.textContent).toBe("—");
     });
 
     it("shows the change in points against the period before", async () => {
       renderPage(params, { web_vitals_score: [score("all", 72, "needs_improvement", { previous_score: 68, score_change: 4 })] }, { compare: "previous_period" });
 
-      const badge = (await within(await panel("Real experience score")).findByText("+4")).closest(".ds-badge");
+      const badge = (await within(await panel("Speed score")).findByText("+4")).closest(".ds-badge");
       expect(badge?.getAttribute("data-tone")).toBe("good");
     });
 
     it("draws the score of each day as the API gave it, naming the days", async () => {
       renderPage();
 
-      const chart = await screen.findByRole("group", { name: "Real experience score chart" });
+      const chart = await screen.findByRole("group", { name: "Speed score chart" });
       await waitFor(() => expect(chart.querySelector('path[data-line="current"]')).not.toBeNull());
       const points = Array.from(chart.querySelectorAll("button.col")).map((button) => button.getAttribute("aria-label"));
       expect(points).toEqual(["2026-11-10: 70", "2026-11-11: no data", "2026-11-12: 74"]);
@@ -244,7 +244,7 @@ describe("SpeedInsights", () => {
     it("titles the trend by its grain", async () => {
       renderPage();
 
-      expect(await screen.findByRole("heading", { name: "Real experience score per day" })).toBeTruthy();
+      expect(await screen.findByRole("heading", { name: "Speed score per day" })).toBeTruthy();
     });
   });
 

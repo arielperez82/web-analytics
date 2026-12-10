@@ -120,8 +120,8 @@ test('the Speed page shows the score by device and over time, each vital, mobile
 
   const main = page.getByRole('main');
   const titles = [
-    'Real experience score',
-    'Real experience score per day',
+    'Speed score',
+    'Speed score per day',
     'Core Web Vitals',
     'Mobile and desktop',
     'Routes, worst first',
@@ -135,7 +135,7 @@ test('the Speed page shows the score by device and over time, each vital, mobile
       main.getByRole('heading', { level: 2, name: title, exact: true })
     ).toBeVisible();
   await expect(
-    main.getByRole('group', { name: 'Real experience score chart' })
+    main.getByRole('group', { name: 'Speed score chart' })
   ).toBeVisible();
   await expect(main.getByText('Weight 25%')).toBeVisible();
   await expect(

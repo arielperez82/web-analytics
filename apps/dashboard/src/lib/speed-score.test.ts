@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bandTone, bandWord, readScore, scoreNote } from "./real-experience-score";
+import { bandTone, bandWord, readScore, scoreNote } from "./speed-score";
 
 const row = {
   form_factor: "all",

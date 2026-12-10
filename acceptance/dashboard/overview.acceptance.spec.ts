@@ -301,7 +301,7 @@ for (const width of [1280, 375]) {
 }
 
 for (const width of [1280, 1920]) {
-  test(`at ${String(width)}px the key figures sit in one row, from the visitors to the session duration and then the bounce rate, with the real experience score in the row below`, async ({
+  test(`at ${String(width)}px the key figures sit in one row, from the visitors to the session duration and then the bounce rate, with the speed score in the row below`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -320,7 +320,7 @@ for (const width of [1280, 1920]) {
         'Session duration',
         'Bounce rate',
       ],
-      ['Real experience score'],
+      ['Speed score'],
     ]);
   });
 }

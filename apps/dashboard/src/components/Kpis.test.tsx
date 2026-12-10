@@ -555,8 +555,8 @@ describe("Kpis", () => {
     expect(picks).toEqual([...CARDS]);
   });
 
-  describe("the real experience score card", () => {
-    const scoreCard = async () => within(await card("Real experience score"));
+  describe("the speed score card", () => {
+    const scoreCard = async () => within(await card("Speed score"));
     const NO_SCORE = { ...scoreRow, score: null, band: null, score_change: null, previous_score: null };
 
     it("shows the score as the API computed it, coloured by its band and read with the band in words", async () => {
@@ -616,14 +616,14 @@ describe("Kpis", () => {
       renderKpis();
 
       await waitFor(async () => expect((await scoreCard()).getByText("72")).toBeTruthy());
-      expect(screen.queryByRole("button", { name: "About Real experience score" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "About Speed score" })).toBeNull();
     });
 
     it("explains, behind its info icon, which metrics were not measured", async () => {
       const user = userEvent.setup();
       renderKpis({ score: { ...scoreRow, missing_metrics: ["INP", "TTFB"], weight_covered: 60 } });
 
-      await user.click(await screen.findByRole("button", { name: "About Real experience score" }));
+      await user.click(await screen.findByRole("button", { name: "About Speed score" }));
 
       expect((await scoreCard()).getByRole("tooltip").textContent).toBe(
         "Scored on the metrics that were measured. Not measured: INP and TTFB.",
@@ -634,7 +634,7 @@ describe("Kpis", () => {
       const user = userEvent.setup();
       renderKpis({ score: { ...NO_SCORE, missing_metrics: ["INP", "FCP", "TTFB"], weight_covered: 50 } });
 
-      await user.click(await screen.findByRole("button", { name: "About Real experience score" }));
+      await user.click(await screen.findByRole("button", { name: "About Speed score" }));
 
       expect((await scoreCard()).getByRole("tooltip").textContent).toBe(
         "Too few metrics were measured to score. Not measured: INP, FCP and TTFB.",
@@ -644,7 +644,7 @@ describe("Kpis", () => {
     it("asks for the score with the range, the filters and the comparison", async () => {
       const api = renderKpis({ params: { ...params, page: "/pricing", location: "ES" } });
 
-      await screen.findByText("Real experience score", { selector: "span" });
+      await screen.findByText("Speed score", { selector: "span" });
       await waitFor(() => expect(api.requestsTo("web_vitals_score")).toHaveLength(1));
       const query = api.requestsTo("web_vitals_score")[0];
       expect(query.get("page")).toBe("/pricing");
@@ -656,8 +656,8 @@ describe("Kpis", () => {
     it("is not a card that picks the chart", async () => {
       renderKpis();
 
-      await card("Real experience score");
-      expect(screen.queryByRole("button", { name: /^Real experience score/ })).toBeNull();
+      await card("Speed score");
+      expect(screen.queryByRole("button", { name: /^Speed score/ })).toBeNull();
     });
   });
 
@@ -666,7 +666,7 @@ describe("Kpis", () => {
 
     expect(await cardRows()).toEqual([
       ["Known visitors", "Anonymous visitors", "Sessions", "Pageviews", "Session duration", "Bounce rate"],
-      ["Real experience score"],
+      ["Speed score"],
     ]);
   });
 
@@ -862,7 +862,7 @@ describe("Kpis", () => {
 
       expect(await cardRows()).toEqual([
         ["Known visitors", "Anonymous visitors", "Sessions", "Pageviews", "Session duration"],
-        ["Bounce rate", "Landing share", "Entry rate", "Exit rate", "Real experience score"],
+        ["Bounce rate", "Landing share", "Entry rate", "Exit rate", "Speed score"],
       ]);
     });
 

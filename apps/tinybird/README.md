@@ -14,7 +14,7 @@ tinybird/
 │   ├── materializations.ts # analytics_pages / sessions / sources, tenant_*
 │   ├── endpoints.ts        # analytics API endpoints
 │   ├── web-vitals.ts       # web vitals endpoints
-│   ├── web-vitals-score.ts # Real Experience Score endpoints
+│   ├── web-vitals-score.ts # Speed Score endpoints
 │   └── client.ts           # typed client
 ├── fixtures
 ├── tinybird.json
@@ -135,7 +135,7 @@ hours from `analytics_hits`, build a state there and merge it with the hourly on
 Filter `is_bot = 0` for the default view. It answers only these dimensions;
 cross-filtered counts read `analytics_hits`.
 
-## Real Experience Score
+## Speed Score
 
 The `web_vitals_score*` endpoints score real visitors' web vitals from 0 to 100; the numbers live in `src/web-vitals-score.ts`.
 

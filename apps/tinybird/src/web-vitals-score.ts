@@ -51,7 +51,7 @@ export const GOOD_FROM = 90;
 
 export const NEEDS_IMPROVEMENT_FROM = 50;
 
-export const SCORE_NOTE = `Real Experience Score: each metric's p75 over the window is scored 0 to 100 with Lighthouse's log-normal curve (90 at the p10 control point, 50 at the median), separately for mobile and desktop visitors (mobile is an iPhone, iPad or Android user agent, everything else is desktop), then the metrics are combined by weight (INP 30, LCP 25, CLS 25, FCP 10, TTFB 10), renormalised over the metrics that were measured. With less than ${String(MIN_WEIGHT_COVERED)} of the 100 weight measured the score is null; weight_covered and missing_metrics say what was measured. The all rows mix the two device classes per metric, weighted by that metric's measurements in each. Bands: ${String(GOOD_FROM)} and up good, ${String(NEEDS_IMPROVEMENT_FROM)} to ${String(GOOD_FROM - 1)} needs_improvement, below poor. Control points: Lighthouse (github.com/GoogleChrome/lighthouse at 76bc6c9ba2207c22c450b04111b1402489150fe2) for LCP, FCP, CLS and INP; TTFB's 800 and 1800 are web.dev's thresholds standing in for p10 and median (unverified as a scoring curve). The good, needs_improvement and poor split uses the Core Web Vitals thresholds.`;
+export const SCORE_NOTE = `Speed Score: each metric's p75 over the window is scored 0 to 100 with Lighthouse's log-normal curve (90 at the p10 control point, 50 at the median), separately for mobile and desktop visitors (mobile is an iPhone, iPad or Android user agent, everything else is desktop), then the metrics are combined by weight (INP 30, LCP 25, CLS 25, FCP 10, TTFB 10), renormalised over the metrics that were measured. With less than ${String(MIN_WEIGHT_COVERED)} of the 100 weight measured the score is null; weight_covered and missing_metrics say what was measured. The all rows mix the two device classes per metric, weighted by that metric's measurements in each. Bands: ${String(GOOD_FROM)} and up good, ${String(NEEDS_IMPROVEMENT_FROM)} to ${String(GOOD_FROM - 1)} needs_improvement, below poor. Control points: Lighthouse (github.com/GoogleChrome/lighthouse at 76bc6c9ba2207c22c450b04111b1402489150fe2) for LCP, FCP, CLS and INP; TTFB's 800 and 1800 are web.dev's thresholds standing in for p10 and median (unverified as a scoring curve). The good, needs_improvement and poor split uses the Core Web Vitals thresholds.`;
 
 const METRIC_NAMES = Object.keys(SCORED_METRICS);
 
@@ -275,7 +275,7 @@ export type WebVitalsScoreMetricsParams = InferParams<typeof webVitalsScoreMetri
 export type WebVitalsScoreMetricsOutput = InferOutputRow<typeof webVitalsScoreMetrics>;
 
 export const webVitalsScore = defineEndpoint("web_vitals_score", {
-  description: `The Real Experience Score (0 to 100) from real visitors' web vitals: one row for all visitors and one each for mobile and desktop visitors that have measurements. With include_previous_period=true also previous_score and score_change in points; null when either window has no score. Always answers an all row, with a null score and every metric in missing_metrics when nothing was measured. ${SCORE_NOTE}`,
+  description: `The Speed Score (0 to 100) from real visitors' web vitals: one row for all visitors and one each for mobile and desktop visitors that have measurements. With include_previous_period=true also previous_score and score_change in points; null when either window has no score. Always answers an all row, with a null score and every metric in missing_metrics when nothing was measured. ${SCORE_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     ...scoreInputNodes(),
@@ -452,7 +452,7 @@ const labelledOutput = {
 };
 
 export const webVitalsScoreBreakdown = defineEndpoint("web_vitals_score_breakdown", {
-  description: `The Real Experience Score of each route, page, device, browser or country (dimension), worst first (sort_order=desc for best first). A metric counts for a row only with at least min_measurements measurements of it in the row, so a row can be left out, or listed last with a null score when too little of the weight was measured. measurements counts the vital measurements of the metrics that counted. ${SCORE_NOTE}`,
+  description: `The Speed Score of each route, page, device, browser or country (dimension), worst first (sort_order=desc for best first). A metric counts for a row only with at least min_measurements measurements of it in the row, so a row can be left out, or listed last with a null score when too little of the weight was measured. measurements counts the vital measurements of the metrics that counted. ${SCORE_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     ...labelledScoreNodes({ labelSql: dimensionSql, guardSql: dimensionGuardSql }),
@@ -494,7 +494,7 @@ const bucketSql = `{% if defined(grain) and grain == 'hour' %} formatDateTime(to
             {% else %} toString(toDate(timestamp, ${tzSql})) {% end %}`;
 
 export const webVitalsScoreSeries = defineEndpoint("web_vitals_score_series", {
-  description: `The Real Experience Score of each day (grain=day, default) or hour (grain=hour), oldest first, labelled YYYY-MM-DD or YYYY-MM-DD HH:00:00 in tz. Buckets without any counted metric are not listed; a listed bucket with too little of the weight has a null score. A metric counts in a bucket only with at least min_measurements measurements of it there. ${SCORE_NOTE}`,
+  description: `The Speed Score of each day (grain=day, default) or hour (grain=hour), oldest first, labelled YYYY-MM-DD or YYYY-MM-DD HH:00:00 in tz. Buckets without any counted metric are not listed; a listed bucket with too little of the weight has a null score. A metric counts in a bucket only with at least min_measurements measurements of it there. ${SCORE_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     ...labelledScoreNodes({ labelSql: bucketSql }),
