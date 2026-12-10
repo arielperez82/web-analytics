@@ -13,7 +13,19 @@ const LONG_PAGE = `/docs/${'very-long-section-name/'.repeat(6)}install`;
 
 const onPage = (query: URLSearchParams) => query.has('page');
 
+const realExperienceScore = {
+  form_factor: 'all',
+  score: 72,
+  band: 'needs_improvement',
+  previous_score: 68,
+  score_change: 4,
+  weight_covered: 100,
+  missing_metrics: [],
+  measurements: 120,
+};
+
 const routes = {
+  web_vitals_score: [realExperienceScore],
   visitor_counts: (query: URLSearchParams): readonly ApiRow[] => [
     { sessions: onPage(query) ? 42 : 410, known_visitors: 12 },
   ],
@@ -364,11 +376,15 @@ for (const width of [1280, 1920]) {
         'Pageviews',
         'Session duration',
       ],
-      ['Bounce rate', 'Landing share', 'Entry rate', 'Exit rate'],
+      [
+        'Bounce rate',
+        'Landing share',
+        'Entry rate',
+        'Exit rate',
+        'Real experience score',
+      ],
     ]);
-    expect(rows[1]?.map(card => card.x)).toEqual(
-      rows[0]?.slice(0, 4).map(card => card.x)
-    );
+    expect(rows[1]?.map(card => card.x)).toEqual(rows[0]?.map(card => card.x));
   });
 }
 
