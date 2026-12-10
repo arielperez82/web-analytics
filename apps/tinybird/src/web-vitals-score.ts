@@ -207,6 +207,16 @@ const scoreParams = {
   ...comparisonParams,
 };
 
+const nullable = (type: string): string => `CAST(NULL AS Nullable(${type}))`;
+
+const bandWordSql = (score: string): string =>
+  `multiIf(${score} >= ${String(GOOD_FROM)}, 'good', ${score} >= ${String(NEEDS_IMPROVEMENT_FROM)}, 'needs_improvement', 'poor')`;
+
+const bandSql = (score: string): string => `if(isNull(${score}), ${nullable("String")}, ${bandWordSql(score)})`;
+
+const coveredScoreSql = (exact: string, covered: string): string =>
+  `if(${covered} >= ${String(MIN_WEIGHT_COVERED)}, toUInt8(round(${exact} * 100)), NULL)`;
+
 const percentSql = (count: string, total: string): string => `round(${count} * 100.0 / ${total}, 1)`;
 
 export const webVitalsScoreMetrics = defineEndpoint("web_vitals_score_metrics", {
@@ -225,6 +235,7 @@ export const webVitalsScoreMetrics = defineEndpoint("web_vitals_score_metrics", 
             n_current AS measurements,
             round(p75_current, 4) AS p75,
             toUInt8(round(score_current * 100)) AS score,
+            ${bandWordSql("score")} AS band,
             ${percentSql("good_current", "n_current")} AS good_percent,
             round(100.0 - ${percentSql("good_current", "n_current")} - ${percentSql("poor_current", "n_current")}, 1) AS needs_improvement_percent,
             ${percentSql("poor_current", "n_current")} AS poor_percent,
@@ -248,6 +259,7 @@ export const webVitalsScoreMetrics = defineEndpoint("web_vitals_score_metrics", 
     measurements: t.uint64(),
     p75: t.float64(),
     score: t.uint8(),
+    band: t.string(),
     good_percent: t.float64(),
     needs_improvement_percent: t.float64(),
     poor_percent: t.float64(),
@@ -261,14 +273,6 @@ export const webVitalsScoreMetrics = defineEndpoint("web_vitals_score_metrics", 
 
 export type WebVitalsScoreMetricsParams = InferParams<typeof webVitalsScoreMetrics>;
 export type WebVitalsScoreMetricsOutput = InferOutputRow<typeof webVitalsScoreMetrics>;
-
-const nullable = (type: string): string => `CAST(NULL AS Nullable(${type}))`;
-
-const bandSql = (score: string): string =>
-  `if(isNull(${score}), ${nullable("String")}, multiIf(${score} >= ${String(GOOD_FROM)}, 'good', ${score} >= ${String(NEEDS_IMPROVEMENT_FROM)}, 'needs_improvement', 'poor'))`;
-
-const coveredScoreSql = (exact: string, covered: string): string =>
-  `if(${covered} >= ${String(MIN_WEIGHT_COVERED)}, toUInt8(round(${exact} * 100)), NULL)`;
 
 export const webVitalsScore = defineEndpoint("web_vitals_score", {
   description: `The Real Experience Score (0 to 100) from real visitors' web vitals: one row for all visitors and one each for mobile and desktop visitors that have measurements. With include_previous_period=true also previous_score and score_change in points; null when either window has no score. Always answers an all row, with a null score and every metric in missing_metrics when nothing was measured. ${SCORE_NOTE}`,
