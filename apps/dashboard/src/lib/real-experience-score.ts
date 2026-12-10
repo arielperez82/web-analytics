@@ -9,28 +9,104 @@ export type ScoreRow = {
   readonly measurements: number;
 };
 
-const isNumberOrNull = (value: unknown): value is number | null => value === null || typeof value === "number";
+const KINDS = {
+  string: (value: unknown): boolean => typeof value === "string",
+  number: (value: unknown): boolean => typeof value === "number",
+  stringOrNull: (value: unknown): boolean => value === null || typeof value === "string",
+  numberOrNull: (value: unknown): boolean => value === null || typeof value === "number",
+  strings: (value: unknown): boolean => Array.isArray(value) && value.every((item) => typeof item === "string"),
+} as const;
 
-const isStringOrNull = (value: unknown): value is string | null => value === null || typeof value === "string";
+type Shape = Readonly<Record<string, keyof typeof KINDS>>;
 
-const isScoreRow = (value: unknown): value is ScoreRow => {
-  if (typeof value !== "object" || value === null) return false;
-  const row = value as Record<string, unknown>;
-  return (
-    typeof row.form_factor === "string" &&
-    isNumberOrNull(row.score) &&
-    isStringOrNull(row.band) &&
-    isNumberOrNull(row.previous_score) &&
-    isNumberOrNull(row.score_change) &&
-    typeof row.weight_covered === "number" &&
-    typeof row.measurements === "number" &&
-    Array.isArray(row.missing_metrics) &&
-    row.missing_metrics.every((metric) => typeof metric === "string")
-  );
+const matches = (value: unknown, shape: Shape): boolean =>
+  typeof value === "object" &&
+  value !== null &&
+  Object.entries(shape).every(([key, kind]) => KINDS[kind]((value as Record<string, unknown>)[key]));
+
+const SCORE_SHAPE: Shape = {
+  form_factor: "string",
+  score: "numberOrNull",
+  band: "stringOrNull",
+  previous_score: "numberOrNull",
+  score_change: "numberOrNull",
+  weight_covered: "number",
+  missing_metrics: "strings",
+  measurements: "number",
 };
 
+const isScoreRow = (value: unknown): value is ScoreRow => matches(value, SCORE_SHAPE);
+
+export type MetricRow = {
+  readonly form_factor: string;
+  readonly metric_name: string;
+  readonly weight: number;
+  readonly units: string;
+  readonly measurements: number;
+  readonly p75: number;
+  readonly score: number;
+  readonly band: string;
+  readonly good_percent: number;
+  readonly needs_improvement_percent: number;
+  readonly poor_percent: number;
+  readonly previous_p75: number | null;
+  readonly p75_change: number | null;
+  readonly p75_change_percent: number | null;
+  readonly previous_score: number | null;
+  readonly score_change: number | null;
+};
+
+const METRIC_SHAPE: Shape = {
+  form_factor: "string",
+  metric_name: "string",
+  weight: "number",
+  units: "string",
+  measurements: "number",
+  p75: "number",
+  score: "number",
+  band: "string",
+  good_percent: "number",
+  needs_improvement_percent: "number",
+  poor_percent: "number",
+  previous_p75: "numberOrNull",
+  p75_change: "numberOrNull",
+  p75_change_percent: "numberOrNull",
+  previous_score: "numberOrNull",
+  score_change: "numberOrNull",
+};
+
+const isMetricRow = (value: unknown): value is MetricRow => matches(value, METRIC_SHAPE);
+
+export const readMetrics = (rows: readonly unknown[] | undefined): readonly MetricRow[] => (rows ?? []).filter(isMetricRow);
+
+export type BreakdownRow = {
+  readonly label: string;
+  readonly score: number | null;
+  readonly band: string | null;
+  readonly weight_covered: number;
+  readonly missing_metrics: readonly string[];
+  readonly measurements: number;
+};
+
+const BREAKDOWN_SHAPE: Shape = {
+  label: "string",
+  score: "numberOrNull",
+  band: "stringOrNull",
+  weight_covered: "number",
+  missing_metrics: "strings",
+  measurements: "number",
+};
+
+const isBreakdownRow = (value: unknown): value is BreakdownRow => matches(value, BREAKDOWN_SHAPE);
+
+export const readBreakdown = (rows: readonly unknown[] | undefined): readonly BreakdownRow[] => (rows ?? []).filter(isBreakdownRow);
+
+export const readSeries = readBreakdown;
+
+export const readScores = (rows: readonly unknown[] | undefined): readonly ScoreRow[] => (rows ?? []).filter(isScoreRow);
+
 export const readScore = (rows: readonly unknown[] | undefined): ScoreRow | undefined =>
-  (rows ?? []).filter(isScoreRow).find((row) => row.form_factor === "all");
+  readScores(rows).find((row) => row.form_factor === "all");
 
 const TONES = { good: "good", needs_improvement: "warn", poor: "bad" } as const;
 

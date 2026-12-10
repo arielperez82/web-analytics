@@ -1,57 +1,38 @@
 "use client";
 
-import { comparisonWords } from "@/lib/comparison-words";
-import { spokenSignedScorePoints } from "@/lib/format";
-import { statusClass } from "@/lib/status-class";
+import { readMetrics } from "@/lib/real-experience-score";
 import type { ComparisonParams, QueryParams } from "@/lib/use-dashboard-state";
 import { useEndpoint } from "@/lib/use-endpoint";
-import { orderVitals } from "@/lib/vitals-order";
 
-import { ChangeBadge } from "./ChangeBadge";
-import { fmt, Panel, type Row, Status } from "./ui";
-import { hasSeveralDomains, VitalChange, VitalReading, vitalsScope } from "./vitals";
-
-const NoEarlierData = () => (
-  <>
-    <span aria-hidden="true">—</span>
-    <span className="ds-sr">No earlier data</span>
-  </>
-);
+import { SCORE_DIMENSIONS, ScoreBreakdown } from "./SpeedBreakdown";
+import { DevicePanel, VitalsPanel } from "./SpeedMetrics";
+import { ScoreByDevice, ScoreTrend } from "./SpeedScore";
+import { vitalsScope } from "./vitals";
 
 export const SpeedInsights = ({ params, comparison }: { params: QueryParams; comparison?: ComparisonParams }) => {
-  const scope = vitalsScope(params, comparison);
-  const vitals = useEndpoint<Row>("web_vitals_current", scope);
-  const routes = useEndpoint<Row>("web_vitals_routes", { ...scope, sort_order: "asc", limit: "10" });
-  const ordered = orderVitals(vitals.data ?? []);
-  const multiDomain = hasSeveralDomains(ordered);
+  const compared = vitalsScope(params, comparison);
+  const plain = vitalsScope(params);
+  const metrics = useEndpoint<unknown>("web_vitals_score_metrics", compared);
+  const status = {
+    loading: metrics.loading,
+    refreshing: metrics.refreshing,
+    error: metrics.error,
+    stale: metrics.data !== undefined,
+    empty: metrics.data?.length === 0,
+    onRetry: metrics.retry,
+  };
+  const rows = readMetrics(metrics.data);
   return (
     <>
-      <Panel title="Core Web Vitals">
-        <Status loading={vitals.loading} refreshing={vitals.refreshing} error={vitals.error} stale={vitals.data !== undefined} empty={ordered.length === 0} onRetry={vitals.retry} />
-        <div className="cards">
-          {ordered.map((row) => (
-            <div key={`${row.domain}-${row.metric_name}`} className={`card ${statusClass(row.status)}`}>
-              <VitalReading row={row} showDomain={multiDomain} />
-              {comparison !== undefined && <VitalChange row={row} against={comparison.compare} />}
-            </div>
-          ))}
-        </div>
-      </Panel>
-      <Panel title="Slowest routes (worst first)">
-        <Status loading={routes.loading} refreshing={routes.refreshing} error={routes.error} stale={routes.data !== undefined} empty={routes.data?.length === 0} onRetry={routes.retry} />
-        <table>
-          <thead><tr><th>Route</th><th>Domain</th><th className="num">Score</th><th className="num">LCP ms</th><th className="num">INP ms</th><th className="num">CLS</th>{comparison !== undefined && <th className="num">Score vs {comparisonWords(comparison.compare)}</th>}</tr></thead>
-          <tbody>
-            {(routes.data ?? []).map((row) => (
-              <tr key={`${row.domain}-${row.route}`}>
-                <td>{fmt(row.route)}</td><td className="muted">{fmt(row.domain)}</td><td className="num">{fmt(row.overall_score)}</td>
-                <td className="num">{fmt(row.lcp_avg)}</td><td className="num">{fmt(row.inp_avg)}</td><td className="num">{fmt(row.cls_avg)}</td>
-                {comparison !== undefined && <td className="num">{typeof row.overall_score_change === "number" ? <ChangeBadge change={row.overall_score_change} higherIsBetter amount={spokenSignedScorePoints} against={comparison.compare} /> : <NoEarlierData />}</td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Panel>
+      <ScoreByDevice scope={compared} against={comparison?.compare} />
+      <ScoreTrend params={params} />
+      <VitalsPanel rows={rows} against={comparison?.compare} status={status} />
+      <div className="grid">
+        <DevicePanel rows={rows} status={{ ...status, error: undefined }} />
+        {SCORE_DIMENSIONS.map((dimension) => (
+          <ScoreBreakdown key={dimension.dimension} scope={plain} {...dimension} />
+        ))}
+      </div>
     </>
   );
 };
