@@ -82,6 +82,7 @@ import {
   webVitalsRoutes,
   webVitalsTimeseries,
 } from "./web-vitals";
+import { webVitalsScoreMetrics } from "./web-vitals-score";
 
 /**
  * All datasources defined in this project
@@ -154,6 +155,7 @@ export const pipes = {
   webVitalsDistribution,
   webVitalsRoutes,
   webVitalsTimeseries,
+  webVitalsScoreMetrics,
 };
 
 // Derive configDir from import.meta.url for monorepo support
