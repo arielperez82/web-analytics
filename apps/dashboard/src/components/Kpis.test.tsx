@@ -50,6 +50,17 @@ const engagement: ApiRow = {
   avg_session_sec_change: 0,
 };
 
+const scoreRow: ApiRow = {
+  form_factor: "all",
+  score: 72,
+  band: "needs_improvement",
+  previous_score: 68,
+  score_change: 4,
+  weight_covered: 100,
+  missing_metrics: [],
+  measurements: 120,
+};
+
 const days: readonly ApiRow[] = [
   { label: "2026-11-10", current: 40, previousLabel: "2026-11-03", previous: 20 },
   { label: "2026-11-11", current: 12, previousLabel: "2026-11-04", previous: null },
@@ -69,11 +80,13 @@ const renderKpis = (
     state?: DashboardState;
     counts?: ApiRow;
     engagement?: ApiRow;
+    score?: ApiRow;
   } = {},
 ) => {
   const api = installFakeApi({
     visitor_counts: [overrides.counts ?? counts],
     engagement: [overrides.engagement ?? engagement],
+    web_vitals_score: [overrides.score ?? scoreRow],
     series: (query) => (query.get("grain") === "hour" ? hours : (overrides.points ?? days)),
   });
   render(
@@ -388,6 +401,7 @@ describe("Kpis", () => {
     installFakeApi({
       visitor_counts: [counts],
       engagement: [engagement],
+      web_vitals_score: [scoreRow],
       series: {
         ...Object.fromEntries(["sessions", "known", "anonymous", "pageviews"].map((m) => [m, days])),
         bounce_rate: days,
@@ -404,6 +418,7 @@ describe("Kpis", () => {
     installFakeApi({
       visitor_counts: [counts],
       engagement: [engagement],
+      web_vitals_score: [scoreRow],
       series: Object.fromEntries(["sessions", "known", "anonymous", "pageviews"].map((m) => [m, days])),
     });
     render(<Kpis state={state} params={params} comparison={comparison} onChange={() => undefined} />);
@@ -417,6 +432,7 @@ describe("Kpis", () => {
     const api = installFakeApi({
       visitor_counts: [counts],
       engagement: [engagement],
+      web_vitals_score: [scoreRow],
       series: { ...Object.fromEntries(["sessions", "anonymous", "pageviews"].map((m) => [m, days])), known: [days[0]] },
     });
     render(<Kpis state={state} params={params} comparison={comparison} onChange={() => undefined} />);
@@ -539,11 +555,118 @@ describe("Kpis", () => {
     expect(picks).toEqual([...CARDS]);
   });
 
+  describe("the real experience score card", () => {
+    const scoreCard = async () => within(await card("Real experience score"));
+    const NO_SCORE = { ...scoreRow, score: null, band: null, score_change: null, previous_score: null };
+
+    it("shows the score as the API computed it, coloured by its band and read with the band in words", async () => {
+      renderKpis();
+
+      const figure = await waitFor(async () => (await scoreCard()).getByText("72", { selector: "strong" }));
+      expect(figure.getAttribute("data-tone")).toBe("warn");
+      expect(heard(figure)).toBe("72 needs improvement");
+    });
+
+    it.each([
+      ["good", "good"],
+      ["poor", "bad"],
+    ])("colours a %s score %s", async (band, tone) => {
+      renderKpis({ score: { ...scoreRow, band } });
+
+      const figure = await waitFor(async () => (await scoreCard()).getByText("72", { selector: "strong" }));
+      expect(figure.getAttribute("data-tone")).toBe(tone);
+    });
+
+    it("shows the change in points against the previous period, a rise read as better", async () => {
+      renderKpis();
+
+      const badge = (await scoreCard()).getByText("+4").closest(".ds-badge");
+      expect(badge?.getAttribute("data-tone")).toBe("good");
+      expect(heard(badge)).toContain("Up");
+      expect(heard(badge)).toContain("plus 4 points");
+    });
+
+    it("reads a fall as worse", async () => {
+      renderKpis({ score: { ...scoreRow, score_change: -6 } });
+
+      expect((await scoreCard()).getByText("-6").closest(".ds-badge")?.getAttribute("data-tone")).toBe("bad");
+    });
+
+    it("says there is no previous data when the API gave no change", async () => {
+      renderKpis({ score: { ...scoreRow, score_change: null, previous_score: null } });
+
+      expect((await scoreCard()).getByText("No previous data")).toBeTruthy();
+    });
+
+    it("shows no change without a comparison", async () => {
+      renderKpis({ comparison: undefined });
+
+      await waitFor(async () => expect((await scoreCard()).getByText("72")).toBeTruthy());
+      expect((await scoreCard()).queryByText("+4")).toBeNull();
+    });
+
+    it("shows a dash, uncoloured, when the API gave no score", async () => {
+      renderKpis({ score: NO_SCORE });
+
+      const figure = await waitFor(async () => (await scoreCard()).getByText("—", { selector: "strong" }));
+      expect(figure.hasAttribute("data-tone")).toBe(false);
+    });
+
+    it("has no explanation when every metric was measured", async () => {
+      renderKpis();
+
+      await waitFor(async () => expect((await scoreCard()).getByText("72")).toBeTruthy());
+      expect(screen.queryByRole("button", { name: "About Real experience score" })).toBeNull();
+    });
+
+    it("explains, behind its info icon, which metrics were not measured", async () => {
+      const user = userEvent.setup();
+      renderKpis({ score: { ...scoreRow, missing_metrics: ["INP", "TTFB"], weight_covered: 60 } });
+
+      await user.click(await screen.findByRole("button", { name: "About Real experience score" }));
+
+      expect((await scoreCard()).getByRole("tooltip").textContent).toBe(
+        "Scored on the metrics that were measured. Not measured: INP and TTFB.",
+      );
+    });
+
+    it("explains, behind its info icon, why there is no score", async () => {
+      const user = userEvent.setup();
+      renderKpis({ score: { ...NO_SCORE, missing_metrics: ["INP", "FCP", "TTFB"], weight_covered: 50 } });
+
+      await user.click(await screen.findByRole("button", { name: "About Real experience score" }));
+
+      expect((await scoreCard()).getByRole("tooltip").textContent).toBe(
+        "Too few metrics were measured to score. Not measured: INP, FCP and TTFB.",
+      );
+    });
+
+    it("asks for the score with the range, the filters and the comparison", async () => {
+      const api = renderKpis({ params: { ...params, page: "/pricing", location: "ES" } });
+
+      await screen.findByText("Real experience score", { selector: "span" });
+      await waitFor(() => expect(api.requestsTo("web_vitals_score")).toHaveLength(1));
+      const query = api.requestsTo("web_vitals_score")[0];
+      expect(query.get("page")).toBe("/pricing");
+      expect(query.get("location")).toBe("ES");
+      expect(query.get("include_previous_period")).toBe("true");
+      expect(query.get("compare")).toBe("previous_period");
+    });
+
+    it("is not a card that picks the chart", async () => {
+      renderKpis();
+
+      await card("Real experience score");
+      expect(screen.queryByRole("button", { name: /^Real experience score/ })).toBeNull();
+    });
+  });
+
   it("sets every figure in one row, from the visitors to the session duration and then the bounce rate", async () => {
     renderKpis();
 
     expect(await cardRows()).toEqual([
       ["Known visitors", "Anonymous visitors", "Sessions", "Pageviews", "Session duration", "Bounce rate"],
+      ["Real experience score"],
     ]);
   });
 
@@ -574,6 +697,7 @@ describe("Kpis", () => {
       installFakeApi({
         visitor_counts: [counts],
         engagement: [engagement],
+        web_vitals_score: [scoreRow],
         series: (query) => {
           const rows = query.get("grain") === "hour" ? rateHours : rateDays;
           return { sessions: days, bounce_rate: rows, avg_session: rows };
@@ -671,7 +795,7 @@ describe("Kpis", () => {
     });
 
     it.each(["Bounce rate", "Session duration"])("says %s is not available when the server sends no series for it", async (name) => {
-      installFakeApi({ visitor_counts: [counts], engagement: [engagement], series: { sessions: days } });
+      installFakeApi({ visitor_counts: [counts], engagement: [engagement], web_vitals_score: [scoreRow], series: { sessions: days } });
       render(<Kpis state={state} params={params} comparison={comparison} onChange={() => undefined} />);
       const user = userEvent.setup();
 
@@ -716,6 +840,7 @@ describe("Kpis", () => {
       installFakeApi({
         visitor_counts: [counts],
         engagement: [rows],
+        web_vitals_score: [scoreRow],
         series: { sessions: days, exit_rate: days, entry_rate: days, landing_share: landingDays },
       });
       render(
@@ -737,7 +862,7 @@ describe("Kpis", () => {
 
       expect(await cardRows()).toEqual([
         ["Known visitors", "Anonymous visitors", "Sessions", "Pageviews", "Session duration"],
-        ["Bounce rate", "Landing share", "Entry rate", "Exit rate"],
+        ["Bounce rate", "Landing share", "Entry rate", "Exit rate", "Real experience score"],
       ]);
     });
 
@@ -942,7 +1067,7 @@ describe("Kpis", () => {
   });
   describe("when the API fails", () => {
     it("says so beside the chart, keeps the cards, and Retry brings the series back", async () => {
-      installFakeApi({ visitor_counts: [counts], engagement: [engagement], series: days });
+      installFakeApi({ visitor_counts: [counts], engagement: [engagement], web_vitals_score: [scoreRow], series: days });
       failOnce("series", (query) => query.has("compare"));
       render(<Kpis state={state} params={params} comparison={comparison} onChange={() => undefined} />);
 
@@ -958,7 +1083,7 @@ describe("Kpis", () => {
     });
 
     it("moves focus to the chart panel when Retry is pressed, so it is not lost with the alert", async () => {
-      installFakeApi({ visitor_counts: [counts], engagement: [engagement], series: days });
+      installFakeApi({ visitor_counts: [counts], engagement: [engagement], web_vitals_score: [scoreRow], series: days });
       failOnce("series", (query) => query.has("compare"));
       render(<Kpis state={state} params={params} comparison={comparison} onChange={() => undefined} />);
 
@@ -969,7 +1094,7 @@ describe("Kpis", () => {
     });
 
     it("retries only the figures that failed", async () => {
-      const api = installFakeApi({ visitor_counts: [counts], engagement: [engagement], series: days });
+      const api = installFakeApi({ visitor_counts: [counts], engagement: [engagement], web_vitals_score: [scoreRow], series: days });
       failOnce("visitor_counts");
       render(<Kpis state={state} params={params} onChange={() => undefined} />);
 
@@ -980,7 +1105,7 @@ describe("Kpis", () => {
     });
 
     it("flags failing key figures instead of showing zeros quietly", async () => {
-      installFakeApi({ visitor_counts: [counts], engagement: [engagement], series: days });
+      installFakeApi({ visitor_counts: [counts], engagement: [engagement], web_vitals_score: [scoreRow], series: days });
       failOnce("visitor_counts");
       render(<Kpis state={state} params={params} onChange={() => undefined} />);
 
@@ -1011,7 +1136,7 @@ describe("Kpis", () => {
       series: ApiRow[] | MetricRows | ((query: URLSearchParams) => readonly ApiRow[] | MetricRows),
       props: { params?: Record<string, string>; comparison?: typeof comparison } = {},
     ) => {
-      const api = installFakeApi({ visitor_counts: [counts], engagement: [engagement], series });
+      const api = installFakeApi({ visitor_counts: [counts], engagement: [engagement], web_vitals_score: [scoreRow], series });
       const view = render(
         <Kpis state={state} params={props.params ?? params} comparison={props.comparison} onChange={() => undefined} />,
       );
