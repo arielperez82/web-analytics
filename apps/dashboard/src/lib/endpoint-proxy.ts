@@ -92,6 +92,7 @@ const FORWARDED_PARAMS: readonly string[] = [
   "pages_per_step",
   "dimension",
   "grain",
+  "min_measurements",
 ];
 
 export type ProxyDeps = {
@@ -174,7 +175,9 @@ const pagingError = (query: URLSearchParams): string | undefined => {
   const dimension = query.get("dimension");
   if (dimension !== null && !/^[a-z]{1,20}$/.test(dimension)) return "Invalid dimension";
   const grain = query.get("grain");
-  return grain !== null && grain !== "day" && grain !== "hour" ? "Invalid grain" : undefined;
+  if (grain !== null && grain !== "day" && grain !== "hour") return "Invalid grain";
+  const minimum = query.get("min_measurements");
+  return minimum !== null && !isWholeNumber(minimum, 4) ? "Invalid min_measurements" : undefined;
 };
 
 const pipeUrl = (host: string, name: string, qs: string): string =>
