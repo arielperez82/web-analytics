@@ -381,7 +381,7 @@ for (const width of [1280, 1920]) {
         'Landing share',
         'Entry rate',
         'Exit rate',
-        'Real experience score',
+        'Speed score',
       ],
     ]);
     expect(rows[1]?.map(card => card.x)).toEqual(rows[0]?.map(card => card.x));

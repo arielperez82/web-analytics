@@ -796,7 +796,7 @@ describe("proxyEndpoint", () => {
     expect(calls).toHaveLength(0);
   });
 
-  describe("the real experience score", () => {
+  describe("the speed score", () => {
     const SCORE_ENDPOINTS = [
       "web_vitals_score",
       "web_vitals_score_metrics",

@@ -28,7 +28,7 @@ import {
 } from "@/lib/format";
 import { effectiveGrain, hourAvailable, hourBucket, isExactWindow } from "@/lib/grain";
 import { PAGE_TRENDS } from "@/lib/metrics";
-import { readScore } from "@/lib/real-experience-score";
+import { readScore } from "@/lib/speed-score";
 import type { ComparisonParams, QueryParams } from "@/lib/use-dashboard-state";
 import { useEndpoint } from "@/lib/use-endpoint";
 import { type Trend, type TrendPoint, useSeries } from "@/lib/use-series";
@@ -166,7 +166,7 @@ export const Kpis = ({
     if (engagementFeed.error !== undefined) engagementFeed.retry();
     if (scoreFeed.error !== undefined) scoreFeed.retry();
   };
-  const scoreCard = <ScoreCard label="Real experience score" row={score} against={comparison?.compare} />;
+  const scoreCard = <ScoreCard label="Speed score" row={score} against={comparison?.compare} />;
   const grain = effectiveGrain({ grain: state.grain, params });
   const hourly = grain === "hour";
   const bucket = hourBucket(params) ?? 1;

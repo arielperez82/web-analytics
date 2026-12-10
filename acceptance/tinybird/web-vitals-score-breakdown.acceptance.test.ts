@@ -54,7 +54,7 @@ const measurements = (
   );
 
 describe.concurrent(
-  'real experience score by route, page, device, browser and country',
+  'speed score by route, page, device, browser and country',
   () => {
     const env = inject('tinybird');
     const breakdown = (

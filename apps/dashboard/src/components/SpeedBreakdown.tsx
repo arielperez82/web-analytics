@@ -2,7 +2,7 @@
 
 import { Badge } from "@/ds/Badge";
 import { formatNumber } from "@/lib/format";
-import { bandTone, bandWord, readBreakdown } from "@/lib/real-experience-score";
+import { bandTone, bandWord, readBreakdown } from "@/lib/speed-score";
 import { useEndpoint } from "@/lib/use-endpoint";
 
 import { fmt, Panel, Status } from "./ui";

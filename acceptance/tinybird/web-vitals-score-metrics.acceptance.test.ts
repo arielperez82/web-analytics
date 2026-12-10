@@ -45,7 +45,7 @@ const lcp = (
     ...extra,
   });
 
-describe.concurrent('real experience score per metric', () => {
+describe.concurrent('speed score per metric', () => {
   const env = inject('tinybird');
   const metrics = (
     scope: Scope,

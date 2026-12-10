@@ -52,7 +52,7 @@ const noonDaysAgo = (days: number): Date => {
   return new Date(today.getTime() - days * ONE_DAY_MS);
 };
 
-describe.concurrent('real experience score over time', () => {
+describe.concurrent('speed score over time', () => {
   const env = inject('tinybird');
   const series = (
     scope: Scope,
