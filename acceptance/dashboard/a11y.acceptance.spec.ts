@@ -7,6 +7,7 @@ test('a skip link is the first stop, appears on focus and jumps past the sidebar
 }) => {
   await stubApi(page, {});
   await signIn(page);
+  await expect(page.getByRole('main')).toBeVisible();
 
   await page.keyboard.press('Tab');
   const skip = page.getByRole('link', { name: 'Skip to main content' });
