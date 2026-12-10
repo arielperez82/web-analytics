@@ -534,4 +534,28 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
 
     expect(Number(rows[0]?.sessions)).toBe(1);
   });
+
+  it('passes on the score breakdown refusing a dimension it does not know as a 400 the screen can show', async () => {
+    const scope = createScope();
+
+    const result = await proxyEndpoint(
+      {
+        name: 'web_vitals_score_breakdown',
+        authenticated: true,
+        query: new URLSearchParams({
+          tenant_id: scope.tenantId,
+          days: '1',
+          dimension: 'planet',
+        }),
+      },
+      { tinybird: env, fetch: (url, init) => fetch(url, init) }
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: {
+        error: 'dimension must be one of route, page, device, browser, country',
+      },
+    });
+  });
 });

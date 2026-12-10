@@ -796,6 +796,52 @@ describe("proxyEndpoint", () => {
     expect(calls).toHaveLength(0);
   });
 
+  describe("the real experience score", () => {
+    const SCORE_ENDPOINTS = [
+      "web_vitals_score",
+      "web_vitals_score_metrics",
+      "web_vitals_score_breakdown",
+      "web_vitals_score_series",
+    ];
+
+    it("serves its endpoints", async () => {
+      const { deps } = createFakeDeps();
+      for (const name of SCORE_ENDPOINTS) expect((await proxyEndpoint(request(name), deps)).status).toBe(200);
+    });
+
+    it("forwards the dimension of the breakdown and the grain of the series", async () => {
+      const { deps, calls } = createFakeDeps();
+      await proxyEndpoint(request("web_vitals_score_breakdown", "dimension=country&limit=5&sort_order=asc"), deps);
+      await proxyEndpoint(request("web_vitals_score_series", "grain=hour"), deps);
+      expect(calls.map((call) => call.url)).toEqual([
+        "http://tb.test/v0/pipes/web_vitals_score_breakdown.json?tenant_id=acme&sort_order=asc&limit=5&dimension=country",
+        "http://tb.test/v0/pipes/web_vitals_score_series.json?tenant_id=acme&grain=hour",
+      ]);
+    });
+
+    it("rejects a malformed dimension or grain, never calling Tinybird", async () => {
+      const { deps, calls } = createFakeDeps();
+      for (const query of ["dimension=a;b", "dimension=", "dimension=waytoolongadimensionname", "grain=week", "grain="])
+        expect((await proxyEndpoint(request("web_vitals_score_breakdown", query), deps)).status).toBe(400);
+      expect(calls).toHaveLength(0);
+    });
+
+    it("passes on the pipe's refusal of a dimension it does not know", async () => {
+      expect(
+        await proxyEndpoint(
+          request("web_vitals_score_breakdown", "dimension=planet"),
+          createFakeDeps({
+            fetch: async () =>
+              new Response(
+                JSON.stringify({ error: "dimension must be one of route, page, device, browser, country" }),
+                { status: 400 },
+              ),
+          }).deps,
+        ),
+      ).toEqual({ status: 400, body: { error: "dimension must be one of route, page, device, browser, country" } });
+    });
+  });
+
   describe("conversion paths", () => {
     it("allows them and forwards the goal, the depth, the paging and the comparison", async () => {
       const { deps, calls } = createFakeDeps();
