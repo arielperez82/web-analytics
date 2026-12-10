@@ -10,6 +10,8 @@ type KpiCardProps = {
   readonly trend?: ReactNode;
   readonly selected?: boolean;
   readonly onSelect?: () => void;
+  readonly tone?: "good" | "warn" | "bad";
+  readonly toneWord?: string;
 };
 
 const useClickTip = () => {
@@ -44,7 +46,7 @@ const InfoIcon = () => (
   </svg>
 );
 
-export const KpiCard = ({ label, value, delta, tips = [], trend, selected, onSelect }: KpiCardProps) => {
+export const KpiCard = ({ label, value, delta, tips = [], trend, selected, onSelect, tone, toneWord }: KpiCardProps) => {
   const base = useId();
   const ids = { label: `${base}-label`, value: `${base}-value`, delta: `${base}-delta`, tip: `${base}-tip` };
   const { open, icon, tip, toggle } = useClickTip();
@@ -77,7 +79,10 @@ export const KpiCard = ({ label, value, delta, tips = [], trend, selected, onSel
   ) : null;
   const figures = (
     <>
-      <strong id={ids.value}>{value}</strong>
+      <strong id={ids.value} data-tone={tone}>
+        {value}
+        {toneWord === undefined ? null : <span className="ds-sr"> {toneWord}</span>}
+      </strong>
       {delta === undefined ? null : (
         <span id={ids.delta} className="delta">
           {delta}
