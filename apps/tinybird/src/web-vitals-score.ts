@@ -1,5 +1,6 @@
 import { defineEndpoint, node, p, t, type InferOutputRow, type InferParams } from "@tinybirdco/sdk";
 import { crossFilterParams } from "./cross-filters";
+import { pageLimitSql } from "./paging";
 import { sessionFilterParams } from "./session-filters";
 import { tzParam } from "./time-zone";
 import { tenantParam } from "./tenant";
@@ -9,6 +10,7 @@ import {
   COMPARING,
   comparisonParams,
   currentRangeSql,
+  MIN_MEASUREMENTS_SQL,
   previousWindowRangeSql,
   vitalsCompareWindowNode,
   vitalsScopeSql,
@@ -344,3 +346,132 @@ export const webVitalsScore = defineEndpoint("web_vitals_score", {
 
 export type WebVitalsScoreParams = InferParams<typeof webVitalsScore>;
 export type WebVitalsScoreOutput = InferOutputRow<typeof webVitalsScore>;
+
+const DIMENSIONS = ["route", "page", "device", "browser", "country"] as const;
+
+const dimensionGuardSql = `{% if defined(dimension) and dimension not in ${JSON.stringify(DIMENSIONS).replaceAll('"', "'")} %} {{ custom_error({'error': 'dimension must be one of ${DIMENSIONS.join(", ")}'}) }} {% end %}`;
+
+const dimensionSql = `{% if defined(dimension) and dimension == 'page' %} pathname
+            {% elif defined(dimension) and dimension == 'device' %} device
+            {% elif defined(dimension) and dimension == 'browser' %} browser
+            {% elif defined(dimension) and dimension == 'country' %} location
+            {% else %} route {% end %}`;
+
+export const webVitalsScoreBreakdown = defineEndpoint("web_vitals_score_breakdown", {
+  description: `The Real Experience Score of each route, page, device, browser or country (dimension), worst first (sort_order=desc for best first). A metric counts for a row only with at least min_measurements measurements of it in the row, so a row can be left out, or listed last with a null score when too little of the weight was measured. measurements counts the vital measurements of the metrics that counted. ${SCORE_NOTE}`,
+  tokens: [{ token: dashboardToken, scope: "READ" }],
+  nodes: [
+    vitalsCompareWindowNode(),
+    node({
+      name: "scoped_values",
+      sql: `
+        ${dimensionGuardSql}
+        SELECT
+            metric_name,
+            value,
+            ${FORM_FACTOR_SQL} AS form_factor,
+            ${dimensionSql} AS label
+        FROM web_vitals_events
+        WHERE ${currentRangeSql}
+${vitalsScopeSql(currentRangeSql)}
+      `,
+    }),
+    node({
+      name: "scored_classes",
+      description: "Each metric of each label and device class on that class's curve, kept when the label has enough measurements of the metric",
+      sql: `
+        SELECT
+            label,
+            metric_name,
+            form_factor,
+            n,
+            ${logNormalScoreSql("p75")} AS score
+        FROM (
+            SELECT
+                label,
+                metric_name,
+                form_factor,
+                count() AS n,
+                quantile(0.75)(value) AS p75,
+                sum(count()) OVER (PARTITION BY label, metric_name) AS metric_n
+            FROM scoped_values
+            WHERE label != ''
+            GROUP BY label, metric_name, form_factor
+        )
+        WHERE metric_n >= ${MIN_MEASUREMENTS_SQL}
+      `,
+    }),
+    node({
+      name: "metric_scores",
+      sql: `
+        SELECT
+            label,
+            metric_name,
+            toUInt8(${byMetricSql((scored) => scored.weight)}) AS weight,
+            sum(score * n) / sum(n) AS score,
+            sum(n) AS metric_measurements
+        FROM scored_classes
+        GROUP BY label, metric_name
+      `,
+    }),
+    node({
+      name: "coverage",
+      sql: `
+        SELECT
+            label,
+            sum(weight) AS weight_covered,
+            sum(weight * score) / weight_covered AS exact,
+            groupArray(metric_name) AS measured,
+            sum(metric_measurements) AS measurements
+        FROM metric_scores
+        GROUP BY label
+      `,
+    }),
+    node({
+      name: "endpoint",
+      sql: `
+        SELECT
+            label,
+            ${coveredScoreSql("exact", "weight_covered")} AS score,
+            ${bandSql("score")} AS band,
+            toUInt16(weight_covered) AS weight_covered,
+            arrayFilter(metric -> NOT has(measured, metric), ${METRIC_LIST_SQL}) AS missing_metrics,
+            measurements
+        FROM coverage
+        ORDER BY
+            isNull(score) ASC,
+            {% if defined(sort_order) and sort_order == 'desc' %} score DESC {% else %} score ASC {% end %},
+            measurements DESC,
+            label ASC
+        ${pageLimitSql(10)}
+      `,
+    }),
+  ],
+  params: {
+    ...crossFilterParams,
+    ...sessionFilterParams,
+    ...tzParam,
+    ...windowParams,
+    days: p.int32().optional(1).describe("Number of days to analyze"),
+    date_from: p.date().optional().describe("Start date; with date_to it replaces days"),
+    date_to: p.date().optional().describe("End date; with date_from it replaces days"),
+    tenant_id: tenantParam,
+    domain: p.string().optional().describe("Domain to filter"),
+    dimension: p.string().optional().describe(`What to break the score down by: ${DIMENSIONS.join(", ")}; route when missing`),
+    min_measurements: p.int32().optional(3).describe("Fewest measurements of a metric for it to count in a row"),
+    sort_order: p.string().optional().describe("'asc' for worst first (default), 'desc' for best first"),
+    skip: p.int32().optional(0).describe("Skip for pagination"),
+    limit: p.int32().optional(10).describe("Limit for pagination"),
+  },
+  output: {
+    label: t.string(),
+    score: t.uint8().nullable(),
+    band: t.string().nullable(),
+    weight_covered: t.uint16(),
+    missing_metrics: t.array(t.string()),
+    measurements: t.uint64(),
+  },
+});
+
+export type WebVitalsScoreBreakdownParams = InferParams<typeof webVitalsScoreBreakdown>;
+export type WebVitalsScoreBreakdownOutput = InferOutputRow<typeof webVitalsScoreBreakdown>;
