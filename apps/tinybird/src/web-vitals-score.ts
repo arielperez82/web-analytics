@@ -221,6 +221,7 @@ export const webVitalsScoreMetrics = defineEndpoint("web_vitals_score_metrics", 
             form_factor,
             metric_name,
             weight,
+            if(metric_name = 'CLS', 'score', 'ms') AS units,
             n_current AS measurements,
             round(p75_current, 4) AS p75,
             toUInt8(round(score_current * 100)) AS score,
@@ -243,6 +244,7 @@ export const webVitalsScoreMetrics = defineEndpoint("web_vitals_score_metrics", 
     form_factor: t.string(),
     metric_name: t.string(),
     weight: t.uint8(),
+    units: t.string(),
     measurements: t.uint64(),
     p75: t.float64(),
     score: t.uint8(),
@@ -484,11 +486,11 @@ export const webVitalsScoreBreakdown = defineEndpoint("web_vitals_score_breakdow
 export type WebVitalsScoreBreakdownParams = InferParams<typeof webVitalsScoreBreakdown>;
 export type WebVitalsScoreBreakdownOutput = InferOutputRow<typeof webVitalsScoreBreakdown>;
 
-const bucketSql = `{% if defined(grain) and grain == 'hour' %} formatDateTime(toStartOfHour(timestamp, ${tzSql}), '%Y-%m-%d %H:00', ${tzSql})
+const bucketSql = `{% if defined(grain) and grain == 'hour' %} formatDateTime(toStartOfHour(timestamp, ${tzSql}), '%Y-%m-%d %H:00:00', ${tzSql})
             {% else %} toString(toDate(timestamp, ${tzSql})) {% end %}`;
 
 export const webVitalsScoreSeries = defineEndpoint("web_vitals_score_series", {
-  description: `The Real Experience Score of each day (grain=day, default) or hour (grain=hour), oldest first, labelled YYYY-MM-DD or YYYY-MM-DD HH:00 in tz. Buckets without any counted metric are not listed; a listed bucket with too little of the weight has a null score. A metric counts in a bucket only with at least min_measurements measurements of it there. ${SCORE_NOTE}`,
+  description: `The Real Experience Score of each day (grain=day, default) or hour (grain=hour), oldest first, labelled YYYY-MM-DD or YYYY-MM-DD HH:00:00 in tz. Buckets without any counted metric are not listed; a listed bucket with too little of the weight has a null score. A metric counts in a bucket only with at least min_measurements measurements of it there. ${SCORE_NOTE}`,
   tokens: [{ token: dashboardToken, scope: "READ" }],
   nodes: [
     ...labelledScoreNodes({ labelSql: bucketSql }),

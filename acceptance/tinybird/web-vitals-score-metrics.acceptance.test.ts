@@ -14,6 +14,7 @@ type MetricRow = {
   p75: number;
   score: number;
   weight: number;
+  units: string;
   measurements: number;
   good_percent: number;
   needs_improvement_percent: number;
@@ -95,6 +96,24 @@ describe.concurrent('real experience score per metric', () => {
 
     expect(of(rows, 'all', 'LCP')?.weight).toBe(25);
     expect(of(rows, 'all', 'INP')?.weight).toBe(30);
+  });
+
+  it('names the unit of each metric', async () => {
+    const scope = createScope();
+    await ingestEvents(env, [
+      lcp(scope, 2500),
+      createWebVitalEvent({
+        ...scope,
+        name: 'CLS',
+        value: 0.1,
+        pathname: '/home',
+      }),
+    ]);
+
+    const rows = await metrics(scope);
+
+    expect(of(rows, 'all', 'LCP')?.units).toBe('ms');
+    expect(of(rows, 'all', 'CLS')?.units).toBe('score');
   });
 
   it('reads the p75 of all visitors, and of each device class, separately', async () => {

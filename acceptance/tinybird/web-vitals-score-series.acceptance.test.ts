@@ -115,7 +115,7 @@ describe.concurrent('real experience score over time', () => {
 
     expect(rows.map(row => row.score)).toEqual([90, 50]);
     expect(rows[0].label).toBe(
-      `${start.toISOString().slice(0, 13).replace('T', ' ')}:00`
+      `${start.toISOString().slice(0, 13).replace('T', ' ')}:00:00`
     );
   });
 
