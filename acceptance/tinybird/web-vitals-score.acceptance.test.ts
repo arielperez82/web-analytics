@@ -258,3 +258,107 @@ describe.concurrent('real experience score', () => {
     expect(overall(await scoreOf(scope, { page: '/slow' }))?.score).toBe(50);
   });
 });
+
+const ONE_MINUTE_MS = 60 * 1000;
+const ONE_HOUR_MS = 60 * ONE_MINUTE_MS;
+
+const instantOf = (date: Date): string => `${date.toISOString().slice(0, 19)}Z`;
+
+const twoHourWindow = () => {
+  const end = new Date(
+    Math.floor(Date.now() / ONE_HOUR_MS) * ONE_HOUR_MS - ONE_HOUR_MS
+  );
+  const start = new Date(end.getTime() - 2 * ONE_HOUR_MS);
+  const before = new Date(start.getTime() - 2 * ONE_HOUR_MS);
+  const inside = (from: Date) => new Date(from.getTime() + 31 * ONE_MINUTE_MS);
+  return {
+    params: {
+      from_at: instantOf(start),
+      to_at: instantOf(end),
+      compare_from_at: instantOf(before),
+      compare_to_at: instantOf(start),
+      include_previous_period: 'true',
+    },
+    duringIt: inside(start),
+    justBeforeIt: inside(before),
+  };
+};
+
+describe.concurrent('real experience score against the period before', () => {
+  const env = inject('tinybird');
+  const compared = (scope: Scope, params: Record<string, number | string>) =>
+    waitForPipeRows<ScoreRow>(env, 'web_vitals_score', {
+      tenant_id: scope.tenantId,
+      domain: scope.domain,
+      ...params,
+    });
+
+  it('gives the previous score and the change in points', async () => {
+    const scope = createScope();
+    const window = twoHourWindow();
+    await ingestEvents(env, [
+      ...measurements(scope, AT_P10, { now: window.duringIt }),
+      ...measurements(scope, AT_MEDIAN, { now: window.justBeforeIt }),
+    ]);
+
+    const rows = await compared(scope, window.params);
+
+    expect(rows.find(row => row.form_factor === 'all')).toEqual(
+      expect.objectContaining({
+        score: 90,
+        previous_score: 50,
+        score_change: 40,
+      })
+    );
+  });
+
+  it('has a negative change when the score fell', async () => {
+    const scope = createScope();
+    const window = twoHourWindow();
+    await ingestEvents(env, [
+      ...measurements(scope, AT_MEDIAN, { now: window.duringIt }),
+      ...measurements(scope, AT_P10, { now: window.justBeforeIt }),
+    ]);
+
+    const rows = await compared(scope, window.params);
+
+    expect(rows.find(row => row.form_factor === 'all')?.score_change).toBe(-40);
+  });
+
+  it('has no previous score and no change when the period before had no measurements', async () => {
+    const scope = createScope();
+    const window = twoHourWindow();
+    await ingestEvents(
+      env,
+      measurements(scope, AT_P10, { now: window.duringIt })
+    );
+
+    const rows = await compared(scope, window.params);
+
+    expect(rows.find(row => row.form_factor === 'all')).toEqual(
+      expect.objectContaining({
+        score: 90,
+        previous_score: null,
+        score_change: null,
+      })
+    );
+  });
+
+  it('has no previous score without asking to compare', async () => {
+    const scope = createScope();
+    const window = twoHourWindow();
+    await ingestEvents(env, [
+      ...measurements(scope, AT_P10, { now: window.duringIt }),
+      ...measurements(scope, AT_MEDIAN, { now: window.justBeforeIt }),
+    ]);
+
+    const rows = await compared(scope, {
+      ...window.params,
+      include_previous_period: 'false',
+    });
+
+    expect(rows.find(row => row.form_factor === 'all')).toEqual(
+      expect.objectContaining({ score: 90, previous_score: null })
+    );
+  });
+});
