@@ -258,4 +258,89 @@ export const webVitalsScoreMetrics = defineEndpoint("web_vitals_score_metrics", 
 export type WebVitalsScoreMetricsParams = InferParams<typeof webVitalsScoreMetrics>;
 export type WebVitalsScoreMetricsOutput = InferOutputRow<typeof webVitalsScoreMetrics>;
 
-export { METRIC_LIST_SQL };
+const nullable = (type: string): string => `CAST(NULL AS Nullable(${type}))`;
+
+const bandSql = (score: string): string =>
+  `if(isNull(${score}), ${nullable("String")}, multiIf(${score} >= ${String(GOOD_FROM)}, 'good', ${score} >= ${String(NEEDS_IMPROVEMENT_FROM)}, 'needs_improvement', 'poor'))`;
+
+const coveredScoreSql = (exact: string, covered: string): string =>
+  `if(${covered} >= ${String(MIN_WEIGHT_COVERED)}, toUInt8(round(${exact} * 100)), NULL)`;
+
+export const webVitalsScore = defineEndpoint("web_vitals_score", {
+  description: `The Real Experience Score (0 to 100) from real visitors' web vitals: one row for all visitors and one each for mobile and desktop visitors that have measurements. With include_previous_period=true also previous_score and score_change in points; null when either window has no score. Always answers an all row, with a null score and every metric in missing_metrics when nothing was measured. ${SCORE_NOTE}`,
+  tokens: [{ token: dashboardToken, scope: "READ" }],
+  nodes: [
+    ...scoreInputNodes(),
+    node({
+      name: "coverage",
+      description: "The weight measured and the weighted mean of the measured metrics' scores, for each device class and for all, in both windows",
+      sql: `
+        SELECT
+            form_factor,
+            sumIf(weight, n_current > 0) AS weight_covered,
+            sumIf(weight * score_current, n_current > 0) / greatest(weight_covered, 1) AS exact_current,
+            groupArrayIf(metric_name, n_current > 0) AS measured,
+            sum(n_current) AS measurements,
+            sumIf(weight, n_previous > 0) AS weight_covered_previous,
+            sumIf(weight * score_previous, n_previous > 0) / greatest(weight_covered_previous, 1) AS exact_previous
+        FROM scored_metrics
+        GROUP BY form_factor
+        HAVING measurements > 0
+      `,
+    }),
+    node({
+      name: "scored",
+      sql: `
+        SELECT
+            form_factor,
+            ${coveredScoreSql("exact_current", "weight_covered")} AS score,
+            ${coveredScoreSql("exact_previous", "weight_covered_previous")} AS previous_score,
+            toUInt16(weight_covered) AS weight_covered,
+            arrayFilter(metric -> NOT has(measured, metric), ${METRIC_LIST_SQL}) AS missing_metrics,
+            measurements
+        FROM coverage
+      `,
+    }),
+    node({
+      name: "endpoint",
+      sql: `
+        SELECT
+            form_factor,
+            score,
+            ${bandSql("score")} AS band,
+            previous_score,
+            if(isNotNull(score) AND isNotNull(previous_score), toInt16(score) - toInt16(previous_score), NULL) AS score_change,
+            weight_covered,
+            missing_metrics,
+            measurements
+        FROM scored
+        UNION ALL
+        SELECT
+            'all' AS form_factor,
+            ${nullable("UInt8")} AS score,
+            ${nullable("String")} AS band,
+            ${nullable("UInt8")} AS previous_score,
+            ${nullable("Int16")} AS score_change,
+            toUInt16(0) AS weight_covered,
+            ${METRIC_LIST_SQL} AS missing_metrics,
+            toUInt64(0) AS measurements
+        WHERE (SELECT count() FROM scored) = 0
+        ORDER BY form_factor ASC
+      `,
+    }),
+  ],
+  params: scoreParams,
+  output: {
+    form_factor: t.string(),
+    score: t.uint8().nullable(),
+    band: t.string().nullable(),
+    previous_score: t.uint8().nullable(),
+    score_change: t.int16().nullable(),
+    weight_covered: t.uint16(),
+    missing_metrics: t.array(t.string()),
+    measurements: t.uint64(),
+  },
+});
+
+export type WebVitalsScoreParams = InferParams<typeof webVitalsScore>;
+export type WebVitalsScoreOutput = InferOutputRow<typeof webVitalsScore>;
