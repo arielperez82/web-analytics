@@ -47,9 +47,21 @@ const locations: readonly ApiRow[] = [
   { location: 'FR', sessions: 8, hits: 11, bar_percent: 41 },
 ];
 
+const realExperienceScore = {
+  form_factor: 'all',
+  score: 72,
+  band: 'needs_improvement',
+  previous_score: 68,
+  score_change: 4,
+  weight_covered: 100,
+  missing_metrics: [],
+  measurements: 120,
+};
+
 const routes = {
   visitor_counts: [counts],
   engagement: [engagement],
+  web_vitals_score: [realExperienceScore],
   series: (query: URLSearchParams): readonly ApiRow[] =>
     query.get('grain') === 'hour'
       ? [
@@ -259,11 +271,11 @@ for (const width of [1280, 375]) {
     const cards = page
       .getByRole('group', { name: 'Key figures' })
       .locator('.kpi');
-    await expect(cards).toHaveCount(6);
+    await expect(cards).toHaveCount(7);
     await expect(cards.first()).toContainText('+20% (+20)');
 
     const placements = await Promise.all(
-      Array.from({ length: 6 }, async (_, index) => {
+      Array.from({ length: 7 }, async (_, index) => {
         const card = cards.nth(index);
         const edge = await card.locator('.kpi-label').boundingBox();
         const value = await card.locator('strong').boundingBox();
@@ -289,7 +301,7 @@ for (const width of [1280, 375]) {
 }
 
 for (const width of [1280, 1920]) {
-  test(`at ${String(width)}px the key figures sit in one row, from the visitors to the session duration and then the bounce rate`, async ({
+  test(`at ${String(width)}px the key figures sit in one row, from the visitors to the session duration and then the bounce rate, with the real experience score in the row below`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -308,6 +320,7 @@ for (const width of [1280, 1920]) {
         'Session duration',
         'Bounce rate',
       ],
+      ['Real experience score'],
     ]);
   });
 }
@@ -421,8 +434,9 @@ test('speed insights apply the same filters as the overview', async ({
 }) => {
   const api = await stubApi(page, {
     ...routes,
-    web_vitals_current: [],
-    web_vitals_routes: [],
+    web_vitals_score_metrics: [],
+    web_vitals_score_series: [],
+    web_vitals_score_breakdown: [],
   });
   await signIn(page);
 
@@ -432,7 +446,7 @@ test('speed insights apply the same filters as the overview', async ({
     page.getByRole('link', { name: 'Speed Insights' })
   ).toHaveAttribute('aria-current', 'page');
   await expect
-    .poll(() => api.requestsTo('web_vitals_current').at(-1)?.get('device'))
+    .poll(() => api.requestsTo('web_vitals_score').at(-1)?.get('device'))
     .toBe('mobile-ios');
   await expect(page.getByText('Device: mobile-ios ×')).not.toHaveClass(
     /inactive/
