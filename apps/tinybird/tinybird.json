@@ -6,7 +6,8 @@
     "src/pipes.ts",
     "src/materializations.ts",
     "src/tokens.ts",
-    "src/web-vitals.ts"
+    "src/web-vitals.ts",
+    "src/web-vitals-score.ts"
   ],
   "token": "${TINYBIRD_TOKEN}",
   "baseUrl": "${TINYBIRD_HOST}",

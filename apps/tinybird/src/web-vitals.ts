@@ -27,16 +27,16 @@ import {
   windowParams,
 } from "./window";
 
-const COMPARING = `defined(include_previous_period) and include_previous_period == 'true'`;
+export const COMPARING = `defined(include_previous_period) and include_previous_period == 'true'`;
 
-const DAYS_SQL = `{{Int32(days, 1, description="Number of days to analyze")}}`;
+export const DAYS_SQL = `{{Int32(days, 1, description="Number of days to analyze")}}`;
 
 /**
  * The comparison window of a vitals request: the one the request names, as long as the current one
  * (compare_from_at with compare_to_at, or compare_from with compare_to). Comparing without both ends
  * is refused. Without comparing, the equal-length period just before the current one stands in.
  */
-const vitalsCompareWindowNode = () =>
+export const vitalsCompareWindowNode = () =>
   node({
     name: "compare_window",
     description: "The current window and the one it is compared with",
@@ -64,20 +64,20 @@ const vitalsCompareWindowNode = () =>
   });
 
 /** The window the request asks for, read from compare_window so a range that ends before it starts is refused there. */
-const currentRangeSql = `{% if defined(from_at) or (defined(date_from) and defined(date_to)) %}
+export const currentRangeSql = `{% if defined(from_at) or (defined(date_from) and defined(date_to)) %}
                 timestamp >= (SELECT current_start_at FROM compare_window)
                 AND timestamp < (SELECT current_end_at FROM compare_window)
             {% else %}
                 timestamp >= now() - interval ${DAYS_SQL} day
             {% end %}`;
 
-const previousWindowRangeSql = `timestamp >= (SELECT previous_start_at FROM compare_window)
+export const previousWindowRangeSql = `timestamp >= (SELECT previous_start_at FROM compare_window)
             AND timestamp < (SELECT previous_end_at FROM compare_window)`;
 
 /** The cross filters, with a page in context the vitals measured on it, and the sessions that arrived the way asked within the window. */
 const vitalsFiltersSql = (window: string): string => `${crossFilters}${pageViewsFilterSql}${acquisitionFilterSql([window])}`;
 
-const vitalsScopeSql = (window: string): string => `${tenantScopeSql}
+export const vitalsScopeSql = (window: string): string => `${tenantScopeSql}
             {% if defined(domain) %}
             AND domain = ${domainParamSql("Domain to filter")}
             {% end %}${vitalsFiltersSql(window)}`;
@@ -89,7 +89,7 @@ const routeScopeSql = (window: string): string => `${vitalsScopeSql(window)}
 
 const MIN_MEASUREMENTS_SQL = `{{Int32(min_measurements, 3, description="Fewest measurements a route or page needs to be listed")}}`;
 
-const comparisonParams = {
+export const comparisonParams = {
   include_previous_period: p
     .string()
     .optional()
