@@ -45,6 +45,9 @@ describe.concurrent('web_vitals_events pipe', () => {
     { name: 'LCP', value: 4001, category: 'poor', status: 'Poor' },
     { name: 'CLS', value: 0.25, category: 'good', status: 'Good' },
     { name: 'INP', value: 200, category: 'excellent', status: 'Excellent' },
+    { name: 'TTFB', value: 800, category: 'excellent', status: 'Excellent' },
+    { name: 'TTFB', value: 1800, category: 'good', status: 'Good' },
+    { name: 'TTFB', value: 1801, category: 'poor', status: 'Poor' },
   ] as const)(
     'classifies $name at $value as $category',
     async ({ name, value, category, status }) => {
