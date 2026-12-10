@@ -121,9 +121,9 @@ export const webVitalsEvents = defineEndpoint("web_vitals_events", {
                    'Largest Contentful Paint - measures loading performance of the largest content element' as description,
                    'Excellent: ≤2500ms, Good: ≤4000ms, Poor: >4000ms' as thresholds_text
             UNION ALL
-            SELECT 'TTFB' as metric_name, 500 as excellent_threshold, 1000 as good_threshold, 'ms' as units,
+            SELECT 'TTFB' as metric_name, 800 as excellent_threshold, 1800 as good_threshold, 'ms' as units,
                    'Time to First Byte - measures server response time and network latency' as description,
-                   'Excellent: ≤500ms, Good: ≤1000ms, Poor: >1000ms' as thresholds_text
+                   'Excellent: ≤800ms, Good: ≤1800ms, Poor: >1800ms' as thresholds_text
             UNION ALL
             SELECT 'FCP' as metric_name, 1800 as excellent_threshold, 3000 as good_threshold, 'ms' as units,
                    'First Contentful Paint - measures time until first content appears on screen' as description,
@@ -336,8 +336,8 @@ ${vitalsScopeSql(currentRangeSql)}
             CASE
                 WHEN metric_name = 'LCP' AND avg_value <= 2500 THEN 100
                 WHEN metric_name = 'LCP' AND avg_value <= 4000 THEN 75
-                WHEN metric_name = 'TTFB' AND avg_value <= 500 THEN 100
-                WHEN metric_name = 'TTFB' AND avg_value <= 1000 THEN 75
+                WHEN metric_name = 'TTFB' AND avg_value <= 800 THEN 100
+                WHEN metric_name = 'TTFB' AND avg_value <= 1800 THEN 75
                 WHEN metric_name = 'FCP' AND avg_value <= 1800 THEN 100
                 WHEN metric_name = 'FCP' AND avg_value <= 3000 THEN 75
                 WHEN metric_name = 'INP' AND avg_value <= 200 THEN 100
@@ -349,8 +349,8 @@ ${vitalsScopeSql(currentRangeSql)}
             CASE
                 WHEN metric_name = 'LCP' AND avg_value <= 2500 THEN 'Excellent'
                 WHEN metric_name = 'LCP' AND avg_value <= 4000 THEN 'Good'
-                WHEN metric_name = 'TTFB' AND avg_value <= 500 THEN 'Excellent'
-                WHEN metric_name = 'TTFB' AND avg_value <= 1000 THEN 'Good'
+                WHEN metric_name = 'TTFB' AND avg_value <= 800 THEN 'Excellent'
+                WHEN metric_name = 'TTFB' AND avg_value <= 1800 THEN 'Good'
                 WHEN metric_name = 'FCP' AND avg_value <= 1800 THEN 'Excellent'
                 WHEN metric_name = 'FCP' AND avg_value <= 3000 THEN 'Good'
                 WHEN metric_name = 'INP' AND avg_value <= 200 THEN 'Excellent'

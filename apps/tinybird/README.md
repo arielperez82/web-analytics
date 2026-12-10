@@ -150,7 +150,7 @@ The `web_vitals_score*` endpoints score real visitors' web vitals from 0 to 100;
 - INP is 200/500, from Lighthouse's `interaction-to-next-paint` audit, which Lighthouse itself weights 0.
 - The curve is `getLogNormalScore` in Lighthouse's `shared/statistics.js`.
 - TTFB is not scored by Lighthouse: web.dev's 800/1800 ms stand in for p10 and median, a stand-in, not a Lighthouse value.
-- `web_vitals_current` and `web_vitals_events` still classify TTFB with 500/1000 ms, which does not match.
+- `web_vitals_current` and `web_vitals_events` classify TTFB with the same 800/1800 ms.
 - Weights: INP 30 (standing in for Total Blocking Time), LCP 25, CLS 25, FCP 10, TTFB 10 (standing in for Speed Index).
 - The metrics measured are combined by weight, renormalised over those measured.
 - With less than 60 of the 100 weight measured the score is null; `weight_covered` and `missing_metrics` say why.
