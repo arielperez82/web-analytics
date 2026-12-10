@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { SPEED_SCORE_EXPLANATION } from "@/lib/speed-score";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -300,6 +301,7 @@ describe("Kpis", () => {
       "About Known visitors",
       "About Anonymous visitors",
       "About Sessions",
+      "About Speed score",
     ]);
     await user.click(screen.getByRole("button", { name: "About Known visitors" }));
     expect(within(await card("Known visitors")).getByRole("tooltip").textContent).toContain(
@@ -612,11 +614,13 @@ describe("Kpis", () => {
       expect(figure.hasAttribute("data-tone")).toBe(false);
     });
 
-    it("has no explanation when every metric was measured", async () => {
+    it("explains, behind its info icon, what the score is, even when every metric was measured", async () => {
+      const user = userEvent.setup();
       renderKpis();
 
-      await waitFor(async () => expect((await scoreCard()).getByText("72")).toBeTruthy());
-      expect(screen.queryByRole("button", { name: "About Speed score" })).toBeNull();
+      await user.click(await screen.findByRole("button", { name: "About Speed score" }));
+
+      expect((await scoreCard()).getByRole("tooltip").textContent).toBe(SPEED_SCORE_EXPLANATION);
     });
 
     it("explains, behind its info icon, which metrics were not measured", async () => {
@@ -626,7 +630,7 @@ describe("Kpis", () => {
       await user.click(await screen.findByRole("button", { name: "About Speed score" }));
 
       expect((await scoreCard()).getByRole("tooltip").textContent).toBe(
-        "Scored on the metrics that were measured. Not measured: INP and TTFB.",
+        SPEED_SCORE_EXPLANATION + "Scored on the metrics that were measured. Not measured: INP and TTFB.",
       );
     });
 
@@ -637,7 +641,7 @@ describe("Kpis", () => {
       await user.click(await screen.findByRole("button", { name: "About Speed score" }));
 
       expect((await scoreCard()).getByRole("tooltip").textContent).toBe(
-        "Too few metrics were measured to score. Not measured: INP, FCP and TTFB.",
+        SPEED_SCORE_EXPLANATION + "Too few metrics were measured to score. Not measured: INP, FCP and TTFB.",
       );
     });
 
@@ -895,6 +899,7 @@ describe("Kpis", () => {
         "About Pageviews",
         "About Bounce rate",
         "About Exit rate",
+        "About Speed score",
       ]);
     });
 

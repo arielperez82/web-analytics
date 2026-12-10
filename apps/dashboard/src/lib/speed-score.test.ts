@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bandTone, bandWord, readScore, scoreNote } from "./speed-score";
+import { bandTone, bandWord, readScore, scoreNote, SPEED_SCORE_EXPLANATION } from "./speed-score";
 
 const row = {
   form_factor: "all",
@@ -71,5 +71,13 @@ describe("scoreNote", () => {
     expect(
       scoreNote({ ...row, score: null, band: null, missing_metrics: ["INP", "LCP", "CLS", "FCP", "TTFB"], weight_covered: 0, measurements: 0 }),
     ).toBe("No web vitals were measured in this range.");
+  });
+});
+
+describe("SPEED_SCORE_EXPLANATION", () => {
+  it("says what the score is made of and how its bands read", () => {
+    expect(SPEED_SCORE_EXPLANATION).toBe(
+      "Scored 0 to 100 from real visitors' LCP, INP, CLS, FCP and TTFB at the 75th percentile, on Lighthouse's scoring curves. 90 and up is good, 50 to 89 needs improvement, below 50 poor.",
+    );
   });
 });

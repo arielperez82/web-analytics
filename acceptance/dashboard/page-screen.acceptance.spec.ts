@@ -421,7 +421,7 @@ test('only the cards with something to explain carry an info icon: landing share
   ).toContainText('12.5%');
 
   await expect(figures.getByRole('button', { name: /^About / })).toHaveText(
-    Array.from({ length: 6 }, () => '')
+    Array.from({ length: 7 }, () => '')
   );
   for (const name of ['Landing share', 'Entry rate']) {
     const card = figures
@@ -440,6 +440,7 @@ test('only the cards with something to explain carry an info icon: landing share
     'Pageviews',
     'Bounce rate',
     'Exit rate',
+    'Speed score',
   ])
     await expect(
       figures.getByRole('button', { name: `About ${name}`, exact: true })

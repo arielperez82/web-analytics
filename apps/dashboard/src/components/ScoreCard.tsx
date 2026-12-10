@@ -2,7 +2,7 @@ import { KpiCard } from "@/ds/KpiCard";
 import type { CompareChoice } from "@/lib/compare-window";
 import { deltaOf } from "@/lib/delta";
 import { formatNumber, spokenSignedScorePoints } from "@/lib/format";
-import { bandTone, bandWord, scoreNote,type ScoreRow } from "@/lib/speed-score";
+import { bandTone, bandWord, scoreNote, SPEED_SCORE_EXPLANATION, type ScoreRow } from "@/lib/speed-score";
 
 import { deltaOfGrowth, type Growth } from "./growth";
 
@@ -28,7 +28,7 @@ export const ScoreCard = ({
       label={label}
       value={row?.score == null ? NO_FIGURE : formatNumber(row.score)}
       delta={against === undefined ? undefined : deltaOfGrowth(growthOf(row, against))}
-      tips={note === undefined ? [] : [note]}
+      tips={note === undefined ? [SPEED_SCORE_EXPLANATION] : [SPEED_SCORE_EXPLANATION, note]}
       tone={bandTone(row?.band ?? null)}
       toneWord={bandWord(row?.band ?? null)}
     />
