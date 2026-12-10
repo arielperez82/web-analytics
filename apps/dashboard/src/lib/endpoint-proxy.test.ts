@@ -819,6 +819,17 @@ describe("proxyEndpoint", () => {
       ]);
     });
 
+    it("forwards the fewest measurements a metric needs and rejects anything but a whole number", async () => {
+      const { deps, calls } = createFakeDeps();
+      await proxyEndpoint(request("web_vitals_score_breakdown", "min_measurements=5"), deps);
+      expect(calls[0]?.url).toBe("http://tb.test/v0/pipes/web_vitals_score_breakdown.json?tenant_id=acme&min_measurements=5");
+      for (const bad of ["-1", "1.5", "many", "12345"])
+        expect(
+          (await proxyEndpoint(request("web_vitals_score_series", new URLSearchParams({ min_measurements: bad }).toString()), deps)).status,
+        ).toBe(400);
+      expect(calls).toHaveLength(1);
+    });
+
     it("rejects a malformed dimension or grain, never calling Tinybird", async () => {
       const { deps, calls } = createFakeDeps();
       for (const query of ["dimension=a;b", "dimension=", "dimension=waytoolongadimensionname", "grain=week", "grain="])
