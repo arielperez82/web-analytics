@@ -40,6 +40,10 @@ export const ALLOWED_ENDPOINTS: readonly string[] = [
   "web_vitals_distribution",
   "web_vitals_routes",
   "web_vitals_timeseries",
+  "web_vitals_score",
+  "web_vitals_score_metrics",
+  "web_vitals_score_breakdown",
+  "web_vitals_score_series",
 ];
 
 const UNPINNED_ONLY: readonly string[] = ["tenants"];
@@ -86,6 +90,8 @@ const FORWARDED_PARAMS: readonly string[] = [
   "steps",
   "depth",
   "pages_per_step",
+  "dimension",
+  "grain",
 ];
 
 export type ProxyDeps = {
@@ -164,7 +170,11 @@ const pagingError = (query: URLSearchParams): string | undefined => {
   const depth = query.get("depth");
   if (depth !== null && !isPathDepth(depth)) return "Invalid depth";
   const pagesPerStep = query.get("pages_per_step");
-  return pagesPerStep !== null && !isWholeNumber(pagesPerStep, 2) ? "Invalid pages_per_step" : undefined;
+  if (pagesPerStep !== null && !isWholeNumber(pagesPerStep, 2)) return "Invalid pages_per_step";
+  const dimension = query.get("dimension");
+  if (dimension !== null && !/^[a-z]{1,20}$/.test(dimension)) return "Invalid dimension";
+  const grain = query.get("grain");
+  return grain !== null && grain !== "day" && grain !== "hour" ? "Invalid grain" : undefined;
 };
 
 const pipeUrl = (host: string, name: string, qs: string): string =>
@@ -211,6 +221,7 @@ const PIPE_REFUSALS: Readonly<Record<string, readonly string[]>> = {
     "A funnel covers at most 366 days",
     "steps must be a list of 2 to 8 steps, each exactly one of a path, an event or a list of event conditions, with no step repeating the one before",
   ],
+  web_vitals_score_breakdown: ["dimension must be one of route, page, device, browser, country"],
   conversion_paths: CONVERSION_PATH_REFUSALS,
   conversion_flows: [...CONVERSION_PATH_REFUSALS, `pages_per_step must be 1 to ${String(MAX_FLOW_PAGES_PER_STEP)}`],
 };
