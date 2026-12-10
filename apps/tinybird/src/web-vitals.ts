@@ -87,7 +87,7 @@ const routeScopeSql = (window: string): string => `${vitalsScopeSql(window)}
             AND route = ${textParamSql({ name: "route", description: "Route to filter by" })}
             {% end %}`;
 
-const MIN_MEASUREMENTS_SQL = `{{Int32(min_measurements, 3, description="Fewest measurements a route or page needs to be listed")}}`;
+export const MIN_MEASUREMENTS_SQL = `{{Int32(min_measurements, 3, description="Fewest measurements a route or page needs to be listed")}}`;
 
 export const comparisonParams = {
   include_previous_period: p
