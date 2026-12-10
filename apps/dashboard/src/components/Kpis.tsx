@@ -25,16 +25,19 @@ import {
   spokenSignedNumber,
   spokenSignedPercent,
   spokenSignedPoints,
+  spokenSignedScorePoints,
   spokenSignedSeconds,
 } from "@/lib/format";
 import { effectiveGrain, hourAvailable, hourBucket, isExactWindow } from "@/lib/grain";
 import type { ComparisonParams, QueryParams } from "@/lib/use-dashboard-state";
 import { PAGE_TRENDS } from "@/lib/metrics";
+import { bandTone, bandWord, readScore, type ScoreRow, scoreNote } from "@/lib/real-experience-score";
 import { useEndpoint } from "@/lib/use-endpoint";
 import { type Trend, type TrendPoint, useSeries } from "@/lib/use-series";
 
 import { LineChart } from "./LineChart";
 import { Panel, type Row, Status } from "./ui";
+import { vitalsScope } from "./vitals";
 
 const CHARTED: readonly {
   readonly key: Trend;
@@ -115,6 +118,11 @@ const growthOf = ({
   };
 };
 
+const scoreGrowth = ({ row, against }: { readonly row: ScoreRow | undefined; readonly against: CompareChoice }): Growth => {
+  if (row?.score_change == null) return "no-previous-data";
+  return { ...spokenSignedScorePoints(row.score_change), delta: deltaOf({ change: row.score_change, higherIsBetter: true }), against };
+};
+
 const deltaOfGrowth = (growth: Growth | undefined) => {
   if (growth === undefined) return undefined;
   if (growth === "no-previous-data")
@@ -175,12 +183,25 @@ export const Kpis = ({
     comparison === undefined ? undefined : growthOf({ ...figure, against: comparison.compare });
   const counts = countsFeed.data?.[0];
   const engagement = engagementFeed.data?.[0];
-  const figuresError = countsFeed.error ?? engagementFeed.error;
-  const figuresStale = countsFeed.data !== undefined || engagementFeed.data !== undefined;
+  const scoreFeed = useEndpoint<unknown>("web_vitals_score", vitalsScope(params, comparison));
+  const score = readScore(scoreFeed.data);
+  const figuresError = countsFeed.error ?? engagementFeed.error ?? scoreFeed.error;
+  const figuresStale = countsFeed.data !== undefined || engagementFeed.data !== undefined || scoreFeed.data !== undefined;
   const retryFigures = () => {
     if (countsFeed.error !== undefined) countsFeed.retry();
     if (engagementFeed.error !== undefined) engagementFeed.retry();
+    if (scoreFeed.error !== undefined) scoreFeed.retry();
   };
+  const scoreCard = (
+    <KpiCard
+      label="Real experience score"
+      value={score?.score == null ? NO_FIGURE : formatNumber(score.score)}
+      delta={comparison === undefined ? undefined : deltaOfGrowth(scoreGrowth({ row: score, against: comparison.compare }))}
+      tips={[score === undefined ? undefined : scoreNote(score)].filter((tip): tip is string => tip !== undefined)}
+      tone={bandTone(score?.band ?? null)}
+      toneWord={bandWord(score?.band ?? null)}
+    />
+  );
   const grain = effectiveGrain({ grain: state.grain, params });
   const hourly = grain === "hour";
   const bucket = hourBucket(params) ?? 1;
@@ -291,8 +312,10 @@ export const Kpis = ({
               growth={growthFor({ row: engagement, key: "exit_rate", format: spokenSignedPoints, higherIsBetter: false })}
               caption={PAGE_CAPTIONS.exit}
             />
+            {scoreCard}
           </div>
         )}
+        {!inContext && <div className="cards-row">{scoreCard}</div>}
       </div>
       <Panel
         ref={chartPanel}
