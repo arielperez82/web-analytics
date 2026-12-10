@@ -123,6 +123,13 @@ const WIDGETS: readonly Widget[] = [
     pipe: 'web_vitals_routes',
     params: { min_measurements: '1', analysis_type: 'pathnames' },
   },
+  { pipe: 'web_vitals_score', params: {} },
+  { pipe: 'web_vitals_score_metrics', params: {} },
+  {
+    pipe: 'web_vitals_score_breakdown',
+    params: { min_measurements: '1', dimension: 'page' },
+  },
+  { pipe: 'web_vitals_score_series', params: { min_measurements: '1' } },
 ];
 
 const REALTIME_WIDGETS: readonly Widget[] = [
