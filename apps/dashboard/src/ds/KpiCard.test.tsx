@@ -159,4 +159,19 @@ describe("KpiCard", () => {
 
     expect(tip().querySelectorAll("small")).toHaveLength(2);
   });
+
+  it("colours its figure by tone and says the tone in words to those who cannot see colour", () => {
+    explained({ tone: "warn", toneWord: "needs improvement", tips: [] });
+
+    const figure = screen.getByText("410", { selector: "strong" });
+    expect(figure.getAttribute("data-tone")).toBe("warn");
+    expect(describedBy(card())[0]).toBe("410 needs improvement");
+    expect(screen.getByText("needs improvement").className).toContain("ds-sr");
+  });
+
+  it("leaves its figure uncoloured without a tone", () => {
+    explained();
+
+    expect(screen.getByText("410", { selector: "strong" }).hasAttribute("data-tone")).toBe(false);
+  });
 });
