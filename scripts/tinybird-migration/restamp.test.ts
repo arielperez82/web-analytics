@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type OldEvent, restamp, type Site } from './restamp';
+import { type OldEvent, restamp, type Site, toStoredRow } from './restamp';
 
 const sites: readonly Site[] = [
   {
@@ -101,6 +101,17 @@ describe('restamp', () => {
     expect(restamp({ sites })(eventAt({ payload: 'not json' }))).toEqual({
       kind: 'unmatched',
       host: '',
+    });
+  });
+});
+
+describe('toStoredRow', () => {
+  it('stores the event unchanged with its own timestamp as the reception time, as the deployment forward query does', () => {
+    const event = eventAt({ href: 'https://www.arielperez.io/' });
+
+    expect(toStoredRow(event)).toEqual({
+      ...event,
+      reception_timestamp: '2026-12-01 10:00:00.000',
     });
   });
 });
