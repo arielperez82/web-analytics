@@ -15,7 +15,9 @@ export type Site = {
 };
 
 export type Restamped =
-  { readonly kind: 'already-tenanted' } | { readonly kind: 'stamped'; readonly event: OldEvent } | { readonly kind: 'unmatched'; readonly host: string };
+  | { readonly kind: 'already-tenanted' }
+  | { readonly kind: 'stamped'; readonly event: OldEvent }
+  | { readonly kind: 'unmatched'; readonly host: string };
 
 const hostOf = (payload: string): string => {
   try {
@@ -43,3 +45,10 @@ export const restamp =
           event: { ...event, tenant_id: site.tenantId, domain: site.domain },
         };
   };
+
+export type StoredRow = OldEvent & { readonly reception_timestamp: string };
+
+export const toStoredRow = (event: OldEvent): StoredRow => ({
+  ...event,
+  reception_timestamp: `${event.timestamp}.000`,
+});
