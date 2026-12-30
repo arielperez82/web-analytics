@@ -1,8 +1,7 @@
 # Moving the cloud workspace onto this repo's Tinybird project
 
-Status: draft. Written from the throwaway rehearsal (`scripts/tinybird-migration/rehearse.ts`). The only thing run
-against the cloud workspace is the read-only `cutover.ts plan` (2026-12-30, see "What the cloud plan showed"); no
-deployment, promote, replay or restamp has been run there.
+Status: run on the cloud workspace on 2026-12-30; see "What happened on the cloud cutover". Written from the throwaway
+rehearsal (`scripts/tinybird-migration/rehearse.ts`) and corrected by what the cloud did differently.
 
 ## What moves
 
@@ -118,8 +117,37 @@ Hosts in `analytics_events` (read-only query, 2026-12-30, by `href` host):
   deploy, because the project declares the scope in code. No overlap period: real traffic is about 80 events a day, so
   the refused sends between promote and the site deploys are few.
 
+## What happened on the cloud cutover
+
+Run 2026-12-30 from a laptop with the owner's `tb login`, because the sites' `Deploy Tinybird` workflow only runs from
+`main` (the `github-pages` environment allows no other branch) and the sites' pointer PRs were not merged yet.
+
+- `tinybird deploy --check`, then `deploy --no-auto` from `apps/tinybird` at the pinned commit. A stale staged
+  deployment (10, from 2026-11-10, never promoted) was replaced by the new one (12).
+- `cutover.ts plan` showed 41,220 events, 0 dropped by a promote. `finish --yes` promoted (deployment 12 live), replayed
+  0 events, then the restamp went wrong.
+- **The restamp wrote surplus copies.** It sent its 40,750 copies as parallel chunks of 2,000 rows and read the table
+  back after 5 s. Right after the promote some chunks showed late, were judged missing and were written again (about
+  22,400 surplus rows, whole months doubled). The next read-back passed Tinybird's 100 MiB result cap and stopped it.
+  The materialised views took the surplus too. Fixed in `steps.ts`: `replay` waits up to six checks before it writes
+  anything again, and `exportEvents` reads in day windows.
+- **Repair, by partition replace.** Deletes cannot take out one of two identical rows and do not cascade to the views;
+  populate is not available in Forward workspaces; a conditional replace recalculates the dependent views. Steps:
+  back up the table to a local file, build the corrected set (every untenanted row plus each tenanted row once), then
+  `POST /v0/datasources?name=analytics_events&mode=replace` with `replace_condition=toYYYYMM(timestamp)=<month>` for each
+  month with surplus, one at a time, checking the row count after each. Bodies over 8 MB need multipart (`-F ndjson=@file`).
+  A 2025-07 canary (no surplus) left every column checksum and view count unchanged first. December is still receiving
+  events, so it went last from a fresh export; events arriving during a replace of an active month can be discarded.
+- Result: untenanted 40,750, `ariel-perez-io` 3,541, `the-adaptive-alchemist` 37,669 (37,638 plus 31 live events). No
+  tenanted surplus, every original has a copy, and page hits in `analytics_pages_mv` equal the raw rows per tenant.
+- The `tracker` token survived the promote: both sites' stored values still resolve to it, now with only `APPEND` on
+  `analytics_events_landing`.
+- arielperez.io's GitHub Actions deploy was blocked by GitHub billing, so it was built from merged `main` and deployed
+  with `wrangler deploy` from a laptop.
+
 ## Open questions
 
-- Does a cloud promote also drop in-window events? Seen on Local only.
-- Does the tracker token value survive a promote? Unknown. Check right after the promote; if it changed, update
-  `TINYBIRD_TRACKER_TOKEN` on both sites' `github-pages` environment.
+- Does a cloud promote drop in-window events? Not seen: the plan counted 0 and `finish` replayed 0, but traffic was
+  about 80 events a day, so the window was nearly empty.
+- Views other than `analytics_pages_mv` were recalculated by the same replace but not compared with the raw data one by
+  one.
