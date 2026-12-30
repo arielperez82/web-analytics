@@ -95,8 +95,31 @@ admin token. Whether `WORKSPACE:READ_ALL` can also query the staged deployment i
 
 The restamp roughly doubles the stored rows (originals are kept), so counts taken before and after differ by design.
 
+Hosts in `analytics_events` (read-only query, 2026-12-30, by `href` host):
+
+| Tenant                 | Host                         | Events |
+| ---------------------- | ---------------------------- | -----: |
+| none                   | `www.adaptivealchemist.com`  | 37,149 |
+| none                   | `www.arielperez.io`          |  3,549 |
+| none                   | `adaptivealchemist.com`      |     24 |
+| none                   | `rssamp.com`                 |      8 |
+| none                   | `arielperez.io`              |      4 |
+| the-adaptive-alchemist | `www.adaptivealchemist.com`  |    278 |
+| the-adaptive-alchemist | `blog.adaptivealchemist.com` |    192 |
+
+## Decisions (owner, 2026-12-30)
+
+- Untenanted arielperez.io events (3,553) go to `ariel-perez-io`, matched by host. arielperez.io stays a tenant of the
+  shared workspace.
+- Every other untenanted event goes to `the-adaptive-alchemist`: its hosts are in `sites.json`, and
+  `--default-tenant the-adaptive-alchemist` takes the rest. That includes `rssamp.com`, which only shows the site in an
+  iframe, so those events are the owner's own visits.
+- The `tracker` token gets `APPEND` on `analytics_events_landing` and loses it on `analytics_events` in the same
+  deploy, because the project declares the scope in code. No overlap period: real traffic is about 80 events a day, so
+  the refused sends between promote and the site deploys are few.
+
 ## Open questions
 
 - Does a cloud promote also drop in-window events? Seen on Local only.
-- Does the tracker token value survive a promote? Unknown. Check before relying on the repo variables.
-- arielperez.io: client of the shared workspace, or its own account? Owner to decide.
+- Does the tracker token value survive a promote? Unknown. Check right after the promote; if it changed, update
+  `TINYBIRD_TRACKER_TOKEN` on both sites' `github-pages` environment.
