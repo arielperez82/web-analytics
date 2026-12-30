@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { OldEvent } from './restamp';
-import { replay } from './steps';
+import { replay, restampUntenanted } from './steps';
 import type { Tinybird } from './tinybird-api';
 
 const event = (id: string): OldEvent => ({
@@ -107,5 +107,93 @@ describe('replay', () => {
 
     expect(await replay({ api, rows: [], pause: noWait })).toBe(0);
     expect(state.writes).toBe(0);
+  });
+});
+
+describe('restampUntenanted with a fallback site', () => {
+  const alchemist = {
+    tenantId: 'the-adaptive-alchemist',
+    domain: 'adaptivealchemist.com',
+    hosts: ['adaptivealchemist.com'],
+  };
+  const fromHost = (id: string, host: string): OldEvent => ({
+    ...event(id),
+    payload: JSON.stringify({ href: `https://${host}/` }),
+  });
+
+  const storedWith = (rows: readonly OldEvent[]) => {
+    const state = { stored: rows };
+    const api: Tinybird = {
+      host: 'http://localhost:1',
+      sql: <Row>({ query }: { readonly query: string }) =>
+        Promise.resolve(
+          state.stored.filter(row => {
+            if (query.includes("tenant_id != ''")) return row.tenant_id !== '';
+            if (query.includes("tenant_id = ''")) return row.tenant_id === '';
+            return true;
+          }) as unknown as Row[]
+        ),
+      ingest: ({ rows }) => {
+        state.stored = [
+          ...state.stored,
+          ...rows.map(row => columnsOf(row as OldEvent)),
+        ];
+        return Promise.resolve({ status: 200, body: '{"quarantined_rows":0}' });
+      },
+    };
+    return { api, state };
+  };
+
+  it('adds a tenanted copy for an event from a host no site claims and keeps the original', async () => {
+    const { api, state } = storedWith([fromHost('a', 'rssamp.com')]);
+
+    const report = await restampUntenanted({
+      api,
+      sites: [alchemist],
+      fallback: alchemist,
+      pause: noWait,
+    });
+
+    expect(report).toMatchObject({ stamped: 1, unmatchedHosts: {} });
+    expect(state.stored.map(row => [row.session_id, row.tenant_id])).toEqual([
+      ['a', ''],
+      ['a', 'the-adaptive-alchemist'],
+    ]);
+  });
+
+  it('reports the hosts that went to the fallback so the operator can see what was claimed by default', async () => {
+    const { api } = storedWith([
+      fromHost('a', 'rssamp.com'),
+      fromHost('b', 'rssamp.com'),
+      fromHost('c', 'adaptivealchemist.com'),
+    ]);
+
+    const report = await restampUntenanted({
+      api,
+      sites: [alchemist],
+      fallback: alchemist,
+      pause: noWait,
+    });
+
+    expect(report).toMatchObject({
+      stamped: 3,
+      fallbackHosts: { 'rssamp.com': 2 },
+    });
+  });
+
+  it('leaves events of unclaimed hosts alone when there is no fallback', async () => {
+    const { api, state } = storedWith([fromHost('a', 'rssamp.com')]);
+
+    const report = await restampUntenanted({
+      api,
+      sites: [alchemist],
+      pause: noWait,
+    });
+
+    expect(report).toMatchObject({
+      stamped: 0,
+      unmatchedHosts: { 'rssamp.com': 1 },
+    });
+    expect(state.stored).toHaveLength(1);
   });
 });

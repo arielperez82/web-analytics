@@ -105,6 +105,48 @@ describe('restamp', () => {
   });
 });
 
+describe('restamp with a fallback site', () => {
+  const [fallback] = sites;
+  const withFallback = restamp({ sites, ...(fallback && { fallback }) });
+
+  it('gives an event from a host no site claims the fallback tenant and domain, and says which host it was', () => {
+    expect(
+      withFallback(eventAt({ href: 'https://rssamp.com/x' }))
+    ).toMatchObject({
+      kind: 'stamped',
+      fallbackFor: 'rssamp.com',
+      event: {
+        tenant_id: 'the-adaptive-alchemist',
+        domain: 'adaptivealchemist.com',
+      },
+    });
+  });
+
+  it('gives an event with no usable href the fallback too, so no untenanted event is left behind', () => {
+    expect(withFallback(eventAt({ payload: 'not json' }))).toMatchObject({
+      kind: 'stamped',
+      fallbackFor: '',
+      event: { tenant_id: 'the-adaptive-alchemist' },
+    });
+  });
+
+  it('still gives an event from a claimed host its own site, not the fallback', () => {
+    const result = withFallback(eventAt({ href: 'https://arielperez.io/' }));
+
+    expect(result).toMatchObject({
+      kind: 'stamped',
+      event: { tenant_id: 'ariel-perez-io', domain: 'arielperez.io' },
+    });
+    expect(result).not.toHaveProperty('fallbackFor');
+  });
+
+  it('does not touch an event that already has a tenant', () => {
+    expect(
+      withFallback(eventAt({ href: 'https://rssamp.com/', tenant_id: 'other' }))
+    ).toEqual({ kind: 'already-tenanted' });
+  });
+});
+
 describe('toStoredRow', () => {
   it('stores the event unchanged with its own timestamp as the reception time, as the deployment forward query does', () => {
     const event = eventAt({ href: 'https://www.arielperez.io/' });
