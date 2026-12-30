@@ -18,7 +18,10 @@ Three things need care, all seen on Tinybird Local and not yet confirmed on clou
   appeared. `replay` therefore reads back what it wrote, writes again only what is still missing, and fails loudly if rows
   are still missing after 12 attempts. Never trust the HTTP status of a write during cutover.
 - **Events with no tenant.** The old project stored `tenant_id = ''`. The restamp adds tenanted copies, picked by the
-  event's `href` host, and keeps the originals. A host claimed by no site is reported and left alone.
+  event's `href` host, and keeps the originals. A host claimed by no site (and an event with no usable `href`) is
+  left alone, unless the command is given `--default-tenant <tenantId>`: then it is stamped with that tenant, and the
+  hosts that went that way are reported. For this workspace every untenanted event ends up with a tenant:
+  `--default-tenant the-adaptive-alchemist`.
 
 ## Before the day
 
@@ -47,7 +50,7 @@ All steps use a token with admin rights on the workspace, in `TINYBIRD_TOKEN`.
    ```bash
    TINYBIRD_TOKEN=... pnpm exec tsx scripts/tinybird-migration/cutover.ts plan \
      --host https://<region>.tinybird.co --allow-cloud-host https://<region>.tinybird.co \
-     --since "YYYY-MM-DD HH:MM:SS"
+     --since "YYYY-MM-DD HH:MM:SS" --default-tenant the-adaptive-alchemist
    ```
 
    `--since` is the time just before staging. A host that is not localhost is refused unless `--allow-cloud-host`
@@ -81,7 +84,8 @@ new client right after.
 `WORKSPACE:READ_ALL` token (created for the run, deleted after it):
 
 - 41,190 events stored; 40,720 (98.9%) have no tenant.
-- A restamp would add 40,717 tenanted copies. The other 3 are `rssamp.com`, claimed by no site, and stay untouched.
+- A restamp would add 40,717 tenanted copies. The other 3 are `rssamp.com`, claimed by no site; with
+  `--default-tenant the-adaptive-alchemist` they get a copy too, so all 40,720 do.
 - No staged deployment existed, so the plan could not count what a promote would drop. Run `plan` again after staging.
 - The workspace holds five tokens: `create datasource token`, `admin token`, an admin token for the owner, `tracker` and
   `dashboard`.
