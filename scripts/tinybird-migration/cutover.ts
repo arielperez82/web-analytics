@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-import { missingInputs } from './cutover-inputs';
+import { fallbackSite, missingInputs } from './cutover-inputs';
 import { restamp, type Site } from './restamp';
 import { argument, flag, say, tb } from './shell';
 import { exportEvents, findMissing, replay, restampUntenanted } from './steps';
@@ -9,9 +9,10 @@ import { connect } from './tinybird-api';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
 
-const usage = `usage: tsx scripts/tinybird-migration/cutover.ts <plan|finish> --host <url> --since "YYYY-MM-DD HH:MM:SS" [--sites sites.json] [--allow-cloud-host <url>] [--yes]
+const usage = `usage: tsx scripts/tinybird-migration/cutover.ts <plan|finish> --host <url> --since "YYYY-MM-DD HH:MM:SS" [--sites sites.json] [--allow-cloud-host <url>] [--default-tenant <tenantId>] [--yes]
 
   The token is read from TINYBIRD_TOKEN. A host that is not localhost is refused unless --allow-cloud-host names it exactly.
+  --default-tenant  untenanted events from a host no site claims, or with no href, are stamped with this tenant (a tenantId in sites.json).
   plan    read-only: what is stored, what a restamp would do, and (with a staged deployment) what a promote would drop.
   finish  finds the events only the live deployment has, promotes the staged deployment, replays them and restamps.
           Without --yes it stops after counting and changes nothing.`;
@@ -42,9 +43,17 @@ const main = async (): Promise<void> => {
     argument('sites') ?? fileURLToPath(new URL('./sites.json', import.meta.url))
   );
 
+  const fallback = fallbackSite({
+    sites,
+    tenantId: argument('default-tenant'),
+  });
+  const withFallback = fallback === undefined ? {} : { fallback };
+
   const live = await exportEvents({ api });
   const untenanted = live.filter(row => row.tenant_id === '');
-  const outcomes = untenanted.map(row => restamp({ sites })(row));
+  const outcomes = untenanted.map(row =>
+    restamp({ sites, ...withFallback })(row)
+  );
   say(`${live.length} events stored, ${untenanted.length} without a tenant`);
   say(
     `a restamp would add ${outcomes.filter(outcome => outcome.kind === 'stamped').length} copies`
@@ -54,6 +63,14 @@ const main = async (): Promise<void> => {
   );
   say(
     `${unmatched.length} claimed by no site: ${JSON.stringify([...new Set(unmatched)])}`
+  );
+  const defaulted = outcomes.flatMap(outcome =>
+    outcome.kind === 'stamped' && outcome.fallbackFor !== undefined
+      ? [outcome.fallbackFor || '(no host)']
+      : []
+  );
+  say(
+    `${defaulted.length} go to ${fallback?.tenantId ?? 'no default tenant'} by default: ${JSON.stringify([...new Set(defaulted)])}`
   );
 
   const staged = await exportEvents({ api, deployment: 'staging' }).catch(
@@ -80,7 +97,9 @@ const main = async (): Promise<void> => {
   say(
     `replayed ${await replay({ api, rows: missing })} events that only the old deployment held`
   );
-  say(`restamp: ${JSON.stringify(await restampUntenanted({ api, sites }))}`);
+  say(
+    `restamp: ${JSON.stringify(await restampUntenanted({ api, sites, ...withFallback }))}`
+  );
 };
 
 main().catch((error: unknown) => {

@@ -15,8 +15,12 @@ export type Site = {
 };
 
 export type Restamped =
+  | {
+      readonly kind: 'stamped';
+      readonly event: OldEvent;
+      readonly fallbackFor?: string;
+    }
   | { readonly kind: 'already-tenanted' }
-  | { readonly kind: 'stamped'; readonly event: OldEvent }
   | { readonly kind: 'unmatched'; readonly host: string };
 
 const hostOf = (payload: string): string => {
@@ -32,18 +36,30 @@ const hostOf = (payload: string): string => {
   }
 };
 
+const stampedWith = (
+  event: OldEvent,
+  site: Site
+): { readonly kind: 'stamped'; readonly event: OldEvent } => ({
+  kind: 'stamped',
+  event: { ...event, tenant_id: site.tenantId, domain: site.domain },
+});
+
 export const restamp =
-  ({ sites }: { readonly sites: readonly Site[] }) =>
+  ({
+    sites,
+    fallback,
+  }: {
+    readonly sites: readonly Site[];
+    readonly fallback?: Site;
+  }) =>
   (event: OldEvent): Restamped => {
     if (event.tenant_id !== '') return { kind: 'already-tenanted' };
     const host = hostOf(event.payload);
     const site = sites.find(candidate => candidate.hosts.includes(host));
-    return site === undefined
+    if (site !== undefined) return stampedWith(event, site);
+    return fallback === undefined
       ? { kind: 'unmatched', host }
-      : {
-          kind: 'stamped',
-          event: { ...event, tenant_id: site.tenantId, domain: site.domain },
-        };
+      : { ...stampedWith(event, fallback), fallbackFor: host };
   };
 
 export type StoredRow = OldEvent & { readonly reception_timestamp: string };

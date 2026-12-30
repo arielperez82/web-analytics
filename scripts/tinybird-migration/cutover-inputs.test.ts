@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { missingInputs } from './cutover-inputs';
+import { fallbackSite, missingInputs } from './cutover-inputs';
+import type { Site } from './restamp';
 
 const complete = {
   command: 'plan',
@@ -53,5 +54,32 @@ describe('missingInputs', () => {
         token: undefined,
       })
     ).toHaveLength(4);
+  });
+});
+
+const sites: readonly Site[] = [
+  {
+    tenantId: 'the-adaptive-alchemist',
+    domain: 'adaptivealchemist.com',
+    hosts: ['adaptivealchemist.com'],
+  },
+  { tenantId: 'ariel-perez-io', domain: 'arielperez.io', hosts: [] },
+];
+
+describe('fallbackSite', () => {
+  it('is no site when no default tenant is asked for', () => {
+    expect(fallbackSite({ sites, tenantId: undefined })).toBeUndefined();
+  });
+
+  it('finds the site of the named tenant', () => {
+    expect(fallbackSite({ sites, tenantId: 'the-adaptive-alchemist' })).toEqual(
+      sites[0]
+    );
+  });
+
+  it('fails rather than stamp nothing when the tenant is in no site', () => {
+    expect(() =>
+      fallbackSite({ sites, tenantId: 'adaptive-alchemist' })
+    ).toThrow(/adaptive-alchemist.*the-adaptive-alchemist, ariel-perez-io/);
   });
 });

@@ -1,3 +1,5 @@
+import type { Site } from './restamp';
+
 type Inputs = {
   readonly command: string | undefined;
   readonly host: string | undefined;
@@ -27,3 +29,20 @@ export const missingInputs = ({
   ...missing(since, '--since'),
   ...missing(token, 'TINYBIRD_TOKEN (not set or empty)'),
 ];
+
+export const fallbackSite = ({
+  sites,
+  tenantId,
+}: {
+  readonly sites: readonly Site[];
+  readonly tenantId: string | undefined;
+}): Site | undefined => {
+  if (tenantId === undefined) return undefined;
+  const site = sites.find(candidate => candidate.tenantId === tenantId);
+  if (site === undefined) {
+    throw new Error(
+      `--default-tenant ${tenantId} is in no site; known tenants: ${sites.map(candidate => candidate.tenantId).join(', ')}`
+    );
+  }
+  return site;
+};
