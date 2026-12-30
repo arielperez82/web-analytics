@@ -5,19 +5,63 @@ import type { Tinybird } from './tinybird-api';
 const COLUMNS =
   'timestamp, session_id, action, version, payload, tenant_id, domain';
 
-export const exportEvents = ({
+const WINDOW_ROWS = 10000;
+
+type Day = { readonly day: string; readonly n: number };
+
+type DayWindow = {
+  readonly first: string;
+  readonly last: string;
+  readonly rows: number;
+};
+
+const windowsOf = ({
+  days,
+  windowRows,
+}: {
+  readonly days: readonly Day[];
+  readonly windowRows: number;
+}): readonly DayWindow[] =>
+  days.reduce<readonly DayWindow[]>((windows, { day, n }) => {
+    const current = windows.at(-1);
+    return current === undefined || current.rows + n > windowRows
+      ? [...windows, { first: day, last: day, rows: n }]
+      : [
+          ...windows.slice(0, -1),
+          { ...current, last: day, rows: current.rows + n },
+        ];
+  }, []);
+
+export const exportEvents = async ({
   api,
   where = '1',
   deployment,
+  windowRows = WINDOW_ROWS,
 }: {
   readonly api: Tinybird;
   readonly where?: string;
   readonly deployment?: 'staging';
-}): Promise<readonly OldEvent[]> =>
-  api.sql<OldEvent>({
-    query: `SELECT ${COLUMNS} FROM analytics_events WHERE ${where} ORDER BY timestamp`,
-    ...(deployment === undefined ? {} : { deployment }),
+  readonly windowRows?: number;
+}): Promise<readonly OldEvent[]> => {
+  const staged = deployment === undefined ? {} : { deployment };
+  const days = await api.sql<Day>({
+    query: `SELECT toString(toDate(timestamp)) AS day, count() AS n FROM analytics_events WHERE ${where} GROUP BY day ORDER BY day`,
+    ...staged,
   });
+  const pages = await windowsOf({ days, windowRows }).reduce<
+    Promise<readonly (readonly OldEvent[])[]>
+  >(
+    async (read, { first, last }) => [
+      ...(await read),
+      await api.sql<OldEvent>({
+        query: `SELECT ${COLUMNS} FROM analytics_events WHERE (${where}) AND toDate(timestamp) BETWEEN '${first}' AND '${last}' ORDER BY timestamp`,
+        ...staged,
+      }),
+    ],
+    Promise.resolve([])
+  );
+  return pages.flat();
+};
 
 export const findMissing = async ({
   live,
@@ -44,15 +88,19 @@ const SETTLE_MS = 5000;
 const settle = (): Promise<void> =>
   new Promise(resolve => setTimeout(resolve, SETTLE_MS));
 
+const SETTLE_CHECKS = 6;
+
 export const replay = async ({
   api,
   rows,
   attempts = 12,
+  settleChecks = SETTLE_CHECKS,
   pause = settle,
 }: {
   readonly api: Tinybird;
   readonly rows: readonly OldEvent[];
   readonly attempts?: number;
+  readonly settleChecks?: number;
   readonly pause?: () => Promise<void>;
 }): Promise<number> => {
   if (rows.length === 0) return 0;
@@ -78,18 +126,26 @@ export const replay = async ({
         `replay failed (${result.status}): ${result.body.slice(0, 300)}`
       );
   };
-  const attempt = async (made: number): Promise<void> => {
+  const stillMissing = async (checks: number): Promise<readonly OldEvent[]> => {
+    await pause();
     const pending = await notStored();
+    return pending.length === 0 || checks <= 1
+      ? pending
+      : stillMissing(checks - 1);
+  };
+  const attempt = async (
+    made: number,
+    pending: readonly OldEvent[]
+  ): Promise<void> => {
     if (pending.length === 0) return;
     if (made === attempts)
       throw new Error(
         `${pending.length} of ${rows.length} replayed rows are still not stored after ${attempts} attempts`
       );
     await write(pending);
-    await pause();
-    return attempt(made + 1);
+    return attempt(made + 1, await stillMissing(settleChecks));
   };
-  await attempt(0);
+  await attempt(0, await notStored());
   return rows.length;
 };
 
