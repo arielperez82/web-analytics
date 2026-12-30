@@ -1,0 +1,12 @@
+[
+  {
+    "tenantId": "the-adaptive-alchemist",
+    "domain": "adaptivealchemist.com",
+    "hosts": ["www.adaptivealchemist.com", "adaptivealchemist.com"]
+  },
+  {
+    "tenantId": "ariel-perez-io",
+    "domain": "arielperez.io",
+    "hosts": ["www.arielperez.io", "arielperez.io"]
+  }
+]
