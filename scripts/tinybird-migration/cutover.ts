@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
+import { missingInputs } from './cutover-inputs';
 import { restamp, type Site } from './restamp';
 import { argument, flag, say, tb } from './shell';
 import { exportEvents, findMissing, replay, restampUntenanted } from './steps';
@@ -23,13 +24,11 @@ const main = async (): Promise<void> => {
   const host = argument('host');
   const since = argument('since');
   const token = process.env['TINYBIRD_TOKEN'];
-  if (
-    (command !== 'plan' && command !== 'finish') ||
-    !host ||
-    !since ||
-    !token
-  ) {
-    process.stderr.write(`${usage}\n`);
+  const problems = missingInputs({ command, host, since, token });
+  if (problems.length > 0 || !host || !since || !token) {
+    process.stderr.write(
+      `missing or invalid: ${problems.join(', ')}\n\n${usage}\n`
+    );
     process.exitCode = 2;
     return;
   }
