@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { OldEvent } from './restamp';
-import { replay, restampUntenanted } from './steps';
+import { exportEvents, replay, restampUntenanted } from './steps';
 import type { Tinybird } from './tinybird-api';
 
 const event = (id: string): OldEvent => ({
@@ -44,7 +44,8 @@ const fakeTinybird = ({
   };
   const api: Tinybird = {
     host: 'http://localhost:1',
-    sql: <Row>() => Promise.resolve(state.stored as unknown as Row[]),
+    sql: <Row>({ query }: { readonly query: string }) =>
+      Promise.resolve(answerLike(state.stored, query) as unknown as Row[]),
     ingest: ({ rows }) => {
       state.writes += 1;
       state.batches = [...state.batches, rows.length];
@@ -56,6 +57,27 @@ const fakeTinybird = ({
     },
   };
   return { api, state };
+};
+
+const answerLike = (stored: readonly OldEvent[], query: string) => {
+  const since = /timestamp >= '([^']+)'/.exec(query)?.[1];
+  const window = /BETWEEN '([^']+)' AND '([^']+)'/.exec(query);
+  const rows = stored.filter(row => {
+    if (query.includes("tenant_id != ''") && row.tenant_id === '') return false;
+    if (query.includes("tenant_id = ''") && row.tenant_id !== '') return false;
+    if (since !== undefined && row.timestamp < since) return false;
+    if (window === null) return true;
+    const day = row.timestamp.slice(0, 10);
+    return day >= (window[1] ?? '') && day <= (window[2] ?? '');
+  });
+  if (!query.includes('GROUP BY day')) return rows;
+  const counts = rows.reduce<Record<string, number>>((days, row) => {
+    const day = row.timestamp.slice(0, 10);
+    return { ...days, [day]: (days[day] ?? 0) + 1 };
+  }, {});
+  return Object.entries(counts)
+    .sort(([first], [second]) => first.localeCompare(second))
+    .map(([day, n]) => ({ day, n }));
 };
 
 const noWait = () => Promise.resolve();
@@ -110,6 +132,107 @@ describe('replay', () => {
   });
 });
 
+describe('replay when the cloud shows a write late', () => {
+  const lateTinybird = ({
+    visibleAtRead,
+  }: {
+    readonly visibleAtRead: number;
+  }) => {
+    const state = {
+      stored: [] as OldEvent[],
+      written: [] as OldEvent[],
+      reads: 0,
+      writes: 0,
+    };
+    const api: Tinybird = {
+      host: 'http://localhost:1',
+      sql: <Row>({ query }: { readonly query: string }) => {
+        state.reads = query.includes('GROUP BY day')
+          ? state.reads + 1
+          : state.reads;
+        const visible =
+          state.writes > 0 && state.reads >= visibleAtRead
+            ? [...state.stored, ...state.written]
+            : state.stored;
+        return Promise.resolve(answerLike(visible, query) as unknown as Row[]);
+      },
+      ingest: ({ rows }) => {
+        state.writes += 1;
+        state.written = [
+          ...state.written,
+          ...rows.map(row => columnsOf(row as OldEvent)),
+        ];
+        return Promise.resolve({ status: 200, body: '{"quarantined_rows":0}' });
+      },
+    };
+    return { api, state };
+  };
+
+  it('waits for a slow write to show up and does not write the same rows again', async () => {
+    const { api, state } = lateTinybird({ visibleAtRead: 4 });
+
+    await replay({ api, rows: [event('a'), event('b')], pause: noWait });
+
+    expect(state.writes).toBe(1);
+    expect(state.written.map(row => row.session_id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('exportEvents', () => {
+  const onDay = (day: string, id: string): OldEvent => ({
+    ...event(id),
+    timestamp: `${day} 10:00:00`,
+  });
+
+  const recording = (stored: readonly OldEvent[]) => {
+    const state = { sizes: [] as number[] };
+    const api: Tinybird = {
+      host: 'http://localhost:1',
+      sql: <Row>({ query }: { readonly query: string }) => {
+        const rows = answerLike(stored, query);
+        state.sizes = query.includes('GROUP BY day')
+          ? state.sizes
+          : [...state.sizes, rows.length];
+        return Promise.resolve(rows as unknown as Row[]);
+      },
+      ingest: () => Promise.resolve({ status: 200, body: '' }),
+    };
+    return { api, state };
+  };
+
+  const week = [
+    onDay('2026-12-01', 'a'),
+    onDay('2026-12-01', 'b'),
+    onDay('2026-12-02', 'c'),
+    onDay('2026-12-02', 'd'),
+    onDay('2026-12-03', 'e'),
+  ];
+
+  it('returns every row, read in windows so that no single result is more than the window size', async () => {
+    const { api, state } = recording(week);
+
+    const rows = await exportEvents({ api, windowRows: 2 });
+
+    expect(rows.map(row => row.session_id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(Math.max(...state.sizes)).toBeLessThanOrEqual(2);
+    expect(state.sizes.length).toBeGreaterThan(1);
+  });
+
+  it('keeps a day whole even when that day alone is over the window size', async () => {
+    const { api } = recording(week);
+
+    const rows = await exportEvents({ api, windowRows: 1 });
+
+    expect(rows).toHaveLength(5);
+  });
+
+  it('returns nothing for an empty table', async () => {
+    const { api } = recording([]);
+
+    expect(await exportEvents({ api, windowRows: 2 })).toEqual([]);
+  });
+});
+
 describe('restampUntenanted with a fallback site', () => {
   const alchemist = {
     tenantId: 'the-adaptive-alchemist',
@@ -126,13 +249,7 @@ describe('restampUntenanted with a fallback site', () => {
     const api: Tinybird = {
       host: 'http://localhost:1',
       sql: <Row>({ query }: { readonly query: string }) =>
-        Promise.resolve(
-          state.stored.filter(row => {
-            if (query.includes("tenant_id != ''")) return row.tenant_id !== '';
-            if (query.includes("tenant_id = ''")) return row.tenant_id === '';
-            return true;
-          }) as unknown as Row[]
-        ),
+        Promise.resolve(answerLike(state.stored, query) as unknown as Row[]),
       ingest: ({ rows }) => {
         state.stored = [
           ...state.stored,
