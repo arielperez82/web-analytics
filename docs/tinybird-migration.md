@@ -1,7 +1,8 @@
 # Moving the cloud workspace onto this repo's Tinybird project
 
-Status: draft. Written from the throwaway rehearsal (`scripts/tinybird-migration/rehearse.ts`); nothing here has been run
-against a cloud workspace yet.
+Status: draft. Written from the throwaway rehearsal (`scripts/tinybird-migration/rehearse.ts`). The only thing run
+against the cloud workspace is the read-only `cutover.ts plan` (2026-12-30, see "What the cloud plan showed"); no
+deployment, promote, replay or restamp has been run there.
 
 ## What moves
 
@@ -59,7 +60,11 @@ All steps use a token with admin rights on the workspace, in `TINYBIRD_TOKEN`.
    Do not use the workflow's `promote` for the cutover itself: it does not replay.
 
 5. Set the repo variables the sites need (`TINYBIRD_HOST`, and for arielperez.io `TINYBIRD_TRACKER_TOKEN`) and ship both
-   sites together.
+   sites together. the-adaptive-alchemist already has `TINYBIRD_HOST`, `TINYBIRD_TRACKER_TOKEN` (variables) and
+   `TINYBIRD_TOKEN` (secret) on its `github-pages` environment. arielperez.io has `SITE_URL`, `TINYBIRD_HOST` and
+   `TINYBIRD_TOKEN` there too but no `TINYBIRD_TRACKER_TOKEN`, and its deploy job names no environment, so its `vars.*`
+   read the (empty) repository variables. Either add `environment: github-pages` to that job or set the variables at
+   repository level.
 
 ## What the rehearsal does not cover
 
@@ -69,6 +74,22 @@ that was 233 events: the 2.0 s between the snapshot and the promote returning, p
 endpoint began refusing. Cut over in a quiet period and run `finish` straight after `plan`, so the gap stays short.
 Senders are refused for a while once the old schema is gone (132 refused sends in that run), so ship both sites with the
 new client right after.
+
+## What the cloud plan showed
+
+`cutover.ts plan` against workspace `web_analytics` (`api.eu-west-1.aws.tinybird.co`), 2026-12-30, with a temporary
+`WORKSPACE:READ_ALL` token (created for the run, deleted after it):
+
+- 41,190 events stored; 40,720 (98.9%) have no tenant.
+- A restamp would add 40,717 tenanted copies. The other 3 are `rssamp.com`, claimed by no site, and stay untouched.
+- No staged deployment existed, so the plan could not count what a promote would drop. Run `plan` again after staging.
+- The workspace holds five tokens: `create datasource token`, `admin token`, an admin token for the owner, `tracker` and
+  `dashboard`.
+
+`plan` only reads (`POST /v0/sql`), so a read token is enough for it. `finish --yes` promotes and writes, so it needs the
+admin token. Whether `WORKSPACE:READ_ALL` can also query the staged deployment is untested.
+
+The restamp roughly doubles the stored rows (originals are kept), so counts taken before and after differ by design.
 
 ## Open questions
 
