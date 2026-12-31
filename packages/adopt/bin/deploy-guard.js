@@ -17,10 +17,8 @@ const refuseStagedByOther = (staged, { repo, takeOverFrom }) => {
     if (staged.kind === 'none')
         return undefined;
     if (staged.kind === 'unmarked') {
-        return takeOverFrom === 'unmarked'
-            ? undefined
-            : 'A deployment is staged by hand here, and staging would delete it. ' +
-                'Whoever staged it must promote or discard it first.';
+        return ('A deployment is staged by hand here, and it may be a migration in progress. ' +
+            'Whoever staged it must promote or discard it first.');
     }
     return staged.repo === repo || staged.repo === takeOverFrom
         ? undefined

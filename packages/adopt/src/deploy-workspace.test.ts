@@ -13,7 +13,7 @@ type Step = {
   readonly if?: string;
   readonly env?: Readonly<Record<string, string>>;
   readonly uses?: string;
-  readonly with?: Readonly<Record<string, string>>;
+  readonly with?: Readonly<Record<string, unknown>>;
   readonly 'continue-on-error'?: unknown;
 };
 
@@ -258,5 +258,15 @@ describe('the reusable deploy workflow', () => {
 
     expect(used.length).toBeGreaterThan(0);
     expect(used.filter(uses => !/@[0-9a-f]{40}$/.test(uses))).toEqual([]);
+  });
+
+  it('takes the pnpm version from web-analytics, so a caller that names another one can deploy', () => {
+    const setup = steps.filter(({ uses }) =>
+      uses?.startsWith('pnpm/action-setup@')
+    );
+
+    expect(setup.map(step => step.with)).toEqual([
+      { version: 10, package_json_file: 'web-analytics/package.json' },
+    ]);
   });
 });

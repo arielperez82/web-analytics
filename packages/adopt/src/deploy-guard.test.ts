@@ -99,11 +99,11 @@ describe('before staging', () => {
     );
   });
 
-  it('replaces a deployment staged by hand when told to take over what is unmarked', async () => {
+  it('stops at a deployment staged by hand even when taking over an unmarked workspace, whose migration it may be', async () => {
     const workspace = { datasources: 3, staged: marker('', '') };
 
-    await expect(guard('stage', workspace, 'unmarked')).resolves.toContain(
-      REPO
+    await expect(guard('stage', workspace, 'unmarked')).rejects.toThrow(
+      'staged by hand'
     );
   });
 
@@ -219,13 +219,16 @@ describe('before promoting', () => {
     await expect(guard('promote', workspace)).rejects.toThrow('staged by hand');
   });
 
-  it.each([marker('other/site', PIN), marker('', '')])(
+  it.each([
+    [marker('other/site', PIN), 'stage again'],
+    [marker('', ''), 'staged by hand'],
+  ])(
     'never promotes what another repo or a person staged, even when taking over: %j',
-    async staged => {
+    async (staged, reason) => {
       const takeOverFrom = staged.repo === '' ? 'unmarked' : staged.repo;
 
       await expect(guard('promote', { staged }, takeOverFrom)).rejects.toThrow(
-        'stage again'
+        reason
       );
     }
   );

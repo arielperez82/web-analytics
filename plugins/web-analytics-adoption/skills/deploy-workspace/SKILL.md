@@ -62,7 +62,7 @@ on:
           - promote
         default: check
       take_over_from:
-        description: Only to replace another repo's deployment; the owner/repo that deployed it
+        description: Only to replace a deployment that is not from this repo; its owner/repo, or unmarked when it names none
         type: string
         default: ""
 
