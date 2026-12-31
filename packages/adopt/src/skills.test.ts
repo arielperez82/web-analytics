@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 import { runCli } from './cli.ts';
+import { DEPLOY_PIN, LOGIN_IGNORE } from './deploy-directory.ts';
 import { DEPLOY_WORKFLOW, deployWorkflowCommits } from './deploy-workflow.ts';
 import { fakeWorkspace } from './fake-workspace.ts';
 
@@ -101,6 +102,31 @@ describe('the adoption skills', () => {
     });
     expect(deployWorkflowCommits(skill)).toEqual(['<commit>']);
     expect(skill).toContain(DEPLOY_WORKFLOW);
+  });
+});
+
+describe('the first setup in deploy-workspace', () => {
+  const skill = skillOf('deploy-workspace');
+  const positionIn = (text: string): number => skill.indexOf(text);
+
+  it('names the files the CLI writes, and not the place the pin was before', () => {
+    expect(skill).toContain(DEPLOY_PIN);
+    expect(skill).toContain(LOGIN_IGNORE);
+    expect(skill).not.toContain('tinybird.pin');
+  });
+
+  it('has the login file ignored before anyone logs in', () => {
+    const pinned = positionIn('pin <commit> --deployer');
+
+    expect(pinned).toBeGreaterThan(0);
+    expect(positionIn('tb login --')).toBeGreaterThan(pinned);
+  });
+
+  it('has the user confirm the workspace between check and stage', () => {
+    const confirm = positionIn('Workspace "<name>"');
+
+    expect(confirm).toBeGreaterThan(positionIn('action=check'));
+    expect(positionIn('action=stage')).toBeGreaterThan(confirm);
   });
 });
 

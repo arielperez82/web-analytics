@@ -10,6 +10,16 @@ A repo can use web-analytics in two ways, and can do both:
 Both pin web-analytics to a full commit hash. Release tags (`analytics-v1`, `analytics-v2`) are how a person names a
 version; only the hash they stand for is stored.
 
+A deployer's repo gets a `tinybird/` directory, like any Tinybird project, but without the project in it:
+
+```text
+tinybird/
+  web-analytics.pin   the commit of web-analytics to deploy
+  .gitignore          keeps .tinyb, the admin token a Tinybird login leaves here, out of git
+```
+
+The deploy workflow fetches the tables and endpoints from this repo at that commit.
+
 ## With Claude Code
 
 Add this repo as a marketplace at a release tag, then install the plugin:
