@@ -23,6 +23,7 @@
     "test:client": "pnpm --filter tinybird-analytics test",
     "test:dashboard": "pnpm --filter @web-analytics/dashboard test",
     "test:ingest": "pnpm --filter @web-analytics/ingest test",
+    "build:adopt": "pnpm --filter @web-analytics/adopt build",
     "test:adopt": "pnpm --filter @web-analytics/adopt test",
     "typecheck:adopt": "pnpm --filter @web-analytics/adopt typecheck",
     "test:event-schema": "pnpm --filter @web-analytics/event-schema test",

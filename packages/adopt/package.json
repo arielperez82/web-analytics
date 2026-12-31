@@ -4,10 +4,17 @@
   "private": true,
   "description": "CLI that pins, checks and sets up web-analytics in another repo",
   "type": "module",
+  "bin": {
+    "web-analytics-adopt": "bin/main.js"
+  },
+  "files": [
+    "bin"
+  ],
   "engines": {
     "node": ">=20"
   },
   "scripts": {
+    "build": "rm -rf bin && tsc -p tsconfig.build.json",
     "typecheck": "tsc",
     "test": "vitest run"
   },

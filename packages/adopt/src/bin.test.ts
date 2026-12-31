@@ -1,0 +1,71 @@
+/* eslint-disable security/detect-non-literal-fs-filename, sonarjs/no-os-command-from-path -- temporary directories, and git and pnpm from the PATH of whoever runs the tests */
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { describe, expect, it } from 'vitest';
+
+const packageDir = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+const contentsOf = (dir: string): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    readdirSync(dir).map(name => [name, readFileSync(join(dir, name), 'utf8')])
+  );
+
+const runBin = (...args: readonly string[]) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'adopt-'));
+  const { status, stdout, stderr } = spawnSync(
+    process.execPath,
+    [join(packageDir, 'bin/main.js'), ...args],
+    {
+      cwd,
+      encoding: 'utf8',
+    }
+  );
+  return { status, stdout, stderr, cwd };
+};
+
+describe('the committed bin', () => {
+  it('is what the source compiles to; run pnpm build:adopt if this fails', () => {
+    const outDir = mkdtempSync(join(tmpdir(), 'adopt-bin-'));
+    execFileSync(
+      'pnpm',
+      ['exec', 'tsc', '-p', 'tsconfig.build.json', '--outDir', outDir],
+      { cwd: packageDir }
+    );
+
+    expect(contentsOf(join(packageDir, 'bin'))).toEqual(contentsOf(outDir));
+  });
+
+  it('pins a deployer in the directory it runs in', () => {
+    const commit = 'd'.repeat(40);
+
+    const { status, stdout, cwd } = runBin('pin', commit, '--deployer');
+
+    expect(status).toBe(0);
+    expect(stdout).toContain(commit);
+    expect(contentsOf(cwd)).toEqual({ 'tinybird.pin': `${commit}\n` });
+  });
+
+  it('reports a failure on stderr with its exit code', () => {
+    const { status, stdout, stderr } = runBin('pin', 'main', '--deployer');
+
+    expect(status).toBe(1);
+    expect(stdout).toBe('');
+    expect(stderr).toContain('Cannot pin to "main"');
+  });
+
+  it('has no install scripts and no dependencies, so pnpm dlx runs it without a build permission', () => {
+    const manifest: unknown = JSON.parse(
+      readFileSync(join(packageDir, 'package.json'), 'utf8')
+    );
+
+    expect(manifest).not.toHaveProperty('dependencies');
+    expect(manifest).not.toHaveProperty('scripts.prepare');
+    expect(manifest).not.toHaveProperty('scripts.install');
+    expect(manifest).not.toHaveProperty('scripts.postinstall');
+    expect(manifest).toHaveProperty('bin.web-analytics-adopt', 'bin/main.js');
+  });
+});
