@@ -20,8 +20,14 @@ Ask for what you do not have. Do not guess any of it:
 
 If nobody runs a workspace yet, stop: that is the `deploy-workspace` skill.
 
-The site must use pnpm 11 or later. npm and yarn cannot install a package from a folder of a git repo, and pnpm 10 keeps
-build permissions under another setting that the CLI does not write.
+The site must use pnpm 11 or later. npm and yarn cannot install a package from a folder of a git repo, and pnpm 10
+cannot read the build permission that newer versions need. The CLI refuses a `package.json` that names an older one.
+Moving a site to a new pnpm is a change of its own, so ask first, and make it before this one:
+
+- Name pnpm 11 in `packageManager`, such as `pnpm@11.29.1`. A build host that starts with pnpm 10 switches to 11 by
+  itself, but can fail to switch to 12.
+- In `pnpm-workspace.yaml`, replace `onlyBuiltDependencies` and `ignoredBuiltDependencies` with one `allowBuilds` map of
+  package name to `true` or `false`. pnpm 11 stops at any build script that is not in it.
 
 The site's `package.json` and `pnpm-workspace.yaml` must be in the same folder, where you run every command below. In a
 monorepo they are not, and the CLI would change the wrong package: stop and ask how to go on.
@@ -88,9 +94,17 @@ decision, so ask. The options are in `node_modules/tinybird-analytics/README.md`
 
 ## 4. Give the build its variables
 
-Set `TINYBIRD_HOST` and `TINYBIRD_TRACKER_TOKEN` as GitHub variables, and map them to the public names in the job that
-builds the site. Variables on a GitHub environment reach only the jobs that name that environment. A job that does not
-gets empty strings, the build still passes, and the site sends nothing.
+The two values have to reach whatever builds the site, under the public names the code reads. Find out what that is:
+
+- **A GitHub Actions job:** set `TINYBIRD_HOST` and `TINYBIRD_TRACKER_TOKEN` as GitHub variables, and map them to the
+  public names in that job. Variables on a GitHub environment reach only the jobs that name that environment.
+- **The host itself**, such as Vercel or Netlify: set the public names in the host's project settings. GitHub variables
+  do not reach it.
+
+Without them the values are empty, the build still passes, and the site sends nothing.
+
+If the site sends a `Content-Security-Policy` header, add the `TINYBIRD_HOST` URL to its `connect-src`. Without it the
+browser blocks every event.
 
 ## 5. Check it
 
@@ -99,9 +113,9 @@ pnpm dlx "github:arielperez82/web-analytics#<commit>&path:/packages/adopt" docto
 ```
 
 This needs `gh`, signed in as someone who can read the repo's settings. Replace `production` with the environment that
-holds the variables. Without `--environment` it does not look at the variables at all, not even those on the repo. Set
-`TINYBIRD_HOST` and `TINYBIRD_TRACKER_TOKEN` in the shell to check the token too: that sends an empty request, which
-stores nothing.
+holds the variables. Without `--environment` it does not look at the variables at all, not even those on the repo; leave
+it out when the host builds the site. Set `TINYBIRD_HOST` and `TINYBIRD_TRACKER_TOKEN` in the shell to check the token
+too: that sends an empty request, which stores nothing.
 
 Fix every `FAIL`. Report every `skip` as not checked.
 
