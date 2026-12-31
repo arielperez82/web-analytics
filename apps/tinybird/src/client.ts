@@ -82,6 +82,7 @@ import {
   webVitalsRoutes,
   webVitalsTimeseries,
 } from "./web-vitals";
+import { deployedFrom } from "./deployed-from";
 import { webVitalsScore, webVitalsScoreBreakdown, webVitalsScoreMetrics, webVitalsScoreSeries } from "./web-vitals-score";
 
 /**
@@ -155,6 +156,7 @@ export const pipes = {
   webVitalsDistribution,
   webVitalsRoutes,
   webVitalsTimeseries,
+  deployedFrom,
   webVitalsScoreMetrics,
   webVitalsScore,
   webVitalsScoreBreakdown,

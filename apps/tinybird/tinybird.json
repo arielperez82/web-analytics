@@ -5,6 +5,7 @@
     "src/endpoints.ts",
     "src/pipes.ts",
     "src/materializations.ts",
+    "src/deployed-from.ts",
     "src/tokens.ts",
     "src/web-vitals.ts",
     "src/web-vitals-score.ts"

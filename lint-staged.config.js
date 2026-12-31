@@ -43,6 +43,7 @@ export default {
       "pnpm run test:dashboard"
     ],
     "apps/tinybird/src/**/*.ts": () => [
+      "pnpm run test:tinybird",
       "pnpm run typecheck:tinybird"
     ]
   }

@@ -44,3 +44,6 @@ jobs:
 
       - name: Tinybird typecheck
         run: pnpm run typecheck:tinybird
+
+      - name: Tinybird unit tests
+        run: pnpm run test:tinybird
