@@ -1,3 +1,4 @@
+import { DEPLOY_PIN } from './deploy-directory.js';
 import { isCommit } from './resolve-pin.js';
 export const required = (env, name) => {
     const value = env[name];
@@ -7,9 +8,9 @@ export const required = (env, name) => {
     return value;
 };
 export const pinnedCommit = (files) => {
-    const commit = files.read('tinybird.pin')?.trim() ?? '';
+    const commit = files.read(DEPLOY_PIN)?.trim() ?? '';
     if (!isCommit(commit)) {
-        throw new Error('tinybird.pin must hold one full commit hash.');
+        throw new Error(`${DEPLOY_PIN} must hold one full commit hash.`);
     }
     return commit;
 };

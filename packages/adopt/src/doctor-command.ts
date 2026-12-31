@@ -7,7 +7,12 @@ import { pinnedCommit, required } from './settings.ts';
 
 export type DoctorSubject = 'client' | 'deployer' | 'workspace';
 
-const LABELS = { ok: 'ok  ', fail: 'FAIL', skip: 'skip' } as const;
+const LABELS = {
+  ok: 'ok  ',
+  fail: 'FAIL',
+  skip: 'skip',
+  warn: 'WARN',
+} as const;
 
 const checksOf = (
   subject: DoctorSubject,

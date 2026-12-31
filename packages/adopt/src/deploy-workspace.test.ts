@@ -1,6 +1,6 @@
 /* eslint-disable security/detect-non-literal-fs-filename, sonarjs/no-os-command-from-path -- the workflow in this repo, temporary directories, and bash from the PATH of whoever runs the tests */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -61,7 +61,10 @@ const runStep = (
   const cwd = mkdtempSync(join(tmpdir(), 'adopt-step-'));
   const output = join(cwd, 'github-output');
   writeFileSync(output, '');
-  if (pin !== undefined) writeFileSync(join(cwd, 'tinybird.pin'), pin);
+  mkdirSync(join(cwd, 'tinybird'));
+  if (pin !== undefined) {
+    writeFileSync(join(cwd, 'tinybird/web-analytics.pin'), pin);
+  }
   const script =
     steps.find(step => step.name === name)?.run ?? 'echo no such step; exit 99';
   const { status, stderr } = spawnSync(

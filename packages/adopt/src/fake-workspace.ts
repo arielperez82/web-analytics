@@ -3,6 +3,8 @@ import { type AskTinybird, type TinybirdAnswer } from './workspace.ts';
 type Marker = { readonly repo: string; readonly commit: string };
 
 type FakeWorkspace = {
+  readonly name?: string;
+  readonly nameAnswer?: TinybirdAnswer;
   readonly datasources?: number;
   readonly live?: Marker;
   readonly staged?: Marker;
@@ -21,6 +23,8 @@ const markerAnswer = (found: Marker | undefined, missing: TinybirdAnswer) =>
 
 export const fakeWorkspace =
   ({
+    name = 'some_workspace',
+    nameAnswer = { status: 200, body: { name } },
     datasources = 0,
     live,
     staged,
@@ -30,6 +34,7 @@ export const fakeWorkspace =
   }: FakeWorkspace): AskTinybird =>
   ({ path }) => {
     const answers: Readonly<Record<string, TinybirdAnswer>> = {
+      '/v1/workspace': nameAnswer,
       '/v0/datasources': {
         status: 200,
         body: {

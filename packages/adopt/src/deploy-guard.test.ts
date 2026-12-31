@@ -164,6 +164,29 @@ describe('before staging', () => {
   );
 });
 
+describe('the name of the workspace', () => {
+  it('is in what it allows, so a person can tell it is the right one', async () => {
+    await expect(guard('stage', { name: 'site_analytics' })).resolves.toContain(
+      'site_analytics'
+    );
+  });
+
+  it('is in what it refuses too', async () => {
+    await expect(
+      guard('stage', { name: 'site_analytics', datasources: 3 })
+    ).rejects.toThrow('site_analytics');
+  });
+
+  it.each([
+    { status: 403, body: {} },
+    { status: 200, body: {} },
+  ])('stops when it cannot be read: %j', async nameAnswer => {
+    await expect(guard('stage', { nameAnswer })).rejects.toThrow(
+      'Tinybird answered'
+    );
+  });
+});
+
 describe('before promoting', () => {
   it('lets the pinned commit this repo staged go live', async () => {
     const workspace = {

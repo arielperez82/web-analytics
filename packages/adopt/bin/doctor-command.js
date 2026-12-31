@@ -2,7 +2,12 @@ import { checkClient } from './doctor-client.js';
 import { checkDeployer } from './doctor-deployer.js';
 import { checkWorkspace } from './doctor-workspace.js';
 import { pinnedCommit, required } from './settings.js';
-const LABELS = { ok: 'ok  ', fail: 'FAIL', skip: 'skip' };
+const LABELS = {
+    ok: 'ok  ',
+    fail: 'FAIL',
+    skip: 'skip',
+    warn: 'WARN',
+};
 const checksOf = (subject, environment, { env, files, github, connect }) => {
     const host = env['TINYBIRD_HOST'];
     const trackerToken = env['TINYBIRD_TRACKER_TOKEN'];

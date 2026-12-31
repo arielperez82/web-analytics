@@ -1,4 +1,5 @@
 import { type Environment, type Files } from './cli-ports.ts';
+import { DEPLOY_PIN } from './deploy-directory.ts';
 import { isCommit } from './resolve-pin.ts';
 
 export const required = (env: Environment, name: string): string => {
@@ -10,9 +11,9 @@ export const required = (env: Environment, name: string): string => {
 };
 
 export const pinnedCommit = (files: Files): string => {
-  const commit = files.read('tinybird.pin')?.trim() ?? '';
+  const commit = files.read(DEPLOY_PIN)?.trim() ?? '';
   if (!isCommit(commit)) {
-    throw new Error('tinybird.pin must hold one full commit hash.');
+    throw new Error(`${DEPLOY_PIN} must hold one full commit hash.`);
   }
   return commit;
 };

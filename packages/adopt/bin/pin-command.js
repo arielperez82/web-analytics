@@ -1,4 +1,6 @@
+import { DEPLOY_PIN, ignoreLogin, LOGIN_IGNORE } from './deploy-directory.js';
 import { DEPLOY_WORKFLOW, pinDeployWorkflow } from './deploy-workflow.js';
+import { requireInstallable } from './package-manager.js';
 import { pinClientBuild, pinClientDependency } from './pin-client.js';
 import { resolvePin } from './resolve-pin.js';
 const clientChanges = (files, commit) => {
@@ -6,6 +8,7 @@ const clientChanges = (files, commit) => {
     if (manifest === undefined) {
         throw new Error('No package.json here: run this from the site repo root.');
     }
+    requireInstallable(manifest);
     return [
         {
             path: 'package.json',
@@ -23,7 +26,11 @@ const clientChanges = (files, commit) => {
 const deployerChanges = (files, commit) => {
     const workflow = files.read(DEPLOY_WORKFLOW);
     return [
-        { path: 'tinybird.pin', content: `${commit}\n` },
+        { path: DEPLOY_PIN, content: `${commit}\n` },
+        {
+            path: LOGIN_IGNORE,
+            content: ignoreLogin(files.read(LOGIN_IGNORE) ?? ''),
+        },
         ...(workflow === undefined
             ? []
             : [

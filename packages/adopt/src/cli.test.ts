@@ -54,7 +54,10 @@ describe('pin', () => {
     });
 
     expect(exitCode).toBe(0);
-    expect(repo).toEqual({ 'tinybird.pin': `${COMMIT}\n` });
+    expect(repo).toEqual({
+      'tinybird/web-analytics.pin': `${COMMIT}\n`,
+      'tinybird/.gitignore': '.tinyb\n',
+    });
     expect(output).toContain(COMMIT);
   });
 
@@ -69,7 +72,7 @@ describe('pin', () => {
     expect(repo['pnpm-workspace.yaml']).toContain(
       `/${COMMIT}#path:/packages/client: true`
     );
-    expect(repo).not.toHaveProperty('tinybird.pin');
+    expect(repo).not.toHaveProperty('tinybird/web-analytics.pin');
   });
 
   it('pins a repo that is both to one commit', async () => {
@@ -78,7 +81,7 @@ describe('pin', () => {
       repo: { 'package.json': '{}' },
     });
 
-    expect(repo['tinybird.pin']).toBe(`${COMMIT}\n`);
+    expect(repo['tinybird/web-analytics.pin']).toBe(`${COMMIT}\n`);
     expect(repo['package.json']).toContain(COMMIT);
   });
 
@@ -93,20 +96,67 @@ describe('pin', () => {
     });
 
     expect(repo).toEqual({
-      'tinybird.pin': `${COMMIT}\n`,
+      'tinybird/web-analytics.pin': `${COMMIT}\n`,
+      'tinybird/.gitignore': '.tinyb\n',
       [path]: caller(COMMIT),
     });
   });
 
+  it.each([
+    ['node_modules', 'node_modules\n.tinyb\n'],
+    ['.tinyb', '.tinyb'],
+    ['# .tinyb\n', '# .tinyb\n.tinyb\n'],
+    ['!.tinyb\n', '!.tinyb\n.tinyb\n'],
+  ])(
+    'keeps the login file of tb, which holds an admin token, out of git: %j',
+    async (before, after) => {
+      const { repo } = await run({
+        args: ['pin', COMMIT, '--deployer'],
+        repo: { 'tinybird/.gitignore': before },
+      });
+
+      expect(repo['tinybird/.gitignore']).toBe(after);
+    }
+  );
+
+  it.each(['pnpm@10.30.3', 'pnpm@9.0.0', 'npm@11.0.0', 'yarn@4.0.0'])(
+    'does not pin the client in a site that uses %s, which cannot install it',
+    async packageManager => {
+      const before = { 'package.json': JSON.stringify({ packageManager }) };
+
+      const { exitCode, output, repo } = await run({
+        args: ['pin', COMMIT, '--client', '--deployer'],
+        repo: before,
+      });
+
+      expect(exitCode).toBe(1);
+      expect(output).toContain('pnpm 11 or later');
+      expect(output).toContain(packageManager);
+      expect(repo).toEqual(before);
+    }
+  );
+
+  it.each(['pnpm@11.0.0', 'pnpm@12.31.0+sha512.abc'])(
+    'pins the client in a site that uses %s',
+    async packageManager => {
+      const { exitCode } = await run({
+        args: ['pin', COMMIT, '--client'],
+        repo: { 'package.json': JSON.stringify({ packageManager }) },
+      });
+
+      expect(exitCode).toBe(0);
+    }
+  );
+
   it('changes nothing when the tag does not exist', async () => {
     const { exitCode, repo, output } = await run({
       args: ['pin', 'analytics-v2', '--deployer'],
-      repo: { 'tinybird.pin': 'before\n' },
+      repo: { 'tinybird/web-analytics.pin': 'before\n' },
     });
 
     expect(exitCode).toBe(1);
     expect(output).toContain('no tag analytics-v2');
-    expect(repo).toEqual({ 'tinybird.pin': 'before\n' });
+    expect(repo).toEqual({ 'tinybird/web-analytics.pin': 'before\n' });
   });
 
   it('changes nothing for a repo that is both when the client part cannot be written', async () => {
@@ -156,7 +206,7 @@ describe('guard', () => {
     TINYBIRD_HOST: 'https://api.example.test',
     TINYBIRD_TOKEN: 'secret-token',
   };
-  const repo = { 'tinybird.pin': `${COMMIT}\n` };
+  const repo = { 'tinybird/web-analytics.pin': `${COMMIT}\n` };
 
   it('says the deploy may go ahead', async () => {
     const { exitCode, output } = await run({
@@ -221,7 +271,7 @@ describe('guard', () => {
     }
   );
 
-  it.each<Repo>([{}, { 'tinybird.pin': 'main\n' }])(
+  it.each<Repo>([{}, { 'tinybird/web-analytics.pin': 'main\n' }])(
     'stops without a pinned commit: %j',
     async unpinned => {
       const { exitCode, output } = await run({
@@ -231,7 +281,9 @@ describe('guard', () => {
       });
 
       expect(exitCode).toBe(1);
-      expect(output).toContain('tinybird.pin must hold one full commit hash');
+      expect(output).toContain(
+        'tinybird/web-analytics.pin must hold one full commit hash'
+      );
     }
   );
 
@@ -251,11 +303,13 @@ describe('doctor', () => {
   it('lists every check and exits non-zero when one fails', async () => {
     const { exitCode, output } = await run({
       args: ['doctor', 'deployer', '--environment', 'live'],
-      repo: { 'tinybird.pin': `${COMMIT}\n` },
+      repo: { 'tinybird/web-analytics.pin': `${COMMIT}\n` },
     });
 
     expect(exitCode).toBe(1);
-    expect(output).toContain(`ok    deploy pin: tinybird.pin holds ${COMMIT}.`);
+    expect(output).toContain(
+      `ok    deploy pin: tinybird/web-analytics.pin holds ${COMMIT}.`
+    );
     expect(output).toContain(
       'FAIL  deploy branch rule: There is no such environment.'
     );
@@ -296,7 +350,7 @@ describe('doctor', () => {
   it('needs the workspace settings to check a workspace', async () => {
     const { exitCode, output } = await run({
       args: ['doctor', 'workspace'],
-      repo: { 'tinybird.pin': COMMIT },
+      repo: { 'tinybird/web-analytics.pin': COMMIT },
       env: { GITHUB_REPOSITORY: 'someone/site' },
     });
 
@@ -321,7 +375,7 @@ describe('guard promote', () => {
   const promote = (stagedCommit: string) =>
     run({
       args: ['guard', 'promote'],
-      repo: { 'tinybird.pin': `${COMMIT}\n` },
+      repo: { 'tinybird/web-analytics.pin': `${COMMIT}\n` },
       env: {
         GITHUB_REPOSITORY: 'someone/site',
         TINYBIRD_HOST: 'https://api.example.test',

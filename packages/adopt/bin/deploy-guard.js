@@ -1,4 +1,4 @@
-import { liveDeployment, stagedDeployment, } from './workspace.js';
+import { liveDeployment, stagedDeployment, workspaceName, } from './workspace.js';
 const refuseLive = (live, { repo, takeOverFrom }) => {
     if (live.kind === 'none')
         return undefined;
@@ -41,12 +41,13 @@ const describeLive = (live) => {
         : `the workspace ${live.repo} deployed at ${live.commit}`;
 };
 export const guardDeploy = async ({ stage, tinybird, ...claim }) => {
+    const workspace = `Workspace ${JSON.stringify(await workspaceName(tinybird))}`;
     const live = await liveDeployment(tinybird);
     const staged = await stagedDeployment(tinybird);
     const refusal = refuseLive(live, claim) ??
         refuseStagedByOther(staged, claim) ??
         (stage === 'promote' ? refuseStagedToPromote(staged, claim) : undefined);
     if (refusal !== undefined)
-        throw new Error(refusal);
-    return `${claim.repo} may ${stage} ${claim.commit} over ${describeLive(live)}.`;
+        throw new Error(`${workspace}: ${refusal}`);
+    return `${workspace}: ${claim.repo} may ${stage} ${claim.commit} over ${describeLive(live)}.`;
 };

@@ -1,5 +1,7 @@
 import { type CliResult, type Files, type Ports } from './cli-ports.ts';
+import { DEPLOY_PIN, ignoreLogin, LOGIN_IGNORE } from './deploy-directory.ts';
 import { DEPLOY_WORKFLOW, pinDeployWorkflow } from './deploy-workflow.ts';
+import { requireInstallable } from './package-manager.ts';
 import { pinClientBuild, pinClientDependency } from './pin-client.ts';
 import { resolvePin } from './resolve-pin.ts';
 
@@ -19,6 +21,7 @@ const clientChanges = (files: Files, commit: string): readonly FileChange[] => {
   if (manifest === undefined) {
     throw new Error('No package.json here: run this from the site repo root.');
   }
+  requireInstallable(manifest);
   return [
     {
       path: 'package.json',
@@ -40,7 +43,11 @@ const deployerChanges = (
 ): readonly FileChange[] => {
   const workflow = files.read(DEPLOY_WORKFLOW);
   return [
-    { path: 'tinybird.pin', content: `${commit}\n` },
+    { path: DEPLOY_PIN, content: `${commit}\n` },
+    {
+      path: LOGIN_IGNORE,
+      content: ignoreLogin(files.read(LOGIN_IGNORE) ?? ''),
+    },
     ...(workflow === undefined
       ? []
       : [
