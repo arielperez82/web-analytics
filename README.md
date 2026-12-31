@@ -2,6 +2,11 @@
 
 Web Analytics Repo
 
+## Use it from another repo
+
+Add the tracking client to a site, or deploy a workspace of your own, pinned to one
+commit: see [docs/adoption.md](docs/adoption.md).
+
 ## Test layers
 
 | Layer      | Scope                                                                  | Lives in                                                           | Run                                                                                              |

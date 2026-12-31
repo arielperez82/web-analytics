@@ -1,0 +1,90 @@
+---
+name: adopt-client
+description: Add the web-analytics tracking client to a site, or move it to a newer version, so its events go to a Tinybird workspace someone already runs. Use when asked to add, install, upgrade or fix web-analytics or tinybird-analytics tracking in a site repo. To run the workspace itself, use deploy-workspace.
+---
+
+# Add web-analytics to a site
+
+The site sends events to a Tinybird workspace that another repo deploys. It needs three things from the workspace's
+owner and one version, pinned as a full commit. Work in the site repo, on a branch.
+
+## Before you start
+
+Ask for what you do not have. Do not guess any of it:
+
+- `TINYBIRD_HOST`: the API URL of the workspace's region, such as `https://api.eu-west-1.aws.tinybird.co`.
+- `TINYBIRD_TRACKER_TOKEN`: the workspace token named `tracker`. It is public: it ends up in the page. Never use the
+  admin token or any other token in its place.
+- The tenant id: agreed with the owner, and the same for every domain of the site. It labels every stored event and
+  cannot be changed later without rewriting them. Without one the client falls back to the domain.
+
+If nobody runs a workspace yet, stop: that is the `deploy-workspace` skill.
+
+The site must use pnpm 11 or later. npm and yarn cannot install a package from a folder of a git repo, and pnpm 10 keeps
+build permissions under another setting that the CLI does not write.
+
+## 1. Choose the version
+
+Use the commit the workspace runs, so the client sends what its tables expect. Ask the owner which one that is. The
+releases are:
+
+```bash
+git ls-remote --tags https://github.com/arielperez82/web-analytics.git 'refs/tags/analytics-v*'
+```
+
+On an annotated tag, take the hash on the line that ends in `^{}`. If there are no tags, ask the owner for the commit.
+Use that full hash as `<commit>` below.
+
+## 2. Pin the client
+
+```bash
+pnpm dlx "github:arielperez82/web-analytics#<commit>&path:/packages/adopt" pin <commit> --client
+pnpm install
+```
+
+It writes the dependency in `package.json` and the matching build permission in `pnpm-workspace.yaml`. They must name the
+same commit, so change them only with this command. To upgrade, run it again with the new commit.
+
+## 3. Start the client
+
+Start it once, in code that runs in the browser on every page:
+
+```typescript
+import { initTinybirdAnalytics } from "tinybird-analytics";
+
+initTinybirdAnalytics({
+  token: import.meta.env.PUBLIC_TINYBIRD_TRACKER_TOKEN,
+  host: import.meta.env.PUBLIC_TINYBIRD_HOST,
+  domain: "example.com",
+  tenantId: "example",
+  devMode: import.meta.env.DEV,
+});
+```
+
+Read the two values the way the site's framework exposes public variables (`PUBLIC_` in Astro, `NEXT_PUBLIC_` in Next.js,
+`VITE_` in Vite). Leave `datasource` out: the default is the only table the token can write to.
+
+Visitors stay anonymous unless you pass `consent`. Whether to, and what the site must tell its visitors, is the owner's
+decision, so ask. The options are in `packages/client/README.md`.
+
+## 4. Give the build its variables
+
+Set `TINYBIRD_HOST` and `TINYBIRD_TRACKER_TOKEN` as GitHub variables, and map them to the public names in the job that
+builds the site. Variables on a GitHub environment reach only the jobs that name that environment. A job that does not
+gets empty strings, the build still passes, and the site sends nothing.
+
+## 5. Check it
+
+```bash
+pnpm dlx "github:arielperez82/web-analytics#<commit>&path:/packages/adopt" doctor client --environment production
+```
+
+Replace `production` with the environment that holds the variables, or leave the option out when there is none. Set
+`TINYBIRD_HOST` and `TINYBIRD_TRACKER_TOKEN` in the shell to check the token too: that sends an empty request, which
+stores nothing.
+
+Fix every `FAIL`. Report every `skip` as not checked.
+
+Then run the site, open a page, and look for a `POST` to `/v0/events?name=analytics_events_landing` that answers 202. That
+shows the event was accepted. Ask the owner to confirm it shows up under the tenant id. Until they do, say it was sent,
+not that it was stored.

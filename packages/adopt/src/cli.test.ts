@@ -316,3 +316,12 @@ describe('doctor', () => {
     }
   );
 });
+
+describe('help', () => {
+  it.each(['--help', '-h'])('answers %s without failing', async flag => {
+    const { exitCode, output } = await run({ args: [flag] });
+
+    expect(exitCode).toBe(0);
+    expect(output).toContain('Usage:');
+  });
+});

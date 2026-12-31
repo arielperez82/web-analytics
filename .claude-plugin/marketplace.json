@@ -1,0 +1,14 @@
+{
+  "name": "web-analytics",
+  "description": "Adopt web-analytics in another repo, pinned to one commit",
+  "owner": {
+    "name": "Ariel Pérez"
+  },
+  "plugins": [
+    {
+      "name": "web-analytics-adoption",
+      "source": "./plugins/web-analytics-adoption",
+      "description": "Add the tracking client to a site, or deploy a Tinybird workspace of your own, pinned to one commit"
+    }
+  ]
+}

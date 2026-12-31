@@ -55,6 +55,9 @@ const commandOf = (args) => {
     return undefined;
 };
 export const runCli = async ({ args, ...ports }) => {
+    if (args.some(arg => arg === '--help' || arg === '-h')) {
+        return { exitCode: 0, output: USAGE };
+    }
     const command = commandOf(args);
     if (command === undefined)
         return { exitCode: 2, output: USAGE };
