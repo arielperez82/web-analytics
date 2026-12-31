@@ -196,14 +196,19 @@ user what it said. Do not work around it.
 If a job never starts, open the run's page. "Your spending limit needs to be increased" is about the GitHub bill of
 whoever owns the repo, and only they can fix it.
 
-## 6. Hand out access
+## 6. Connect the sites
 
-Each site needs the API URL, the token named `tracker`, and a tenant id of its own. Keep a list of the tenant ids in
-use: nothing stops two sites from sharing one, and their events cannot be told apart afterwards. The site's repo then
-follows the `adopt-client` skill.
+Deploying the workspace collects nothing by itself: each site also needs the tracking client, which is the
+`adopt-client` skill. If this repo has a site of its own, ask the user whether it should send events here. If so, go
+on with `adopt-client` in this repo, with the same `<commit>`. The setup is finished when that skill's last check has
+seen a page view accepted.
 
-The first `promote` creates the `tracker` token. The user copies it from Tokens in Tinybird. It is public, unlike the
+For any other site, give its owner the API URL, the token named `tracker`, the commit and a tenant id of its own. The
+first `promote` creates the `tracker` token, and the user copies it from Tokens in Tinybird. It is public, unlike the
 admin token, so you may handle it.
+
+Keep a list of the tenant ids in use: nothing stops two sites from sharing one, and their events cannot be told apart
+afterwards.
 
 ## Upgrading
 
