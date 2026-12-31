@@ -5,8 +5,10 @@ import type { ReactNode } from "react";
 
 import { PageHeader } from "@/ds/PageHeader";
 import { SidebarNav, type SidebarNavProps } from "@/ds/SidebarNav";
-import { DEFAULT_DAYS, hrefFor, withoutPage } from "@/lib/dashboard-state";
+import { DEFAULT_DAYS, hrefFor, inProject, withoutPage } from "@/lib/dashboard-state";
 import { activeFilters, FILTER_TITLE, toggleFilter } from "@/lib/filters";
+import { ProjectProvider } from "@/lib/project-scope";
+import type { PublicProject } from "@/lib/projects";
 import { resolveTenantScope, type TenantScope } from "@/lib/tenant-scope";
 import { TenantScopeContext, useDashboardState } from "@/lib/use-dashboard-state";
 import { useEndpoint } from "@/lib/use-endpoint";
@@ -17,17 +19,56 @@ import { AccountMenu } from "./AccountMenu";
 import { CompareControl } from "./CompareControl";
 import { DateRangePicker } from "./DateRangePicker";
 import { FilterMenu } from "./FilterMenu";
+import { ProjectPicker } from "./ProjectPicker";
 import { fmt, type Row } from "./ui";
 
-type TenantsLoad = ReturnType<typeof useEndpoint<Row>>;
+type ShellProps = {
+  readonly email: string;
+  readonly projects: readonly PublicProject[];
+  readonly projectsError?: string;
+  readonly children: ReactNode;
+};
 
-export const Shell = ({ email, children }: { email: string; children: ReactNode }) => {
+export const Shell = ({ email, projects, projectsError, children }: ShellProps) => {
+  const { state, update } = useDashboardState();
+  const project = state.project === undefined ? projects[0] : projects.find(({ id }) => id === state.project);
+  const unknown = project === undefined ? `This dashboard has no project called ${state.project}.` : undefined;
+  const { goals, goalErrors } = project ?? { goals: [], goalErrors: [] };
+  return (
+    <ProjectProvider value={{ id: projects.length > 1 ? project?.id : undefined, goals, goalErrors }}>
+      <TenantShell
+        email={email}
+        problem={projectsError ?? unknown}
+        picker={
+          projects.length > 1 || (unknown !== undefined && projects.length > 0) ? (
+            <ProjectPicker projects={projects} chosen={project?.id} onChoose={(id) => update(inProject(state, id))} />
+          ) : undefined
+        }
+      >
+        {children}
+      </TenantShell>
+    </ProjectProvider>
+  );
+};
+
+const TenantShell = ({
+  email,
+  problem,
+  picker,
+  children,
+}: {
+  email: string;
+  problem: string | undefined;
+  picker: ReactNode;
+  children: ReactNode;
+}) => {
   const { state } = useDashboardState();
-  const tenants = useEndpoint<Row>("tenants", {});
-  const scope = resolveTenantScope({ chosen: state.tenant, tenants });
+  const tenants = useEndpoint<Row>("tenants", {}, problem === undefined);
+  const scope: TenantScope =
+    problem === undefined ? resolveTenantScope({ chosen: state.tenant, tenants }) : { kind: "unavailable", message: problem };
   return (
     <TenantScopeContext.Provider value={scope.kind === "ready" ? scope.tenant : undefined}>
-      <ShellFrame email={email} scope={scope} tenants={tenants}>
+      <ShellFrame email={email} scope={scope} picker={picker}>
         {children}
       </ShellFrame>
     </TenantScopeContext.Provider>
@@ -37,12 +78,12 @@ export const Shell = ({ email, children }: { email: string; children: ReactNode 
 const ShellFrame = ({
   email,
   scope,
-  tenants,
+  picker,
   children,
 }: {
   email: string;
   scope: TenantScope;
-  tenants: TenantsLoad;
+  picker: ReactNode;
   children: ReactNode;
 }) => {
   const { state, update, zone, params } = useDashboardState();
@@ -88,6 +129,7 @@ const ShellFrame = ({
         brand="Analytics"
         site={
           <>
+          {picker}
           {showTenants && (
             <select
               aria-label="Tenant"
@@ -113,7 +155,7 @@ const ShellFrame = ({
           </select>
           </>
         }
-        account={<AccountMenu email={email} collapsed={sidebar.collapsed} />}
+        account={<AccountMenu email={email} collapsed={sidebar.collapsed} settingsHref={hrefFor("/settings", away)} />}
       />
       <div className="app">
         <PageHeader

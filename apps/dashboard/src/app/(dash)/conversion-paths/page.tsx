@@ -1,12 +1,7 @@
-import { parseGoals } from "@/lib/goals";
-
 import { ConversionPathsView } from "./ConversionPathsView";
 
 export const dynamic = "force-dynamic";
 
-const Page = () => {
-  const { goals, errors } = parseGoals(process.env.DASHBOARD_GOALS);
-  return <ConversionPathsView goals={goals} goalErrors={errors} />;
-};
+const Page = () => <ConversionPathsView />;
 
 export default Page;

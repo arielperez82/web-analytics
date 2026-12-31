@@ -1,10 +1,11 @@
 "use client";
 
 import { ConversionPathsReport } from "@/components/ConversionPathsReport";
-import type { Goal } from "@/lib/goals";
+import { useProject } from "@/lib/project-scope";
 import { useDashboardState } from "@/lib/use-dashboard-state";
 
-export const ConversionPathsView = ({ goals, goalErrors }: { goals: readonly Goal[]; goalErrors: readonly string[] }) => {
+export const ConversionPathsView = () => {
+  const { goals, goalErrors } = useProject();
   const { state, update, params, comparison } = useDashboardState();
   return <ConversionPathsReport goals={goals} goalErrors={goalErrors} state={state} params={params} comparison={comparison} onChange={update} />;
 };

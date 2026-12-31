@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { drillDay, hrefFor, pageScreenFor, parseState, tenantLabel, toSearch } from "./dashboard-state";
+import { drillDay, hrefFor, inProject, pageScreenFor, parseState, tenantLabel, toSearch } from "./dashboard-state";
 
 const parse = (search: string) => parseState(new URLSearchParams(search));
 
@@ -353,5 +353,33 @@ describe("conversion path choices", () => {
     expect(parse(`goal=${"g".repeat(60)}`).goal).toBeDefined();
     for (const depth of ["0", "6", "2.5", "x", ""]) expect(parse(`depth=${depth}`).depth).toBeUndefined();
     expect(parse("depth=1").depth).toBe(1);
+  });
+});
+
+describe("the project in the URL", () => {
+  it("is read and written back", () => {
+    expect(parse("project=globex&days=30")).toEqual({ project: "globex", range: { days: 30 }, filters: {} });
+    expect(toSearch(parse("project=globex&days=30"))).toBe("days=30&project=globex");
+  });
+
+  it("is left out when blank", () => {
+    expect(parse("project=")).toEqual({ range: { days: 7 }, filters: {} });
+  });
+
+  it("keeps how the viewer looks at the figures when it changes, and drops what belongs to the last project", () => {
+    const search =
+      "project=acme&days=30&bots=1&tz=UTC&grain=hour&compare=off&utm=source" +
+      "&tenant=t&domain=a.com&page=%2Fpricing&steps=x&goal=Signup&depth=4&location=FR&campaign=spring";
+
+    expect(inProject(parse(search), "globex")).toEqual({
+      project: "globex",
+      range: { days: 30 },
+      includeBots: true,
+      tz: "UTC",
+      grain: "hour",
+      compare: "off",
+      campaignBy: ["source"],
+      filters: {},
+    });
   });
 });

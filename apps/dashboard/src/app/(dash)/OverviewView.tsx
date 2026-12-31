@@ -8,11 +8,13 @@ import { ConversionsPanel } from "@/components/ConversionsPanel";
 import { Kpis } from "@/components/Kpis";
 import { OverviewSpeed } from "@/components/OverviewSpeed";
 import { RankedTable } from "@/components/RankedTable";
-import { describeGoal, type Goal } from "@/lib/goals";
+import { describeGoal } from "@/lib/goals";
+import { useProject } from "@/lib/project-scope";
 import { REPORTS, type Report } from "@/lib/reports";
 import { useDashboardState } from "@/lib/use-dashboard-state";
 
-export const OverviewView = ({ goals, goalErrors }: { goals: readonly Goal[]; goalErrors: readonly string[] }) => {
+export const OverviewView = () => {
+  const { goals, goalErrors } = useProject();
   const { state, update, params, comparison } = useDashboardState();
   const breakdown = (report: Report) => (
     <RankedTable key={report.slug} report={report} state={state} params={params} comparison={comparison} />

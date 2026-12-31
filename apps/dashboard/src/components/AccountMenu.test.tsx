@@ -12,7 +12,7 @@ afterEach(() => {
   signOut.mockClear();
 });
 
-const renderMenu = (collapsed = false) => render(<AccountMenu email="viewer@example.com" collapsed={collapsed} />);
+const renderMenu = (collapsed = false) => render(<AccountMenu email="viewer@example.com" collapsed={collapsed} settingsHref="/settings?project=acme" />);
 
 const trigger = () => screen.getByRole("button", { name: "Account menu" });
 
@@ -33,7 +33,7 @@ describe("AccountMenu", () => {
     const menu = screen.getByRole("dialog", { name: "Account" });
     expect(trigger().getAttribute("aria-expanded")).toBe("true");
     expect(within(menu).getByText("viewer@example.com")).toBeTruthy();
-    expect(within(menu).getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings");
+    expect(within(menu).getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings?project=acme");
     expect(within(menu).getByRole("button", { name: "Sign out" })).toBeTruthy();
     expect(screen.queryByRole("radiogroup", { name: "Theme" })).toBeNull();
     expect(screen.queryByRole("radio")).toBeNull();

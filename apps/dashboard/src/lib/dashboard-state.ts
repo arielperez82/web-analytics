@@ -39,6 +39,7 @@ export type DashboardState = {
   readonly range: Range;
   readonly grain?: Grain;
   readonly compare?: Compare;
+  readonly project?: string;
   readonly tenant?: string;
   readonly domain?: string;
   readonly filters: Filters;
@@ -84,6 +85,7 @@ const parseDepth = (value: string | null): number | undefined =>
   value !== null && isPathDepth(value) ? Number(value) : undefined;
 
 export const parseState = (search: URLSearchParams): DashboardState => {
+  const project = search.get("project");
   const domain = search.get("domain");
   const tenant = search.get("tenant");
   const tz = search.get("tz");
@@ -94,6 +96,7 @@ export const parseState = (search: URLSearchParams): DashboardState => {
   const depth = parseDepth(search.get("depth"));
   return {
     range: parseRange(search),
+    ...(project ? { project } : {}),
     ...(tenant !== null ? { tenant } : {}),
     ...(domain ? { domain } : {}),
     ...(tz !== null && isValidTimeZone(tz) ? { tz } : {}),
@@ -114,7 +117,7 @@ export const parseState = (search: URLSearchParams): DashboardState => {
   };
 };
 
-export const toSearch = ({ range, grain, compare, tenant, domain, filters, includeBots, tz, campaignBy, page, steps, goal, depth }: DashboardState): string =>
+export const toSearch = ({ range, grain, compare, project, tenant, domain, filters, includeBots, tz, campaignBy, page, steps, goal, depth }: DashboardState): string =>
   new URLSearchParams([
     ...("from" in range
       ? [["from", range.from], ["to", range.to]]
@@ -123,6 +126,7 @@ export const toSearch = ({ range, grain, compare, tenant, domain, filters, inclu
         : range.days === DEFAULT_DAYS
           ? []
           : [["days", String(range.days)]]),
+    ...(project ? [["project", project]] : []),
     ...(tenant !== undefined ? [["tenant", tenant]] : []),
     ...(domain ? [["domain", domain]] : []),
     ...(includeBots ? [["bots", "1"]] : []),
@@ -146,6 +150,18 @@ export const drillDay = (state: DashboardState, day: string): DashboardState => 
     ? { ...rest, range: { days: DEFAULT_DAYS } }
     : { ...rest, range: { from: day, to: day }, grain: "hour" };
 };
+
+const NOTHING_OF_THE_LAST_PROJECT = {
+  tenant: undefined,
+  domain: undefined,
+  page: undefined,
+  steps: undefined,
+  goal: undefined,
+  depth: undefined,
+  filters: {},
+} as const;
+
+export const inProject = (state: DashboardState, project: string): DashboardState => ({ ...state, ...NOTHING_OF_THE_LAST_PROJECT, project });
 
 export const withoutPage = ({ page: _page, ...rest }: DashboardState): DashboardState => rest;
 

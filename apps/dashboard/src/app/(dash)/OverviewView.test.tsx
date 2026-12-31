@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Goal } from "@/lib/goals";
+import { ProjectProvider } from "@/lib/project-scope";
 import { installFakeApi, removeFakeApi } from "@/test/fake-api";
 
 import { OverviewView } from "./OverviewView";
@@ -24,11 +25,18 @@ const sections = () => screen.getAllByRole("heading", { level: 2 }).map((heading
 
 const goals: readonly Goal[] = [{ name: "Signup", path: "/thanks" }];
 
+const renderOverview = (chosen: readonly Goal[] = []) =>
+  render(
+    <ProjectProvider value={{ id: undefined, goals: chosen, goalErrors: [] }}>
+      <OverviewView />
+    </ProjectProvider>,
+  );
+
 describe("OverviewView", () => {
   it("has no page heading, no paths and plain breakdowns, even with a page in the URL", () => {
     url.search = "domain=a.example&page=%2Fpricing";
     installFakeApi({});
-    render(<OverviewView goals={[]} goalErrors={[]} />);
+    renderOverview();
 
     expect(sections().filter((text) => text.startsWith("Page ") || text.startsWith("Paths") || text.includes("/pricing"))).toEqual([]);
     expect(sections()).toContain("Breakdowns");
@@ -37,7 +45,7 @@ describe("OverviewView", () => {
 
   it("places conversions directly under the chart, before the breakdowns", () => {
     installFakeApi({});
-    render(<OverviewView goals={goals} goalErrors={[]} />);
+    renderOverview(goals);
 
     const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent ?? "");
     const conversions = headings.findIndex((text) => text.startsWith("Conversions"));
@@ -49,7 +57,7 @@ describe("OverviewView", () => {
 
   it("puts Speed last, after every breakdown", () => {
     installFakeApi({});
-    render(<OverviewView goals={[]} goalErrors={[]} />);
+    renderOverview();
 
     const panels = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent ?? "");
 
@@ -59,7 +67,7 @@ describe("OverviewView", () => {
 
   it("places Entry pages and Exit pages directly after Pages", () => {
     installFakeApi({});
-    render(<OverviewView goals={[]} goalErrors={[]} />);
+    renderOverview();
 
     const panels = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent ?? "");
 
@@ -68,7 +76,7 @@ describe("OverviewView", () => {
 
   it("places Campaigns directly after Channels", () => {
     installFakeApi({});
-    render(<OverviewView goals={[]} goalErrors={[]} />);
+    renderOverview();
 
     const panels = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent ?? "");
 
@@ -78,16 +86,11 @@ describe("OverviewView", () => {
   it("renders one panel per goal when the same path has different denominators, with no duplicate keys", () => {
     installFakeApi({});
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    render(
-      <OverviewView
-        goals={[
-          { name: "Booked per session", path: "/book" },
-          { name: "Booked per visitor", path: "/book", denominator: "visitor" },
-          { name: "Booked count", path: "/book", denominator: "none" },
-        ]}
-        goalErrors={[]}
-      />,
-    );
+    renderOverview([
+      { name: "Booked per session", path: "/book" },
+      { name: "Booked per visitor", path: "/book", denominator: "visitor" },
+      { name: "Booked count", path: "/book", denominator: "none" },
+    ]);
 
     const titles = screen
       .getAllByRole("heading", { level: 2 })

@@ -5,7 +5,15 @@ import { signOut } from "next-auth/react";
 
 import { usePopover } from "@/lib/use-popover";
 
-export const AccountMenu = ({ email, collapsed }: { readonly email: string; readonly collapsed: boolean }) => {
+export const AccountMenu = ({
+  email,
+  collapsed,
+  settingsHref,
+}: {
+  readonly email: string;
+  readonly collapsed: boolean;
+  readonly settingsHref: string;
+}) => {
   const popover = usePopover();
   return (
     <div className="account-menu" ref={popover.container}>
@@ -26,7 +34,7 @@ export const AccountMenu = ({ email, collapsed }: { readonly email: string; read
       {popover.open && (
         <div className="popover account-popover" role="dialog" aria-label="Account">
           <span className="account-signed-in">{email}</span>
-          <Link href="/settings" onClick={popover.hide}>
+          <Link href={settingsHref} onClick={popover.hide}>
             Settings
           </Link>
           <button type="button" onClick={() => void signOut({ callbackUrl: "/login" })}>

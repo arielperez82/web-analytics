@@ -49,7 +49,7 @@ describe("ConversionPathsReport", () => {
     const api = installFakeApi({ conversion_paths: rows });
     render(report({ goals: [] }));
 
-    expect(screen.getByText(/DASHBOARD_GOALS/)).toBeTruthy();
+    expect(screen.getByText(/Add goals in the dashboard's settings/)).toBeTruthy();
     expect(api.requestsTo("conversion_paths")).toHaveLength(0);
   });
 

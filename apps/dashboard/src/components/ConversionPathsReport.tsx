@@ -110,7 +110,7 @@ export const ConversionPathsReport = ({ goals, goalErrors, state, params, compar
       <Panel title={TITLE}>
         <GoalErrors errors={goalErrors} />
         <p className="muted">
-          Conversion paths show the pages sessions took to a goal. Configure goals in DASHBOARD_GOALS to see them here.
+          Conversion paths show the pages sessions took to a goal. Add goals in the dashboard's settings to see them here.
         </p>
       </Panel>
     );

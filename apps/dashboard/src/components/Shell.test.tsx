@@ -2,6 +2,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { useProject } from "@/lib/project-scope";
+import type { PublicProject } from "@/lib/projects";
 import { installFakeApi, removeFakeApi } from "@/test/fake-api";
 
 import { Shell } from "./Shell";
@@ -18,15 +20,25 @@ afterEach(() => {
   cleanup();
   removeFakeApi();
   window.localStorage.clear();
+  window.history.replaceState(null, "", "/");
   location.pathname = "/";
   location.search = "";
 });
 
-const renderShell = () => {
+const project = (id: string, name: string): PublicProject => ({ id, name, goals: [{ name: `${name} signup`, path: "/done" }], goalErrors: [] });
+
+const single = [project("default", "Default")];
+
+const several = [project("acme", "Acme"), project("globex", "Globex")];
+
+const Goals = () => <p>{useProject().goals.map(({ name }) => name).join()}</p>;
+
+const renderShell = (loaded: { readonly projects?: readonly PublicProject[]; readonly projectsError?: string } = {}) => {
   const api = installFakeApi({ tenants: [], domains: [], current_visitors: [] });
   render(
-    <Shell email="viewer@example.com">
+    <Shell email="viewer@example.com" projects={single} {...loaded}>
       <p>page</p>
+      <Goals />
     </Shell>,
   );
   return api;
@@ -198,5 +210,82 @@ describe("Shell", () => {
     expect(within(nav).getByRole("link", { name: "Funnels" }).getAttribute("aria-current")).toBe("page");
     expect(within(nav).getByRole("link", { name: "Overview" }).getAttribute("aria-current")).toBeNull();
     expect(screen.getByRole("group", { name: "Compare to" })).toBeTruthy();
+  });
+});
+
+describe("Shell with several projects", () => {
+  const picker = () => screen.findByRole<HTMLSelectElement>("combobox", { name: "Project" });
+
+  const namedBy = (api: ReturnType<typeof renderShell>, endpoint: string) => [
+    ...new Set(api.requestsTo(endpoint).map((query) => query.get("project"))),
+  ];
+
+  it("offers no picker, and names no project, when there is only one", async () => {
+    const api = renderShell();
+
+    await waitFor(() => expect(api.requestsTo("tenants").length).toBeGreaterThan(0));
+    expect(screen.queryByRole("combobox", { name: "Project" })).toBeNull();
+    expect(namedBy(api, "tenants")).toEqual([null]);
+  });
+
+  it("starts on the first project and lists them all by name", async () => {
+    location.search = "tenant=t";
+    const api = renderShell({ projects: several });
+
+    const select = await picker();
+    expect(select.value).toBe("acme");
+    expect([...select.options].map((option) => option.textContent)).toEqual(["Acme", "Globex"]);
+    await waitFor(() => expect(namedBy(api, "domains")).toEqual(["acme"]));
+    expect(namedBy(api, "tenants")).toEqual(["acme"]);
+    expect(namedBy(api, "current_visitors")).toEqual(["acme"]);
+  });
+
+  it("opens on the project in the URL, with that project's goals", async () => {
+    location.search = "project=globex&tenant=t";
+    const api = renderShell({ projects: several });
+
+    expect((await picker()).value).toBe("globex");
+    expect(await screen.findByText("Globex signup")).toBeTruthy();
+    await waitFor(() => expect(namedBy(api, "domains")).toEqual(["globex"]));
+  });
+
+  it("puts the chosen project in the URL without the last one's domain and filters", async () => {
+    location.search = "days=30&domain=a.example&location=FR&tenant=t&tz=UTC";
+    renderShell({ projects: several });
+
+    fireEvent.change(await picker(), { target: { value: "globex" } });
+
+    expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({ days: "30", project: "globex", tz: "UTC" });
+  });
+
+  it("says so when the URL names a project it does not have, asks for nothing, and leaves the picker to choose one", async () => {
+    location.search = "project=initech";
+    const api = renderShell({ projects: several });
+
+    expect((await screen.findByRole("alert")).textContent).toBe("This dashboard has no project called initech.");
+    expect(api.requestsTo("tenants")).toHaveLength(0);
+    expect(api.requestsTo("domains")).toHaveLength(0);
+    expect(screen.queryByText("page")).toBeNull();
+    const select = await picker();
+    expect(select.selectedOptions[0].textContent).toBe("Choose a project");
+    fireEvent.change(select, { target: { value: "acme" } });
+    expect(new URLSearchParams(window.location.search).get("project")).toBe("acme");
+  });
+
+  it("shows what is wrong with the project settings instead of any figures", async () => {
+    const api = renderShell({ projects: [], projectsError: "Project acme needs a tenant" });
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Project acme needs a tenant");
+    expect(api.requestsTo("tenants")).toHaveLength(0);
+    expect(screen.queryByText("page")).toBeNull();
+  });
+
+  it("keeps the project on the way to settings", async () => {
+    location.search = "project=globex";
+    renderShell({ projects: several });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Account menu" }));
+
+    expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings?project=globex");
   });
 });
