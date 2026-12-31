@@ -12,6 +12,7 @@ const fakeRepo = (initial: Repo) => {
   const stored = new Map(Object.entries(initial));
   const files: Files = {
     read: path => stored.get(path),
+    list: () => [],
     write: (path, content) => {
       stored.set(path, content);
     },

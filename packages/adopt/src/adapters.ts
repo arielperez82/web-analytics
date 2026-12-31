@@ -1,6 +1,6 @@
 /* eslint-disable security/detect-non-literal-fs-filename -- paths are fixed file names under the repo being set up */
 import { execFile } from 'node:child_process';
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -35,6 +35,14 @@ export const filesIn = (dir: string): Files => ({
       return readFileSync(join(dir, path), 'utf8');
     } catch (error) {
       if (isMissing(error)) return undefined;
+      throw error;
+    }
+  },
+  list: path => {
+    try {
+      return readdirSync(join(dir, path));
+    } catch (error) {
+      if (isMissing(error)) return [];
       throw error;
     }
   },

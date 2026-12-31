@@ -1,0 +1,382 @@
+import { describe, expect, it } from 'vitest';
+
+import { type Check } from './check.ts';
+import { type AskGithub, type Files } from './cli-ports.ts';
+import { checkClient } from './doctor-client.ts';
+import { checkDeployer } from './doctor-deployer.ts';
+import { checkWorkspace } from './doctor-workspace.ts';
+import { marker } from './fake-workspace.ts';
+import { type AskTinybird, type TinybirdAnswer } from './workspace.ts';
+
+const PIN = 'a'.repeat(40);
+const OTHER = 'b'.repeat(40);
+const REPO = 'someone/site';
+
+const statusOf = (checks: readonly Check[]) =>
+  Object.fromEntries(checks.map(({ name, status }) => [name, status]));
+
+const detailOf = (checks: readonly Check[], name: string) =>
+  checks.find(check => check.name === name)?.detail;
+
+const filesWith = (stored: Readonly<Record<string, string>>): Files => ({
+  read: path => stored[path],
+  write: () => {
+    throw new Error('doctor must not write');
+  },
+  list: dir =>
+    Object.keys(stored)
+      .filter(path => path.startsWith(`${dir}/`))
+      .map(path => path.slice(dir.length + 1)),
+});
+
+const githubWith =
+  (found: Readonly<Record<string, unknown>>): AskGithub =>
+  path =>
+    Promise.resolve(
+      path === '' ? { full_name: REPO, default_branch: 'main' } : found[path]
+    );
+
+const tinybirdWith =
+  (answers: Readonly<Record<string, TinybirdAnswer>>): AskTinybird =>
+  ({ path, method = 'GET' }) =>
+    Promise.resolve(answers[`${method} ${path}`] ?? { status: 404, body: {} });
+
+const manifestAt = (commit: string): string =>
+  JSON.stringify({
+    dependencies: {
+      'tinybird-analytics': `github:arielperez82/web-analytics#${commit}&path:/packages/client`,
+    },
+  });
+
+const buildAt = (commit: string): string =>
+  `allowBuilds:\n  tinybird-analytics@https://codeload.github.com/arielperez82/web-analytics/tar.gz/${commit}#path:/packages/client: true\n`;
+
+const callerAt = (commit: string): string =>
+  `jobs:\n  tinybird:\n    uses: arielperez82/web-analytics/.github/workflows/deploy-workspace.yml@${commit}\n`;
+
+const LANDING = 'POST /v0/events?name=analytics_events_landing';
+const EVENTS = 'POST /v0/events?name=analytics_events';
+
+describe('checkClient', () => {
+  const pinnedSite = {
+    'package.json': manifestAt(PIN),
+    'pnpm-workspace.yaml': buildAt(PIN),
+  };
+  const goodTracker = {
+    [LANDING]: { status: 202, body: { successful_rows: 0 } },
+    [EVENTS]: { status: 403, body: 'Invalid token' },
+  };
+  const check = ({
+    stored = pinnedSite,
+    tracker,
+    github = {},
+    environment = '',
+  }: {
+    readonly stored?: Readonly<Record<string, string>>;
+    readonly tracker?: Readonly<Record<string, TinybirdAnswer>>;
+    readonly github?: Readonly<Record<string, unknown>>;
+    readonly environment?: string;
+  }) =>
+    checkClient({
+      files: filesWith(stored),
+      environment,
+      github: githubWith(github),
+      ...(tracker === undefined ? {} : { tracker: tinybirdWith(tracker) }),
+    });
+
+  it('passes a site pinned to one commit with a tracker token that can only send events', async () => {
+    expect(statusOf(await check({ tracker: goodTracker }))).toMatchObject({
+      'client pin': 'ok',
+      'client build permission': 'ok',
+      'tracker token': 'ok',
+    });
+  });
+
+  it.each([
+    ['no client', { 'package.json': '{}' }],
+    ['no package.json', {}],
+    ['a branch', { 'package.json': manifestAt('main') }],
+  ])('fails the pin of a site with %s', async (_, stored) => {
+    expect(statusOf(await check({ stored }))).toMatchObject({
+      'client pin': 'fail',
+    });
+  });
+
+  it('fails a build permission left behind at another commit', async () => {
+    const stored = { ...pinnedSite, 'pnpm-workspace.yaml': buildAt(OTHER) };
+
+    expect(statusOf(await check({ stored }))).toMatchObject({
+      'client build permission': 'fail',
+    });
+  });
+
+  it('skips the tracker token when it was given none, and says how to give it', async () => {
+    const checks = await check({});
+
+    expect(statusOf(checks)).toMatchObject({ 'tracker token': 'skip' });
+    expect(detailOf(checks, 'tracker token')).toContain(
+      'TINYBIRD_TRACKER_TOKEN'
+    );
+  });
+
+  it('fails a tracker token that the landing refuses', async () => {
+    const tracker = {
+      ...goodTracker,
+      [LANDING]: { status: 403, body: 'Invalid token' },
+    };
+
+    expect(statusOf(await check({ tracker }))).toMatchObject({
+      'tracker token': 'fail',
+    });
+  });
+
+  it('fails a public token that could write past the landing', async () => {
+    const tracker = { ...goodTracker, [EVENTS]: { status: 202, body: {} } };
+
+    expect(detailOf(await check({ tracker }), 'tracker token')).toContain(
+      'more than'
+    );
+  });
+
+  describe('settings on a GitHub environment', () => {
+    const onEnvironment = {
+      '/environments/live/variables/TINYBIRD_HOST': {},
+      '/environments/live/variables/TINYBIRD_TRACKER_TOKEN': {},
+    };
+    const deploy = (job: string) => ({
+      ...pinnedSite,
+      '.github/workflows/deploy.yml': `jobs:\n  site:\n${job}    env:\n      T: \${{ vars.TINYBIRD_TRACKER_TOKEN }}\n`,
+    });
+
+    it('fails when the workflow that reads them names no environment, so it gets empty values', async () => {
+      const checks = await check({
+        stored: deploy(''),
+        github: onEnvironment,
+        environment: 'live',
+      });
+
+      expect(statusOf(checks)).toMatchObject({ 'site variables': 'fail' });
+      expect(detailOf(checks, 'site variables')).toContain('deploy.yml');
+    });
+
+    it.each([
+      '    environment: live\n',
+      '    environment:\n      name: live\n',
+    ])('passes when the workflow names it: %j', async job => {
+      const checks = await check({
+        stored: deploy(job),
+        github: onEnvironment,
+        environment: 'live',
+      });
+
+      expect(statusOf(checks)).toMatchObject({ 'site variables': 'ok' });
+    });
+
+    it('passes variables set on the repo, which every job reads', async () => {
+      const github = {
+        '/actions/variables/TINYBIRD_HOST': {},
+        '/actions/variables/TINYBIRD_TRACKER_TOKEN': {},
+      };
+
+      expect(
+        statusOf(
+          await check({ stored: deploy(''), github, environment: 'live' })
+        )
+      ).toMatchObject({
+        'site variables': 'ok',
+      });
+    });
+
+    it('fails when a variable is nowhere, and names it', async () => {
+      const github = { '/actions/variables/TINYBIRD_HOST': {} };
+
+      expect(
+        detailOf(await check({ github, environment: 'live' }), 'site variables')
+      ).toContain('TINYBIRD_TRACKER_TOKEN');
+    });
+
+    it('skips them when no environment was named', async () => {
+      expect(statusOf(await check({}))).toMatchObject({
+        'site variables': 'skip',
+      });
+    });
+  });
+});
+
+describe('checkDeployer', () => {
+  const stored = {
+    'tinybird.pin': `${PIN}\n`,
+    '.github/workflows/deploy-tinybird.yml': callerAt(PIN),
+  };
+  const settings = {
+    '/environments/live': {
+      deployment_branch_policy: {
+        custom_branch_policies: true,
+        protected_branches: false,
+      },
+    },
+    '/environments/live/deployment-branch-policies': {
+      branch_policies: [{ name: 'main' }],
+    },
+    '/environments/live/variables/TINYBIRD_HOST': {},
+    '/environments/live/secrets/TINYBIRD_TOKEN': {},
+  };
+  const check = (changes: {
+    readonly stored?: Readonly<Record<string, string>>;
+    readonly github?: Readonly<Record<string, unknown>>;
+  }) =>
+    checkDeployer({
+      files: filesWith(changes.stored ?? stored),
+      github: githubWith({ ...settings, ...changes.github }),
+      environment: 'live',
+    });
+
+  it('passes a repo that is set up', async () => {
+    const checks = await check({});
+
+    expect(checks.map(({ status }) => status)).toEqual(checks.map(() => 'ok'));
+    expect(checks.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it.each<Readonly<Record<string, string>>>([{}, { 'tinybird.pin': 'main\n' }])(
+    'fails without a pinned commit: %j',
+    async unpinned => {
+      expect(statusOf(await check({ stored: unpinned }))).toMatchObject({
+        'deploy pin': 'fail',
+      });
+    }
+  );
+
+  it.each([callerAt(OTHER), callerAt('main'), 'jobs: {}\n'])(
+    'fails when the workflow does not run the pinned commit: %j',
+    async workflow => {
+      const checks = await check({
+        stored: {
+          ...stored,
+          '.github/workflows/deploy-tinybird.yml': workflow,
+        },
+      });
+
+      expect(statusOf(checks)).toMatchObject({ 'deploy workflow': 'fail' });
+    }
+  );
+
+  it.each([
+    ['deploy host', '/environments/live/variables/TINYBIRD_HOST'],
+    ['deploy token', '/environments/live/secrets/TINYBIRD_TOKEN'],
+  ])('fails when the environment has no %s', async (name, path) => {
+    expect(
+      statusOf(await check({ github: { [path]: undefined } }))
+    ).toMatchObject({ [name]: 'fail' });
+  });
+
+  it.each([
+    [
+      'any branch may use the environment',
+      { '/environments/live': { deployment_branch_policy: null } },
+    ],
+    [
+      'the default branch may not',
+      {
+        '/environments/live/deployment-branch-policies': {
+          branch_policies: [{ name: 'release' }],
+        },
+      },
+    ],
+    ['there is no such environment', { '/environments/live': undefined }],
+  ])('fails the branch rule when %s', async (_, github) => {
+    expect(statusOf(await check({ github }))).toMatchObject({
+      'deploy branch rule': 'fail',
+    });
+  });
+
+  it('passes an environment open to protected branches only', async () => {
+    const github = {
+      '/environments/live': {
+        deployment_branch_policy: {
+          custom_branch_policies: false,
+          protected_branches: true,
+        },
+      },
+    };
+
+    expect(statusOf(await check({ github }))).toMatchObject({
+      'deploy branch rule': 'ok',
+    });
+  });
+});
+
+describe('checkWorkspace', () => {
+  const trackerScopes = [
+    { type: 'DATASOURCES:APPEND', resource: 'analytics_events_landing' },
+  ];
+  const workspace = ({
+    scopes = trackerScopes,
+    live = marker(REPO, PIN),
+    tokens = {
+      status: 200,
+      body: { tokens: [{ name: 'tracker', token: 'public-value', scopes }] },
+    },
+  }: {
+    readonly scopes?: readonly unknown[];
+    readonly live?: ReturnType<typeof marker>;
+    readonly tokens?: TinybirdAnswer;
+  }) =>
+    tinybirdWith({
+      'GET /v0/tokens/': tokens,
+      'GET /v0/pipes/deployed_from.json': {
+        status: 200,
+        body: { data: [live] },
+      },
+    });
+  const check = (changes: Parameters<typeof workspace>[0]) =>
+    checkWorkspace({ repo: REPO, commit: PIN, tinybird: workspace(changes) });
+
+  it('passes when the pinned commit is live and the tracker can only append to the landing', async () => {
+    expect(statusOf(await check({}))).toEqual({
+      'deploy token scope': 'ok',
+      'tracker scope': 'ok',
+      'live commit': 'ok',
+    });
+  });
+
+  it.each([
+    ['another commit', marker(REPO, OTHER)],
+    ['another repo', marker('other/site', PIN)],
+    ['no marker', marker('', '')],
+  ])('fails when what is live has %s', async (_, live) => {
+    expect(statusOf(await check({ live }))).toMatchObject({
+      'live commit': 'fail',
+    });
+  });
+
+  it.each([
+    [
+      [
+        ...trackerScopes,
+        { type: 'DATASOURCES:APPEND', resource: 'analytics_events' },
+      ],
+    ],
+    [[{ type: 'ADMIN' }]],
+    [[]],
+  ])('fails a tracker with other scopes: %j', async scopes => {
+    expect(statusOf(await check({ scopes }))).toMatchObject({
+      'tracker scope': 'fail',
+    });
+  });
+
+  it('fails a deploy token that is not an admin one', async () => {
+    const checks = await check({ tokens: { status: 403, body: {} } });
+
+    expect(statusOf(checks)).toMatchObject({
+      'deploy token scope': 'fail',
+      'tracker scope': 'skip',
+    });
+  });
+
+  it('never shows a token', async () => {
+    expect(
+      JSON.stringify(await check({ scopes: [{ type: 'ADMIN' }] }))
+    ).not.toContain('public-value');
+  });
+});

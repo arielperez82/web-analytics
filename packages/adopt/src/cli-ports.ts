@@ -4,7 +4,11 @@ import { type AskTinybird } from './workspace.ts';
 export type Files = {
   readonly read: (path: string) => string | undefined;
   readonly write: (path: string, content: string) => void;
+  readonly list: (dir: string) => readonly string[];
 };
+
+// Undefined means GitHub has nothing at that path of the current repo.
+export type AskGithub = (path: string) => Promise<unknown>;
 
 export type Environment = Readonly<Record<string, string | undefined>>;
 
