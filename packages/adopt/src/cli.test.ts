@@ -317,6 +317,29 @@ describe('doctor', () => {
   );
 });
 
+describe('guard promote', () => {
+  const promote = (stagedCommit: string) =>
+    run({
+      args: ['guard', 'promote'],
+      repo: { 'tinybird.pin': `${COMMIT}\n` },
+      env: {
+        GITHUB_REPOSITORY: 'someone/site',
+        TINYBIRD_HOST: 'https://api.example.test',
+        TINYBIRD_TOKEN: 'admin',
+      },
+      workspace: { staged: marker('someone/site', stagedCommit) },
+    });
+
+  it('lets only the pinned commit go live', async () => {
+    const pinned = await promote(COMMIT);
+    const other = await promote('d'.repeat(40));
+
+    expect(pinned.exitCode).toBe(0);
+    expect(other.exitCode).toBe(1);
+    expect(other.output).toContain('stage again');
+  });
+});
+
 describe('help', () => {
   it.each(['--help', '-h'])('answers %s without failing', async flag => {
     const { exitCode, output } = await run({ args: [flag] });

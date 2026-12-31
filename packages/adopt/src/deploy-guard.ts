@@ -37,12 +37,18 @@ const refuseLive = (
 const refuseStagedByOther = (
   staged: Deployment,
   { repo, takeOverFrom }: Claim
-): string | undefined =>
-  staged.kind === 'owned' &&
-  staged.repo !== repo &&
-  staged.repo !== takeOverFrom
-    ? `${staged.repo} has a deployment staged here. Wait until it is promoted or discarded.`
-    : undefined;
+): string | undefined => {
+  if (staged.kind === 'none') return undefined;
+  if (staged.kind === 'unmarked') {
+    return takeOverFrom === 'unmarked'
+      ? undefined
+      : 'A deployment is staged by hand here, and staging would delete it. ' +
+          'Whoever staged it must promote or discard it first.';
+  }
+  return staged.repo === repo || staged.repo === takeOverFrom
+    ? undefined
+    : `${staged.repo} has a deployment staged here. Wait until it is promoted or discarded.`;
+};
 
 const refuseStagedToPromote = (
   staged: Deployment,

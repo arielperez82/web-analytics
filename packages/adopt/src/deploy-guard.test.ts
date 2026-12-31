@@ -83,6 +83,67 @@ describe('before staging', () => {
     );
   });
 
+  it('stops when someone staged a deployment by hand, because staging would delete it', async () => {
+    const workspace = {
+      datasources: 3,
+      live: marker(REPO, OTHER),
+      staged: marker('', ''),
+    };
+
+    await expect(guard('stage', workspace)).rejects.toThrow('staged by hand');
+  });
+
+  it('stops at a deployment staged by hand in an empty workspace too', async () => {
+    await expect(guard('stage', { staged: marker('', '') })).rejects.toThrow(
+      'staged by hand'
+    );
+  });
+
+  it('replaces a deployment staged by hand when told to take over what is unmarked', async () => {
+    const workspace = { datasources: 3, staged: marker('', '') };
+
+    await expect(guard('stage', workspace, 'unmarked')).resolves.toContain(
+      REPO
+    );
+  });
+
+  it('does not take an owner being named as leave to take over what is unmarked', async () => {
+    await expect(
+      guard('stage', { datasources: 3 }, 'other/site')
+    ).rejects.toThrow('is unmarked');
+    await expect(
+      guard('stage', { staged: marker('', '') }, 'other/site')
+    ).rejects.toThrow('staged by hand');
+  });
+
+  it('does not replace what a repo other than the one named has staged', async () => {
+    const workspace = { staged: marker('third/site', PIN) };
+
+    await expect(guard('stage', workspace, 'other/site')).rejects.toThrow(
+      'third/site has a deployment staged'
+    );
+  });
+
+  it.each([
+    { status: 403, body: { error: 'Invalid token' } },
+    { status: 500, body: {} },
+    { status: 400, body: { error: 'Something else' } },
+    { status: 200, body: { data: [] } },
+    { status: 200, body: { data: [{ repo: 'someone/site' }] } },
+  ])('stops when it cannot tell what is staged: %j', async stagedAnswer => {
+    await expect(guard('stage', { stagedAnswer })).rejects.toThrow(
+      'Tinybird answered'
+    );
+  });
+
+  it('stops when the live marker is empty, instead of taking it as an empty workspace', async () => {
+    const liveAnswer = { status: 200, body: { data: [] } };
+
+    await expect(guard('stage', { liveAnswer })).rejects.toThrow(
+      'cannot be read'
+    );
+  });
+
   it('replaces a deployment it staged itself', async () => {
     const workspace = {
       datasources: 3,
@@ -155,8 +216,19 @@ describe('before promoting', () => {
       staged: marker('', ''),
     };
 
-    await expect(guard('promote', workspace)).rejects.toThrow('stage again');
+    await expect(guard('promote', workspace)).rejects.toThrow('staged by hand');
   });
+
+  it.each([marker('other/site', PIN), marker('', '')])(
+    'never promotes what another repo or a person staged, even when taking over: %j',
+    async staged => {
+      const takeOverFrom = staged.repo === '' ? 'unmarked' : staged.repo;
+
+      await expect(guard('promote', { staged }, takeOverFrom)).rejects.toThrow(
+        'stage again'
+      );
+    }
+  );
 
   it('stops when another repo went live since this one staged', async () => {
     const workspace = {

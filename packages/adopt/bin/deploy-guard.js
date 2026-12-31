@@ -13,11 +13,19 @@ const refuseLive = (live, { repo, takeOverFrom }) => {
         : `${live.repo} deployed this workspace, not ${repo}. Use a workspace of your own, ` +
             `or take over from "${live.repo}" if its owner agreed.`;
 };
-const refuseStagedByOther = (staged, { repo, takeOverFrom }) => staged.kind === 'owned' &&
-    staged.repo !== repo &&
-    staged.repo !== takeOverFrom
-    ? `${staged.repo} has a deployment staged here. Wait until it is promoted or discarded.`
-    : undefined;
+const refuseStagedByOther = (staged, { repo, takeOverFrom }) => {
+    if (staged.kind === 'none')
+        return undefined;
+    if (staged.kind === 'unmarked') {
+        return takeOverFrom === 'unmarked'
+            ? undefined
+            : 'A deployment is staged by hand here, and staging would delete it. ' +
+                'Whoever staged it must promote or discard it first.';
+    }
+    return staged.repo === repo || staged.repo === takeOverFrom
+        ? undefined
+        : `${staged.repo} has a deployment staged here. Wait until it is promoted or discarded.`;
+};
 const refuseStagedToPromote = (staged, { repo, commit }) => {
     if (staged.kind === 'none')
         return 'Nothing is staged: run stage first.';
