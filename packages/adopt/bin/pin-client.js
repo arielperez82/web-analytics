@@ -1,8 +1,11 @@
+import { isDeepStrictEqual } from 'node:util';
+import { isRecord } from './check.js';
+import { parsedYaml } from './parsed-yaml.js';
 const CLIENT = 'tinybird-analytics';
-const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 const clientSpec = (commit) => `github:arielperez82/web-analytics#${commit}&path:/packages/client`;
 const clientBuild = (commit) => `${CLIENT}@https://codeload.github.com/arielperez82/web-analytics/tar.gz/${commit}#path:/packages/client`;
-const EXISTING_BUILD = /tinybird-analytics@https:\/\/codeload\.github\.com\/arielperez82\/web-analytics\/tar\.gz\/[0-9a-f]{40}#path:\/packages\/client/g;
+const CLIENT_BUILD = /^tinybird-analytics@https:\/\/codeload\.github\.com\/arielperez82\/web-analytics\/tar\.gz\/[0-9a-f]{40}#path:\/packages\/client$/;
+const CLIENT_BUILD_LINE = /^[ \t]+["']?tinybird-analytics@https:\/\/codeload\.github\.com\/arielperez82\/web-analytics\/tar\.gz\/[0-9a-f]{40}#path:\/packages\/client["']?:/;
 const indentOf = (source) => /^\{\r?\n([ \t]+)/.exec(source)?.[1] ?? '  ';
 const withFinalNewline = (source) => source === '' || source.endsWith('\n') ? source : `${source}\n`;
 export const pinClientDependency = ({ source, commit }) => {
@@ -18,16 +21,57 @@ export const pinClientDependency = ({ source, commit }) => {
         dependencies: { ...dependencies, [CLIENT]: clientSpec(commit) },
     }, null, indentOf(source)));
 };
-export const pinClientBuild = ({ source, commit }) => {
-    const permitted = source.replace(EXISTING_BUILD, clientBuild(commit));
-    if (permitted.includes(clientBuild(commit)))
-        return permitted;
-    const permission = `  ${clientBuild(commit)}: true\n`;
-    if (/^allowBuilds:[ \t]*$/m.test(source)) {
-        return withFinalNewline(source).replace(/^allowBuilds:[ \t]*\n/m, block => `${block}${permission}`);
+const buildsIn = (source) => {
+    const workspace = parsedYaml(source);
+    const builds = isRecord(workspace) ? workspace['allowBuilds'] : {};
+    return isRecord(builds) ? builds : {};
+};
+export const permitsClientBuild = ({ source, commit }) => buildsIn(source)[clientBuild(commit)] === true;
+const indentAt = (line) => /^[ \t]+/.exec(line ?? '')?.[0] ?? '  ';
+const withPermission = (lines, permission) => {
+    const existing = lines.findIndex(line => CLIENT_BUILD_LINE.test(line));
+    if (existing >= 0) {
+        return lines.flatMap((line, index) => {
+            if (index === existing)
+                return [`${indentAt(line)}${permission}`];
+            return CLIENT_BUILD_LINE.test(line) ? [] : [line];
+        });
     }
-    if (/^allowBuilds:/m.test(source)) {
-        throw new Error('Write allowBuilds in pnpm-workspace.yaml as one package per line, then pin again.');
+    const afterBlock = lines.findIndex(line => /^allowBuilds:[ \t]*(?:#|$)/.test(line)) + 1;
+    return afterBlock > 0
+        ? [
+            ...lines.slice(0, afterBlock),
+            `${indentAt(lines[afterBlock])}${permission}`,
+            ...lines.slice(afterBlock),
+        ]
+        : [...lines, 'allowBuilds:', `  ${permission}`];
+};
+const editedSource = ({ source, commit }) => {
+    const eol = source.includes('\r\n') ? '\r\n' : '\n';
+    const lines = source === '' ? [] : source.replace(/\r?\n$/, '').split(/\r?\n/);
+    return withPermission(lines, `${clientBuild(commit)}: true`)
+        .map(line => `${line}${eol}`)
+        .join('');
+};
+const withClientBuild = ({ source, commit }) => {
+    const workspace = source.trim() === '' ? {} : parsedYaml(source);
+    const others = Object.entries(buildsIn(source)).filter(([name]) => !CLIENT_BUILD.test(name));
+    return isRecord(workspace)
+        ? {
+            ...workspace,
+            allowBuilds: {
+                ...Object.fromEntries(others),
+                [clientBuild(commit)]: true,
+            },
+        }
+        : undefined;
+};
+export const pinClientBuild = (edit) => {
+    const pinned = editedSource(edit);
+    const wanted = withClientBuild(edit);
+    if (wanted === undefined || !isDeepStrictEqual(parsedYaml(pinned), wanted)) {
+        throw new Error('pnpm-workspace.yaml cannot be edited safely. Under allowBuilds, one package per line, ' +
+            `replace any tinybird-analytics entry by hand with "${clientBuild(edit.commit)}: true", then pin again.`);
     }
-    return `${withFinalNewline(source)}allowBuilds:\n${permission}`;
+    return pinned;
 };

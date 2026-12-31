@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 
-import { pinClientBuild, pinClientDependency } from './pin-client.ts';
+import {
+  permitsClientBuild,
+  pinClientBuild,
+  pinClientDependency,
+} from './pin-client.ts';
 
 const OLD = 'a'.repeat(40);
 const NEW = 'b'.repeat(40);
@@ -108,5 +113,75 @@ describe('pinClientBuild', () => {
         commit: NEW,
       })
     ).toThrow('allowBuilds');
+  });
+
+  it.each([
+    ['four spaces', 'allowBuilds:\n    esbuild: true\nother: 1\n'],
+    ['Windows line ends', 'allowBuilds:\r\n  esbuild: true\r\nother: 1\r\n'],
+    [
+      'a comment first',
+      'allowBuilds: # builds\n  # native\n  esbuild: true\nother: 1\n',
+    ],
+    [
+      'an old entry in a comment',
+      `allowBuilds:\n  # ${buildAt(OLD)}: true\n  esbuild: true\nother: 1\n`,
+    ],
+    [
+      'an old entry set to false',
+      `allowBuilds:\n  ${buildAt(OLD)}: false\n  esbuild: true\nother: 1\n`,
+    ],
+    [
+      'a quoted old entry',
+      `allowBuilds:\n  '${buildAt(OLD)}': true\n  esbuild: true\nother: 1\n`,
+    ],
+    [
+      'two old entries',
+      `allowBuilds:\n  ${buildAt(OLD)}: true\n  ${buildAt('c'.repeat(40))}: true\n  esbuild: true\nother: 1\n`,
+    ],
+  ])(
+    'leaves one permission, for the new commit, in a file with %s',
+    (_, source) => {
+      const pinned = pinClientBuild({ source, commit: NEW });
+
+      expect(parse(pinned)).toEqual({
+        allowBuilds: { [buildAt(NEW)]: true, esbuild: true },
+        other: 1,
+      });
+    }
+  );
+
+  it('keeps the line ends of the file', () => {
+    const pinned = pinClientBuild({ source: 'other: 1\r\n', commit: NEW });
+
+    expect(pinned).toBe(
+      `other: 1\r\nallowBuilds:\r\n  ${buildAt(NEW)}: true\r\n`
+    );
+  });
+
+  it.each([
+    ['is not valid YAML', 'other: [1\n'],
+    [
+      'has the client under another setting',
+      `allowBuilds:\n  esbuild: true\nother:\n  ${buildAt(OLD)}: true\n`,
+    ],
+  ])(
+    'refuses a file that %s, instead of reporting it as pinned',
+    (_, source) => {
+      expect(() => pinClientBuild({ source, commit: NEW })).toThrow('by hand');
+    }
+  );
+});
+
+describe('permitsClientBuild', () => {
+  it.each([
+    [true, `allowBuilds:\n  ${buildAt(NEW)}: true\n`],
+    [false, `allowBuilds:\n  ${buildAt(NEW)}: false\n`],
+    [false, `allowBuilds:\n  # ${buildAt(NEW)}: true\n`],
+    [false, `other:\n  ${buildAt(NEW)}: true\n`],
+    [false, `allowBuilds:\n  ${buildAt(OLD)}: true\n`],
+    [false, 'allowBuilds: [\n'],
+    [false, ''],
+  ])('is %s for %j', (permitted, source) => {
+    expect(permitsClientBuild({ source, commit: NEW })).toBe(permitted);
   });
 });

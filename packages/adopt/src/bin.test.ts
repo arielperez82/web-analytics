@@ -57,12 +57,12 @@ describe('the committed bin', () => {
     expect(stderr).toContain('Cannot pin to "main"');
   });
 
-  it('has no install scripts and no dependencies, so pnpm dlx runs it without a build permission', () => {
+  it('needs no install script, nor does its one dependency, so pnpm dlx runs it without a build permission', () => {
     const manifest: unknown = JSON.parse(
       readFileSync(join(packageDir, 'package.json'), 'utf8')
     );
 
-    expect(manifest).not.toHaveProperty('dependencies');
+    expect(manifest).toHaveProperty('dependencies', { yaml: '2.9.1' });
     expect(manifest).not.toHaveProperty('scripts.prepare');
     expect(manifest).not.toHaveProperty('scripts.install');
     expect(manifest).not.toHaveProperty('scripts.postinstall');
