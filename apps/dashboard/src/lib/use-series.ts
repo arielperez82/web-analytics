@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { type Metric, METRICS, type Trend } from "./metrics";
+import { useProject, useProjectState } from "./project-scope";
 import { redirectToSignIn } from "./sign-in-redirect";
 
 export type TrendPoint = {
@@ -27,11 +28,14 @@ type State = {
   readonly retry: () => void;
 };
 
+const IDLE = { series: undefined, error: undefined, loading: true, refreshing: false } as const;
+
 export const useSeries = (params: Readonly<Record<string, string | undefined>>): State => {
+  const { id: project } = useProject();
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<Omit<State, "retry">>({ series: undefined, error: undefined, loading: true, refreshing: false });
+  const [state, setState] = useProjectState<Omit<State, "retry">>(IDLE);
   const query = new URLSearchParams(
-    Object.entries(params).flatMap(([key, value]) => (value !== undefined ? [[key, value] as [string, string]] : [])),
+    Object.entries({ ...params, project }).flatMap(([key, value]) => (value !== undefined ? [[key, value] as [string, string]] : [])),
   ).toString();
 
   useEffect(() => {
@@ -44,8 +48,9 @@ export const useSeries = (params: Readonly<Record<string, string | undefined>>):
         const body = (await response.json()) as { series?: unknown; error?: string };
         if (controller.signal.aborted) return;
         if (!response.ok) throw new Error(body.error ?? `HTTP ${response.status}`);
-        if (!isMetricSeries(body.series)) throw new Error("The series answer had no data");
-        setState({ series: body.series, error: undefined, loading: false, refreshing: false });
+        const { series } = body;
+        if (!isMetricSeries(series)) throw new Error("The series answer had no data");
+        setState(() => ({ series, error: undefined, loading: false, refreshing: false }));
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -57,7 +62,7 @@ export const useSeries = (params: Readonly<Record<string, string | undefined>>):
         }));
       });
     return () => controller.abort();
-  }, [query, attempt]);
+  }, [query, attempt, setState]);
 
   return { ...state, retry: () => setAttempt((count) => count + 1) };
 };

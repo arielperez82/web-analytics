@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { useProject, useProjectState } from "./project-scope";
 import { redirectToSignIn } from "./sign-in-redirect";
 
 type State<T> = {
@@ -12,6 +13,8 @@ type State<T> = {
   readonly refreshing: boolean;
   readonly retry: () => void;
 };
+
+const IDLE = { data: undefined, error: undefined, status: undefined, loading: true, refreshing: false } as const;
 
 class EndpointError extends Error {
   constructor(
@@ -27,16 +30,11 @@ export const useEndpoint = <T,>(
   params: Readonly<Record<string, string | undefined>>,
   enabled = true,
 ): State<T> => {
+  const { id: project } = useProject();
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<Omit<State<T>, "retry">>({
-    data: undefined,
-    error: undefined,
-    status: undefined,
-    loading: true,
-    refreshing: false,
-  });
+  const [state, setState] = useProjectState<Omit<State<T>, "retry">>(IDLE);
   const query = new URLSearchParams(
-    Object.entries(params).flatMap(([key, value]) =>
+    Object.entries({ ...params, project }).flatMap(([key, value]) =>
       value !== undefined ? [[key, value] as [string, string]] : [],
     ),
   ).toString();
@@ -52,7 +50,7 @@ export const useEndpoint = <T,>(
         const body = (await response.json()) as { data?: T[]; error?: string };
         if (controller.signal.aborted) return;
         if (!response.ok) throw new EndpointError(body.error ?? `HTTP ${response.status}`, response.status);
-        setState({ data: body.data ?? [], error: undefined, status: response.status, loading: false, refreshing: false });
+        setState(() => ({ data: body.data ?? [], error: undefined, status: response.status, loading: false, refreshing: false }));
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -65,7 +63,7 @@ export const useEndpoint = <T,>(
         }));
       });
     return () => controller.abort();
-  }, [name, query, attempt, enabled]);
+  }, [name, query, attempt, enabled, setState]);
 
   return { ...state, retry: () => setAttempt((count) => count + 1) };
 };
