@@ -1,12 +1,14 @@
 /* eslint-disable security/detect-non-literal-fs-filename, sonarjs/no-os-command-from-path -- temporary directories, and git and pnpm from the PATH of whoever runs the tests */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { filesIn, tagsOf } from './adapters.ts';
+import { connectTo, filesIn, tagsOf } from './adapters.ts';
 import { resolvePin } from './resolve-pin.ts';
 
 const scratchDir = (): string => mkdtempSync(join(tmpdir(), 'adopt-'));
@@ -71,5 +73,81 @@ describe('filesIn', () => {
 
   it('fails on a path it cannot read, instead of treating it as missing', () => {
     expect(() => filesIn(tmpdir()).read('.')).toThrow();
+  });
+});
+
+describe('connectTo', () => {
+  const withServer = async (
+    respond: { readonly status: number; readonly body: string },
+    check: (host: string, seen: () => readonly string[]) => Promise<void>
+  ) => {
+    const seen = new Set<string>();
+    const server = createServer((request, response) => {
+      seen.add(
+        `${request.method ?? ''} ${request.url ?? ''} ${request.headers.authorization ?? ''}`
+      );
+      response.writeHead(respond.status).end(respond.body);
+    });
+    await new Promise<void>(resolve => {
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const { port } = server.address() as AddressInfo;
+    try {
+      await check(`http://127.0.0.1:${String(port)}`, () => [...seen]);
+    } finally {
+      server.close();
+    }
+  };
+
+  it('asks the host with the token and gives back the status and the body', async () => {
+    await withServer(
+      { status: 404, body: '{"error":"none"}' },
+      async (host, seen) => {
+        const answer = await connectTo({ host, token: 'secret' })({
+          path: '/v0/x?a=b',
+        });
+
+        expect(answer).toEqual({ status: 404, body: { error: 'none' } });
+        expect(seen()).toEqual(['GET /v0/x?a=b Bearer secret']);
+      }
+    );
+  });
+
+  it('gives back text that is not JSON as it is', async () => {
+    await withServer(
+      { status: 403, body: 'Invalid token\n' },
+      async (host, seen) => {
+        const answer = await connectTo({ host, token: 'secret' })({
+          path: '/v0/events',
+          method: 'POST',
+        });
+
+        expect(answer).toEqual({ status: 403, body: 'Invalid token\n' });
+        expect(seen()).toEqual(['POST /v0/events Bearer secret']);
+      }
+    );
+  });
+
+  it.each([
+    'http://api.example.test',
+    'api.example.test',
+    'ftp://127.0.0.1',
+    '',
+  ])(
+    'does not send a token to %j, which is neither https nor this machine',
+    host => {
+      expect(() => connectTo({ host, token: 'secret' })).toThrow(
+        'TINYBIRD_HOST must be an https URL'
+      );
+    }
+  );
+
+  it('does not put the token in the error when the host cannot be reached', async () => {
+    const ask = connectTo({ host: 'http://127.0.0.1:1', token: 'secret' });
+
+    await expect(ask({ path: '/v0/x' })).rejects.toThrow(
+      'Could not reach http://127.0.0.1:1'
+    );
+    await expect(ask({ path: '/v0/x' })).rejects.not.toThrow('secret');
   });
 });

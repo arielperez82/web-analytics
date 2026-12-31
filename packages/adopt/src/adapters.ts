@@ -4,7 +4,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
-import { type Files } from './cli.ts';
+import { type Files, type Ports } from './cli-ports.ts';
 import { type ListRemoteTag } from './resolve-pin.ts';
 
 const run = promisify(execFile);
@@ -45,3 +45,40 @@ export const filesIn = (dir: string): Files => ({
     renameSync(temporary, target);
   },
 });
+
+const isLocal = ({ protocol, hostname }: URL): boolean =>
+  protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(hostname);
+
+const workspaceUrl = (host: string): string => {
+  const url = URL.canParse(host) ? new URL(host) : undefined;
+  if (url === undefined || !(url.protocol === 'https:' || isLocal(url))) {
+    throw new Error(
+      'TINYBIRD_HOST must be an https URL, such as https://api.eu-west-1.aws.tinybird.co.'
+    );
+  }
+  return url.origin;
+};
+
+const parsed = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+};
+
+export const connectTo: Ports['connect'] = ({ host, token }) => {
+  const origin = workspaceUrl(host);
+  return async ({ path, method = 'GET' }) => {
+    try {
+      const response = await fetch(`${origin}${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(30_000),
+      });
+      return { status: response.status, body: parsed(await response.text()) };
+    } catch (cause) {
+      throw new Error(`Could not reach ${origin}.`, { cause });
+    }
+  };
+};

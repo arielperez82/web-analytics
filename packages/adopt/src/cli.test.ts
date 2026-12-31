@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Files, runCli } from './cli.ts';
+import { runCli } from './cli.ts';
+import { type Files } from './cli-ports.ts';
+import { fakeWorkspace, marker } from './fake-workspace.ts';
 
 const COMMIT = 'c'.repeat(40);
 
@@ -20,14 +22,20 @@ const fakeRepo = (initial: Repo) => {
 const run = async ({
   args,
   repo = {},
+  env = {},
+  workspace = {},
 }: {
   readonly args: readonly string[];
   readonly repo?: Repo;
+  readonly env?: Readonly<Record<string, string>>;
+  readonly workspace?: Parameters<typeof fakeWorkspace>[0];
 }) => {
   const { files, stored } = fakeRepo(repo);
   const result = await runCli({
     args,
+    env,
     files,
+    connect: () => fakeWorkspace(workspace),
     listRemoteTag: tag =>
       Promise.resolve(
         tag === 'analytics-v1' ? `${COMMIT}\trefs/tags/${tag}\n` : ''
@@ -120,5 +128,102 @@ describe('pin', () => {
     expect(exitCode).toBe(2);
     expect(output).toContain('web-analytics-adopt pin <analytics-vN | commit>');
     expect(repo).toEqual({});
+  });
+});
+
+describe('guard', () => {
+  const env = {
+    GITHUB_REPOSITORY: 'someone/site',
+    TINYBIRD_HOST: 'https://api.example.test',
+    TINYBIRD_TOKEN: 'secret-token',
+  };
+  const repo = { 'tinybird.pin': `${COMMIT}\n` };
+
+  it('says the deploy may go ahead', async () => {
+    const { exitCode, output } = await run({
+      args: ['guard', 'stage'],
+      repo,
+      env,
+    });
+
+    expect(exitCode).toBe(0);
+    expect(output).toContain(`someone/site may stage ${COMMIT}`);
+  });
+
+  it('stops the deploy with a non-zero exit code', async () => {
+    const workspace = { datasources: 1, live: marker('other/site', COMMIT) };
+
+    const { exitCode, output } = await run({
+      args: ['guard', 'stage'],
+      repo,
+      env,
+      workspace,
+    });
+
+    expect(exitCode).toBe(1);
+    expect(output).toContain('other/site deployed this workspace');
+  });
+
+  it('takes over from the owner it is told about', async () => {
+    const workspace = { datasources: 1, live: marker('other/site', COMMIT) };
+
+    const { exitCode } = await run({
+      args: ['guard', 'stage', '--take-over-from', 'other/site'],
+      repo,
+      env,
+      workspace,
+    });
+
+    expect(exitCode).toBe(0);
+  });
+
+  it('reads an empty take-over, which is what an unset workflow input gives, as none', async () => {
+    const { exitCode } = await run({
+      args: ['guard', 'stage', '--take-over-from', ''],
+      repo,
+      env,
+      workspace: { datasources: 1 },
+    });
+
+    expect(exitCode).toBe(1);
+  });
+
+  it.each(['GITHUB_REPOSITORY', 'TINYBIRD_HOST', 'TINYBIRD_TOKEN'])(
+    'stops when %s is empty',
+    async name => {
+      const { exitCode, output } = await run({
+        args: ['guard', 'stage'],
+        repo,
+        env: { ...env, [name]: '' },
+      });
+
+      expect(exitCode).toBe(1);
+      expect(output).toContain(`${name} is not set`);
+    }
+  );
+
+  it.each<Repo>([{}, { 'tinybird.pin': 'main\n' }])(
+    'stops without a pinned commit: %j',
+    async unpinned => {
+      const { exitCode, output } = await run({
+        args: ['guard', 'stage'],
+        repo: unpinned,
+        env,
+      });
+
+      expect(exitCode).toBe(1);
+      expect(output).toContain('tinybird.pin must hold one full commit hash');
+    }
+  );
+
+  it.each([
+    [['guard']],
+    [['guard', 'deploy']],
+    [['guard', 'stage', 'promote']],
+  ])('shows how to use it for %j', async args => {
+    const { exitCode, output } = await run({ args, repo, env });
+
+    expect(exitCode).toBe(2);
+    expect(output).toContain('web-analytics-adopt guard <stage | promote>');
   });
 });
