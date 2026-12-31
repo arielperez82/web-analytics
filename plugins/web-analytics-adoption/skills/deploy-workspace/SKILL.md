@@ -17,8 +17,11 @@ Stop and hand over to the owner when:
   `docs/tinybird-migration.md` in web-analytics. Never pass `take_over_from: unmarked` yourself.
 - **Another repo deployed the workspace.** Use a new workspace. Take over only when the owner of the other repo agreed,
   and the user told you so.
-- **An upgrade changes tables that hold events.** Read the diff of `apps/tinybird/src/datasources.ts` and
-  `materializations.ts` between the two commits. If either changed, the owner follows the same document first.
+- **An upgrade may change tables that hold events.** In a clone of web-analytics, run
+  `git diff --stat <old commit> <new commit> -- apps/tinybird/src packages/event-schema/src`. Go on by yourself when it
+  lists nothing or only `endpoints.ts`. The stored tables are built from most of the other files, so for anything else
+  show the owner the diff and let them decide whether to follow the same document first.
+- **Someone staged a deployment by hand.** Staging deletes it, and it may be a migration in progress. Ask who staged it.
 
 Never run `promote` without the user's go for that deployment. It replaces what is live, and Tinybird deletes the old
 deployment.

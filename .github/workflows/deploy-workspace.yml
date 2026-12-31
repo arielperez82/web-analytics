@@ -16,7 +16,7 @@ on:
       take_over_from:
         description: The repo this workspace is taken over from, or "unmarked"
         type: string
-        default: ''
+        default: ""
     secrets:
       TINYBIRD_TOKEN:
         description: Admin token of the workspace
@@ -35,13 +35,12 @@ jobs:
     concurrency:
       group: tinybird-deploy
       cancel-in-progress: false
-    env:
-      ACTION: ${{ inputs.action }}
-      TAKE_OVER_FROM: ${{ inputs.take_over_from }}
-      TINYBIRD_HOST: ${{ vars.TINYBIRD_HOST }}
-      TINYBIRD_TOKEN: ${{ secrets.TINYBIRD_TOKEN }}
     steps:
       - name: Check the inputs
+        env:
+          ACTION: ${{ inputs.action }}
+          TINYBIRD_HOST: ${{ vars.TINYBIRD_HOST }}
+          TINYBIRD_TOKEN: ${{ secrets.TINYBIRD_TOKEN }}
         run: |
           case "$ACTION" in
             check | stage | promote) ;;
@@ -54,7 +53,7 @@ jobs:
             fi
           done
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Read the pinned commit
         id: pin
@@ -66,33 +65,35 @@ jobs:
           fi
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: arielperez82/web-analytics
           ref: ${{ steps.pin.outputs.commit }}
           path: web-analytics
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: web-analytics/.nvmrc
 
-      - name: Guard the workspace before staging
-        if: inputs.action == 'check' || inputs.action == 'stage'
-        run: node web-analytics/packages/adopt/bin/main.js guard stage --take-over-from "$TAKE_OVER_FROM"
-
-      - name: Guard the workspace before promoting
-        if: inputs.action == 'promote'
-        run: node web-analytics/packages/adopt/bin/main.js guard promote --take-over-from "$TAKE_OVER_FROM"
-
-      - uses: pnpm/action-setup@v4
-        if: inputs.action == 'check' || inputs.action == 'stage'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 10
 
-      - name: Install the pinned Tinybird project
-        if: inputs.action == 'check' || inputs.action == 'stage'
+      - name: Install the pinned Tinybird project and the checks
         working-directory: web-analytics
-        run: pnpm install --frozen-lockfile --filter "@web-analytics/tinybird..."
+        run: pnpm install --frozen-lockfile --filter "@web-analytics/tinybird..." --filter "@web-analytics/adopt"
+
+      - name: Install the Tinybird CLI
+        if: inputs.action == 'promote'
+        run: pipx install tinybird==5.0.3
+
+      - name: Guard the workspace before staging
+        if: inputs.action == 'check' || inputs.action == 'stage'
+        env:
+          TAKE_OVER_FROM: ${{ inputs.take_over_from }}
+          TINYBIRD_HOST: ${{ vars.TINYBIRD_HOST }}
+          TINYBIRD_TOKEN: ${{ secrets.TINYBIRD_TOKEN }}
+        run: node web-analytics/packages/adopt/bin/main.js guard stage --take-over-from "$TAKE_OVER_FROM"
 
       - name: Check
         if: inputs.action == 'check'
@@ -100,6 +101,8 @@ jobs:
         env:
           DEPLOYING_REPO: ${{ github.repository }}
           DEPLOYED_COMMIT: ${{ steps.pin.outputs.commit }}
+          TINYBIRD_HOST: ${{ vars.TINYBIRD_HOST }}
+          TINYBIRD_TOKEN: ${{ secrets.TINYBIRD_TOKEN }}
         run: pnpm exec tinybird deploy --check
 
       - name: Stage
@@ -108,14 +111,28 @@ jobs:
         env:
           DEPLOYING_REPO: ${{ github.repository }}
           DEPLOYED_COMMIT: ${{ steps.pin.outputs.commit }}
+          TINYBIRD_HOST: ${{ vars.TINYBIRD_HOST }}
+          TINYBIRD_TOKEN: ${{ secrets.TINYBIRD_TOKEN }}
         run: pnpm exec tinybird deploy --no-auto
+
+      - name: Guard the workspace before promoting
+        if: inputs.action == 'promote'
+        env:
+          TAKE_OVER_FROM: ${{ inputs.take_over_from }}
+          TINYBIRD_HOST: ${{ vars.TINYBIRD_HOST }}
+          TINYBIRD_TOKEN: ${{ secrets.TINYBIRD_TOKEN }}
+        run: node web-analytics/packages/adopt/bin/main.js guard promote --take-over-from "$TAKE_OVER_FROM"
 
       - name: Promote
         if: inputs.action == 'promote'
-        run: |
-          pipx install tinybird==5.0.3
-          printf 'y\n' | TB_VERSION_WARNING=0 tb --cloud --host "$TINYBIRD_HOST" --token "$TINYBIRD_TOKEN" deployment promote --wait
+        env:
+          TINYBIRD_HOST: ${{ vars.TINYBIRD_HOST }}
+          TINYBIRD_TOKEN: ${{ secrets.TINYBIRD_TOKEN }}
+        run: printf 'y\n' | TB_VERSION_WARNING=0 tb --cloud --host "$TINYBIRD_HOST" --token "$TINYBIRD_TOKEN" deployment promote --wait
 
       - name: Check what is live
         if: inputs.action == 'promote'
+        env:
+          TINYBIRD_HOST: ${{ vars.TINYBIRD_HOST }}
+          TINYBIRD_TOKEN: ${{ secrets.TINYBIRD_TOKEN }}
         run: node web-analytics/packages/adopt/bin/main.js doctor workspace

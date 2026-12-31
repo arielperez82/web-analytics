@@ -103,6 +103,28 @@ describe('the adoption skills', () => {
   });
 });
 
+describe('when deploy-workspace says an upgrade is safe', () => {
+  const source = 'apps/tinybird/src';
+  const importsOf = (file: string): readonly string[] =>
+    [...read(`${source}/${file}`).matchAll(/from "\.\/([\w-]+)"/g)].map(
+      ([, name = '']) => `${name}.ts`
+    );
+  const closureOf = (files: readonly string[]): readonly string[] => {
+    const all = [...new Set([...files, ...files.flatMap(importsOf)])];
+    return all.length === files.length ? all : closureOf(all);
+  };
+
+  it('names no file that the stored tables are built from', () => {
+    const skill = skillOf('deploy-workspace');
+    const tables = closureOf(['datasources.ts', 'materializations.ts']);
+
+    expect(tables).toContain('payload-columns.ts');
+    expect(skill).toContain('-- apps/tinybird/src packages/event-schema/src');
+    expect(skill).toContain('only `endpoints.ts`');
+    expect(tables).not.toContain('endpoints.ts');
+  });
+});
+
 describe('the plugin', () => {
   it('is where the marketplace of this repo says it is', () => {
     const marketplace = JSON.parse(read('.claude-plugin/marketplace.json')) as {

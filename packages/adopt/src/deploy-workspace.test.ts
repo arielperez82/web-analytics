@@ -12,6 +12,9 @@ type Step = {
   readonly run?: string;
   readonly if?: string;
   readonly env?: Readonly<Record<string, string>>;
+  readonly uses?: string;
+  readonly with?: Readonly<Record<string, string>>;
+  readonly 'continue-on-error'?: unknown;
 };
 
 type Workflow = {
@@ -19,7 +22,11 @@ type Workflow = {
   readonly jobs: Readonly<
     Record<
       string,
-      { readonly environment: unknown; readonly steps: readonly Step[] }
+      {
+        readonly env?: unknown;
+        readonly environment: unknown;
+        readonly steps: readonly Step[];
+      }
     >
   >;
 };
@@ -164,4 +171,92 @@ describe('the reusable deploy workflow', () => {
       expect(output).toBe('');
     }
   );
+
+  it('runs in the environment the caller names', () => {
+    expect(Object.values(workflow.jobs).map(job => job.environment)).toEqual([
+      { name: '${{ inputs.environment }}' },
+    ]);
+  });
+
+  it('checks out web-analytics at the pinned commit and at no other', () => {
+    const checkouts = steps.filter(({ uses }) =>
+      uses?.startsWith('actions/checkout@')
+    );
+
+    expect(checkouts.map(step => step.with)).toEqual([
+      undefined,
+      {
+        repository: 'arielperez82/web-analytics',
+        ref: '${{ steps.pin.outputs.commit }}',
+        path: 'web-analytics',
+      },
+    ]);
+  });
+
+  it('runs every step only for the actions it is written for', () => {
+    const conditions = steps.flatMap(step => step.if ?? []);
+
+    expect(
+      conditions.filter(
+        condition =>
+          !/^inputs\.action == '(check|stage|promote)'( \|\| inputs\.action == '(check|stage|promote)')*$/.test(
+            condition
+          )
+      )
+    ).toEqual([]);
+  });
+
+  it.each(['stage', 'promote'])(
+    'lets nothing swallow what guard %s says, and takes over only from whom the caller named',
+    stage => {
+      const guards = steps.filter(({ run }) => run?.includes(`guard ${stage}`));
+
+      expect(guards.map(({ run }) => run)).toEqual([
+        `node web-analytics/packages/adopt/bin/main.js guard ${stage} --take-over-from "$TAKE_OVER_FROM"`,
+      ]);
+      expect(guards[0]?.env).toMatchObject({
+        TAKE_OVER_FROM: '${{ inputs.take_over_from }}',
+      });
+      expect(steps.filter(step => 'continue-on-error' in step)).toEqual([]);
+    }
+  );
+
+  it.each([
+    ['check', 'guard stage', 'deploy --check'],
+    ['stage', 'guard stage', 'deploy --no-auto'],
+    ['promote', 'guard promote', 'deployment promote'],
+  ])(
+    'for %s, does nothing between %s and %s, when another repo could stage',
+    (action, guard, deploy) => {
+      expect(positionOf(action, deploy)).toBe(positionOf(action, guard) + 1);
+      expect(stepsFor(action)[positionOf(action, deploy)]?.run).not.toContain(
+        'install'
+      );
+    }
+  );
+
+  it('shows the deploy token only to the steps that talk to Tinybird', () => {
+    const [job] = Object.values(workflow.jobs);
+    const withToken = steps
+      .filter(({ env }) => env !== undefined && 'TINYBIRD_TOKEN' in env)
+      .map(({ name }) => name);
+
+    expect(JSON.stringify(job?.env ?? {})).not.toContain('TINYBIRD_TOKEN');
+    expect(withToken).toEqual([
+      'Check the inputs',
+      'Guard the workspace before staging',
+      'Check',
+      'Stage',
+      'Guard the workspace before promoting',
+      'Promote',
+      'Check what is live',
+    ]);
+  });
+
+  it('pins every action it uses to a commit, because they run next to an admin token', () => {
+    const used = steps.flatMap(({ uses }) => uses ?? []);
+
+    expect(used.length).toBeGreaterThan(0);
+    expect(used.filter(uses => !/@[0-9a-f]{40}$/.test(uses))).toEqual([]);
+  });
 });
