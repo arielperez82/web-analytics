@@ -71,6 +71,14 @@ describe('filesIn', () => {
     expect(filesIn(scratchDir()).read('package.json')).toBeUndefined();
   });
 
+  it('lists the files of a directory, and none for one that does not exist', () => {
+    const files = filesIn(scratchDir());
+    files.write('deploy.yml', 'jobs: {}\n');
+
+    expect(files.list('.')).toEqual(['deploy.yml']);
+    expect(files.list('.github/workflows')).toEqual([]);
+  });
+
   it('fails on a path it cannot read, instead of treating it as missing', () => {
     expect(() => filesIn(tmpdir()).read('.')).toThrow();
   });

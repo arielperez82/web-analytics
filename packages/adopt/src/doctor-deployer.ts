@@ -48,13 +48,28 @@ const checkSetting = async ({
     : ok(`The environment has a ${what}.`)),
 });
 
-const namesOf = (answer: unknown): readonly string[] => {
+const branchesIn = (answer: unknown): readonly string[] => {
   const policies = isRecord(answer) ? answer['branch_policies'] : [];
   return Array.isArray(policies)
-    ? policies.flatMap(policy =>
-        isRecord(policy) ? [String(policy['name'])] : []
-      )
+    ? policies.flatMap(policy => {
+        if (!isRecord(policy)) return [];
+        const name = String(policy['name']);
+        return [policy['type'] === 'tag' ? `tag ${name}` : name];
+      })
     : [];
+};
+
+const checkProtection = async (
+  github: AskGithub,
+  branch: string
+): Promise<Omit<Check, 'name'>> => {
+  const found = await github(`/branches/${encodeURIComponent(branch)}`);
+  return isRecord(found) && found['protected'] === true
+    ? ok('Only protected branches can deploy.')
+    : fail(
+        `The environment is open to protected branches, but ${branch} is not protected: ` +
+          `limit the environment to ${branch} by name.`
+      );
 };
 
 const checkBranchRule = async (
@@ -78,17 +93,17 @@ const checkBranchRule = async (
     };
   }
   if (policy['protected_branches'] === true) {
-    return { name, ...ok('Only protected branches can deploy.') };
+    return { name, ...(await checkProtection(github, defaultBranch)) };
   }
-  const branches = namesOf(
+  const allowed = branchesIn(
     await github(`${environment}/deployment-branch-policies`)
   );
   return {
     name,
-    ...(branches.includes(defaultBranch)
-      ? ok(`Only ${branches.join(', ')} can deploy.`)
+    ...(allowed.length === 1 && allowed[0] === defaultBranch
+      ? ok(`Only ${defaultBranch} can deploy.`)
       : fail(
-          `The environment allows ${branches.join(', ') || 'no branch'}, not ${defaultBranch}, so the workflow cannot run.`
+          `The environment allows ${allowed.join(', ') || 'no branch'}: allow ${defaultBranch} and nothing else.`
         )),
   };
 };

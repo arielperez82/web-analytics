@@ -1,6 +1,6 @@
 import { fail, isRecord, ok, skip } from './check.js';
-const WORKFLOWS = '.github/workflows';
-const SITE_VARIABLES = ['TINYBIRD_HOST', 'TINYBIRD_TRACKER_TOKEN'];
+import { checkSiteVariables } from './doctor-site-variables.js';
+import { permitsClientBuild } from './pin-client.js';
 const CLIENT_SPEC = /^github:arielperez82\/web-analytics#([0-9a-f]{40})&path:\/packages\/client$/;
 const parsedJson = (source) => {
     try {
@@ -23,9 +23,8 @@ const checkPin = (commit) => ({
         : ok(`tinybird-analytics is pinned to ${commit}.`)),
 });
 const checkBuildPermission = (files, commit) => {
-    const permission = `web-analytics/tar.gz/${commit ?? ''}#path:/packages/client: true`;
-    const permitted = commit !== undefined &&
-        (files.read('pnpm-workspace.yaml') ?? '').includes(permission);
+    const source = files.read('pnpm-workspace.yaml') ?? '';
+    const permitted = commit !== undefined && permitsClientBuild({ source, commit });
     return {
         name: 'client build permission',
         ...(permitted
@@ -53,62 +52,17 @@ const checkTracker = async (tracker) => {
         };
     }
     const stored = await sendNothingTo('analytics_events');
-    return {
-        name,
-        ...(stored === 403
-            ? ok('It can send events to the landing, and not to analytics_events.')
-            : fail('This token is public, and it can do more than send events to the landing: use the workspace token named tracker.')),
-    };
-};
-const placeOf = async ({ github, environment }, variable) => {
-    if ((await github(`/actions/variables/${variable}`)) !== undefined) {
-        return 'repo';
-    }
-    const scoped = await github(`/environments/${encodeURIComponent(environment)}/variables/${variable}`);
-    return scoped === undefined ? 'nowhere' : 'environment';
-};
-const namesEnvironment = (workflow, environment) => workflow.split('\n').some((line, index, lines) => {
-    const [key, value] = line.trim().split(/:\s*/, 2);
-    if (key !== 'environment')
-        return false;
-    const name = value === '' ? lines[index + 1]?.trim().split(/:\s*/, 2)[1] : value;
-    return name?.replaceAll(/["']/g, '') === environment;
-});
-const workflowsMissingEnvironment = ({ files, environment, }) => files.list(WORKFLOWS).filter(file => {
-    const workflow = files.read(`${WORKFLOWS}/${file}`) ?? '';
-    return (workflow.includes('vars.TINYBIRD_TRACKER_TOKEN') &&
-        !namesEnvironment(workflow, environment));
-});
-const checkSiteVariables = async (inputs) => {
-    const name = 'site variables';
-    const { environment } = inputs;
-    if (environment === '') {
+    if (stored === 403) {
         return {
             name,
-            ...skip('Give --environment <name> to check the GitHub variables.'),
+            ...ok('It can send events to the landing, and not to analytics_events.'),
         };
     }
-    const places = await Promise.all(SITE_VARIABLES.map(async (variable) => ({
-        variable,
-        place: await placeOf(inputs, variable),
-    })));
-    const missing = places.filter(({ place }) => place === 'nowhere');
-    if (missing.length > 0) {
-        const names = missing.map(({ variable }) => variable).join(' and ');
-        return {
-            name,
-            ...fail(`${names} is on neither the repo nor ${environment}.`),
-        };
-    }
-    const blind = places.some(({ place }) => place === 'environment')
-        ? workflowsMissingEnvironment(inputs)
-        : [];
     return {
         name,
-        ...(blind.length === 0
-            ? ok('The site build can read its Tinybird variables.')
-            : fail(`${blind.join(', ')} reads variables that live on ${environment} but names no such environment, ` +
-                `so it gets empty values: add environment: ${environment} to the job.`)),
+        ...(stored === 202 || stored === 200
+            ? fail('This token is public, and it can do more than send events to the landing: use the workspace token named tracker.')
+            : fail(`The workspace answered ${String(stored)} for analytics_events, so this cannot tell whether the token is limited: try again.`)),
     };
 };
 export const checkClient = async (inputs) => {

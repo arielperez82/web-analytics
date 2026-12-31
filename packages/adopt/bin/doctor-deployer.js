@@ -23,11 +23,23 @@ const checkSetting = async ({ github, name, path, what, }) => ({
         ? fail(`The environment has no ${what}.`)
         : ok(`The environment has a ${what}.`)),
 });
-const namesOf = (answer) => {
+const branchesIn = (answer) => {
     const policies = isRecord(answer) ? answer['branch_policies'] : [];
     return Array.isArray(policies)
-        ? policies.flatMap(policy => isRecord(policy) ? [String(policy['name'])] : [])
+        ? policies.flatMap(policy => {
+            if (!isRecord(policy))
+                return [];
+            const name = String(policy['name']);
+            return [policy['type'] === 'tag' ? `tag ${name}` : name];
+        })
         : [];
+};
+const checkProtection = async (github, branch) => {
+    const found = await github(`/branches/${encodeURIComponent(branch)}`);
+    return isRecord(found) && found['protected'] === true
+        ? ok('Only protected branches can deploy.')
+        : fail(`The environment is open to protected branches, but ${branch} is not protected: ` +
+            `limit the environment to ${branch} by name.`);
 };
 const checkBranchRule = async (github, environment) => {
     const name = 'deploy branch rule';
@@ -45,14 +57,14 @@ const checkBranchRule = async (github, environment) => {
         };
     }
     if (policy['protected_branches'] === true) {
-        return { name, ...ok('Only protected branches can deploy.') };
+        return { name, ...(await checkProtection(github, defaultBranch)) };
     }
-    const branches = namesOf(await github(`${environment}/deployment-branch-policies`));
+    const allowed = branchesIn(await github(`${environment}/deployment-branch-policies`));
     return {
         name,
-        ...(branches.includes(defaultBranch)
-            ? ok(`Only ${branches.join(', ')} can deploy.`)
-            : fail(`The environment allows ${branches.join(', ') || 'no branch'}, not ${defaultBranch}, so the workflow cannot run.`)),
+        ...(allowed.length === 1 && allowed[0] === defaultBranch
+            ? ok(`Only ${defaultBranch} can deploy.`)
+            : fail(`The environment allows ${allowed.join(', ') || 'no branch'}: allow ${defaultBranch} and nothing else.`)),
     };
 };
 export const checkDeployer = async ({ files, github, environment, }) => {

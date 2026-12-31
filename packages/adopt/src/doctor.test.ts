@@ -110,6 +110,28 @@ describe('checkClient', () => {
     });
   });
 
+  it.each([
+    buildAt(PIN).replace(': true', ': false'),
+    `# ${buildAt(PIN).replace('\n  ', '\n#  ')}`,
+  ])('fails a build permission that is not in force: %j', async yaml => {
+    const stored = { ...pinnedSite, 'pnpm-workspace.yaml': yaml };
+
+    expect(statusOf(await check({ stored }))).toMatchObject({
+      'client build permission': 'fail',
+    });
+  });
+
+  it.each([200, 400, 404, 429, 500])(
+    'does not pass a tracker token when analytics_events answers %i, which is no refusal',
+    async status => {
+      const tracker = { ...goodTracker, [EVENTS]: { status, body: {} } };
+
+      expect(statusOf(await check({ tracker }))).toMatchObject({
+        'tracker token': 'fail',
+      });
+    }
+  );
+
   it('skips the tracker token when it was given none, and says how to give it', async () => {
     const checks = await check({});
 
@@ -145,7 +167,7 @@ describe('checkClient', () => {
     };
     const deploy = (job: string) => ({
       ...pinnedSite,
-      '.github/workflows/deploy.yml': `jobs:\n  site:\n${job}    env:\n      T: \${{ vars.TINYBIRD_TRACKER_TOKEN }}\n`,
+      '.github/workflows/deploy.yml': `jobs:\n  site:\n${job}    env:\n      T: \${{ vars.TINYBIRD_TRACKER_TOKEN }}\n      H: \${{ vars.TINYBIRD_HOST }}\n`,
     });
 
     it('fails when the workflow that reads them names no environment, so it gets empty values', async () => {
@@ -170,6 +192,73 @@ describe('checkClient', () => {
       });
 
       expect(statusOf(checks)).toMatchObject({ 'site variables': 'ok' });
+    });
+
+    const workflow = (yaml: string) => ({
+      ...pinnedSite,
+      '.github/workflows/deploy.yml': yaml,
+    });
+    const HOST = '${{ vars.TINYBIRD_HOST }}';
+    const TOKEN = '${{ vars.TINYBIRD_TRACKER_TOKEN }}';
+
+    it.each([
+      [
+        'only another job names the environment',
+        `jobs:\n  build:\n    env: { T: "${TOKEN}", H: "${HOST}" }\n  publish:\n    environment: live\n`,
+      ],
+      [
+        'the job names a different environment',
+        `jobs:\n  build:\n    environment: preview\n    env: { T: "${TOKEN}", H: "${HOST}" }\n`,
+      ],
+      [
+        'they are read above the jobs, where no environment applies',
+        `env: { T: "${TOKEN}", H: "${HOST}" }\njobs:\n  build:\n    environment: live\n`,
+      ],
+      ['no workflow reads them', 'jobs:\n  build:\n    environment: live\n'],
+      [
+        'no workflow reads one of them',
+        `jobs:\n  build:\n    environment: live\n    env: { T: "${TOKEN}" }\n`,
+      ],
+      [
+        'they are only read in a comment',
+        `jobs:\n  build:\n    environment: live\n    # ${TOKEN} ${HOST}\n`,
+      ],
+      ['the workflow cannot be read', `jobs: [\n # ${TOKEN} ${HOST}\n`],
+    ])('fails when %s', async (_, yaml) => {
+      const checks = await check({
+        stored: workflow(yaml),
+        github: onEnvironment,
+        environment: 'live',
+      });
+
+      expect(statusOf(checks)).toMatchObject({ 'site variables': 'fail' });
+    });
+
+    it('fails when only one of them is on the environment the job does not name', async () => {
+      const checks = await check({
+        stored: deploy(''),
+        github: {
+          '/actions/variables/TINYBIRD_HOST': {},
+          '/environments/live/variables/TINYBIRD_TRACKER_TOKEN': {},
+        },
+        environment: 'live',
+      });
+
+      expect(statusOf(checks)).toMatchObject({ 'site variables': 'fail' });
+      expect(detailOf(checks, 'site variables')).toContain(
+        'TINYBIRD_TRACKER_TOKEN'
+      );
+    });
+
+    it('fails variables on the repo that no workflow reads', async () => {
+      const github = {
+        '/actions/variables/TINYBIRD_HOST': {},
+        '/actions/variables/TINYBIRD_TRACKER_TOKEN': {},
+      };
+
+      expect(
+        statusOf(await check({ github, environment: 'live' }))
+      ).toMatchObject({ 'site variables': 'fail' });
     });
 
     it('passes variables set on the repo, which every job reads', async () => {
@@ -247,7 +336,12 @@ describe('checkDeployer', () => {
     }
   );
 
-  it.each([callerAt(OTHER), callerAt('main'), 'jobs: {}\n'])(
+  it.each([
+    callerAt(OTHER),
+    callerAt('main'),
+    'jobs: {}\n',
+    `${callerAt(PIN)}  other:\n    uses: arielperez82/web-analytics/.github/workflows/deploy-workspace.yml@${OTHER}\n`,
+  ])(
     'fails when the workflow does not run the pinned commit: %j',
     async workflow => {
       const checks = await check({
@@ -283,6 +377,31 @@ describe('checkDeployer', () => {
         },
       },
     ],
+    [
+      'every branch may, next to the default one',
+      {
+        '/environments/live/deployment-branch-policies': {
+          branch_policies: [{ name: 'main' }, { name: '*' }],
+        },
+      },
+    ],
+    [
+      'a tag of that name may, and not the branch',
+      {
+        '/environments/live/deployment-branch-policies': {
+          branch_policies: [{ name: 'main', type: 'tag' }],
+        },
+      },
+    ],
+    [
+      'it relies on branch protection and the default branch has none',
+      {
+        '/environments/live': {
+          deployment_branch_policy: { protected_branches: true },
+        },
+        '/branches/main': { protected: false },
+      },
+    ],
     ['there is no such environment', { '/environments/live': undefined }],
   ])('fails the branch rule when %s', async (_, github) => {
     expect(statusOf(await check({ github }))).toMatchObject({
@@ -298,6 +417,7 @@ describe('checkDeployer', () => {
           protected_branches: true,
         },
       },
+      '/branches/main': { protected: true },
     };
 
     expect(statusOf(await check({ github }))).toMatchObject({
@@ -358,6 +478,8 @@ describe('checkWorkspace', () => {
       ],
     ],
     [[{ type: 'ADMIN' }]],
+    [[{ type: 'DATASOURCES:READ', resource: 'analytics_events_landing' }]],
+    [[{ type: 'DATASOURCES:APPEND', resource: 'analytics_events' }]],
     [[]],
   ])('fails a tracker with other scopes: %j', async scopes => {
     expect(statusOf(await check({ scopes }))).toMatchObject({
