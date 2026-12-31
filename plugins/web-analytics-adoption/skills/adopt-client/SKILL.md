@@ -53,7 +53,8 @@ pnpm install
 
 It writes the dependency in `package.json` and the matching build permission in `pnpm-workspace.yaml`. They must name
 the
-same commit, so change them only with this command. To upgrade, run it again with the new commit.
+same commit, so change them only with this command. Commit both with `pnpm-lock.yaml`. To upgrade, run it again with the
+new commit.
 
 ## 3. Start the client
 
@@ -90,7 +91,8 @@ token can
 write to.
 
 Visitors stay anonymous unless you pass `consent`. Whether to, and what the site must tell its visitors, is the owner's
-decision, so ask. The options are in `node_modules/tinybird-analytics/README.md`.
+decision, so ask. The options are in `node_modules/tinybird-analytics/README.md`; skip its install
+command, which is for another way to get the package.
 
 ## 4. Give the build its variables
 
@@ -113,17 +115,16 @@ pnpm dlx "github:arielperez82/web-analytics#<commit>&path:/packages/adopt" docto
 ```
 
 This needs `gh`, signed in as someone who can read the repo's settings. Replace `production` with the environment that
-holds the variables. Without `--environment` it does not look at the variables at all, not even those on the repo; leave
-it out when the host builds the site. Set `TINYBIRD_HOST` and `TINYBIRD_TRACKER_TOKEN` in the shell to check the token
-too: that sends an empty request, which stores nothing.
+holds the variables; for variables on the repo itself, any name will do. Without `--environment` it does not look at the
+variables at all, not even those on the repo; leave it out when the host builds the site. Set `TINYBIRD_HOST` and
+`TINYBIRD_TRACKER_TOKEN` in the shell to check the token too: that sends an empty request, which stores nothing.
 
 Fix every `FAIL`. Report every `skip` as not checked.
 
-Then build the site with the two variables set, serve that build, and open a page in a browser that does not send Do Not
-Track. A development server will not do: with `devMode` on, events only go to the console. Look for a `POST` to
-`/v0/events?name=analytics_events_landing` that answers 202 and has `"action":"page_hit"` in its body. Other events,
-such
-as web vitals, go to the same address, so a 202 alone does not show that page views work.
+Then build the site with the two public names from step 3 set, serve that build, and open a page in a browser that does
+not send Do Not Track. A development server will not do: with `devMode` on, events only go to the console. Look for a
+`POST` to `/v0/events?name=analytics_events_landing` that answers 202 and has `"action":"page_hit"` in its body. Other
+events, such as web vitals, go to the same address, so a 202 alone does not show that page views work.
 
 That shows the page view was accepted. Ask the owner to confirm it shows up under the tenant id. Until they do, say it
 was

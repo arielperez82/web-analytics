@@ -68,6 +68,7 @@ describe('the adoption skills', () => {
     const skill = skillOf('deploy-workspace');
     const [caller] = templates(skill) as [
       {
+        readonly 'run-name': string;
         readonly on: {
           readonly workflow_dispatch: {
             readonly inputs: Readonly<Record<string, unknown>>;
@@ -93,6 +94,7 @@ describe('the adoption skills', () => {
     };
     const [job] = Object.values(caller.jobs);
 
+    expect(caller['run-name']).toBe('Tinybird ${{ inputs.action }}');
     expect(Object.keys(caller.on)).toEqual(['workflow_dispatch']);
     expect(Object.keys(job?.with ?? {})).toEqual(
       Object.keys(reusable.on.workflow_call.inputs)
@@ -109,10 +111,9 @@ describe('the first setup in deploy-workspace', () => {
   const skill = skillOf('deploy-workspace');
   const positionIn = (text: string): number => skill.indexOf(text);
 
-  it('names the files the CLI writes, and not the place the pin was before', () => {
+  it('names the files the CLI writes', () => {
     expect(skill).toContain(DEPLOY_PIN);
     expect(skill).toContain(LOGIN_IGNORE);
-    expect(skill).not.toContain('tinybird.pin');
   });
 
   it('has the login file ignored before anyone logs in', () => {

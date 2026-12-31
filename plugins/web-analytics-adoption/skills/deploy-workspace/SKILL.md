@@ -37,6 +37,8 @@ Ask the user, and do not guess:
 - **Which region?** It is chosen when the workspace is created, and decides where the events are stored.
 - **What should the workspace be called?** You compare this name with what the first run prints.
 
+You need `pnpm`, Node 20 or later, and `gh` signed in as someone who can read the repo's settings. Work on a branch.
+
 You never need the admin token. Do not ask for it, print it, or read it from `tinybird/.tinyb`.
 
 ## 1. Choose the version
@@ -54,6 +56,7 @@ Write `.github/workflows/deploy-tinybird.yml`:
 
 ```yaml
 name: Deploy Tinybird
+run-name: Tinybird ${{ inputs.action }}
 
 on:
   workflow_dispatch:
@@ -127,7 +130,10 @@ go depends on whether the repo is private, and on the plan of the account or org
 
 ```bash
 gh repo view --json isPrivate,owner
+gh api orgs/<owner> --jq '.plan.name'
 ```
+
+The second command only answers for an organization you belong to. If it shows no plan, ask the user which one it is.
 
 **A public repo, or a private one on a paid plan.** The user creates the environment `tinybird`, with a branch rule that
 allows only the default branch, because any branch that can use the environment can use the token. Then:
@@ -148,7 +154,7 @@ gh secret set TINYBIRD_TOKEN
 
 The user runs `gh secret set` and pastes the token when it asks. Never put the token in the command.
 
-Then check all of it. This needs `gh`, signed in as someone who can read the settings:
+Then check all of it:
 
 ```bash
 pnpm dlx "github:arielperez82/web-analytics#<commit>&path:/packages/adopt" doctor deployer --environment tinybird
@@ -165,11 +171,15 @@ Once it is merged, run the workflow three times, and read each result before the
 and changes nothing:
 
 ```bash
-gh workflow run deploy-tinybird.yml -f action=check
 gh run list --workflow deploy-tinybird.yml --limit 1
+gh workflow run deploy-tinybird.yml -f action=check
+gh run list --workflow deploy-tinybird.yml --limit 3
 gh run watch <run id> --exit-status
 gh run view <run id> --log
 ```
+
+A new run takes a few seconds to show up, and until then the newest one in the list is an older run. Take the id of a run
+that was not in the first list and is called `Tinybird check`. Do the same for `stage` and `promote`.
 
 In the log, the guard step prints `Workspace "<name>"` and what this repo may do there. **Show the user that line and
 wait until they confirm it is the right workspace.** An empty workspace in the wrong account passes every other check. If
@@ -192,6 +202,9 @@ Each site needs the API URL, the token named `tracker`, and a tenant id of its o
 use: nothing stops two sites from sharing one, and their events cannot be told apart afterwards. The site's repo then
 follows the `adopt-client` skill.
 
+The first `promote` creates the `tracker` token. The user copies it from Tokens in Tinybird. It is public, unlike the
+admin token, so you may handle it.
+
 ## Upgrading
 
 Before you pin, compare the version in `tinybird/web-analytics.pin` with the new one:
@@ -201,6 +214,9 @@ clone="$(mktemp -d)"
 git clone --quiet https://github.com/arielperez82/web-analytics.git "$clone"
 git -C "$clone" diff --stat "$(cat tinybird/web-analytics.pin)" <commit> -- apps/tinybird packages/event-schema
 ```
+
+If the repo still has its pin in `tinybird.pin` at the root, use that file in the command. After pinning, delete it and
+compare the repo's workflow with the one in step 2, because the old place is no longer read.
 
 Check the result against "When to stop". Then pin the new commit, open a pull request, and once the user has merged it,
 check, stage and promote as above. Upgrade the workspace before the sites that send to it.
