@@ -83,7 +83,7 @@ const checkTracker = async (
   return {
     name,
     ...(stored === 403
-      ? ok('It can send events and nothing else was open to it.')
+      ? ok('It can send events to the landing, and not to analytics_events.')
       : fail(
           'This token is public, and it can do more than send events to the landing: use the workspace token named tracker.'
         )),
