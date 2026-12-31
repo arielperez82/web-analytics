@@ -2,6 +2,8 @@ import { getServerSession } from "next-auth";
 
 import { buildAuthOptions } from "@/lib/auth-options";
 import { proxyEndpoint } from "@/lib/endpoint-proxy";
+import { answerForProject } from "@/lib/project-request";
+import { loadProjects } from "@/lib/projects";
 
 export const dynamic = "force-dynamic";
 
@@ -11,20 +13,11 @@ export const GET = async (
 ) => {
   const { name } = await params;
   const session = await getServerSession(buildAuthOptions(process.env));
-  const result = await proxyEndpoint(
-    {
-      name,
-      query: new URL(request.url).searchParams,
-      authenticated: Boolean(session?.user?.email),
-    },
-    {
-      tinybird: {
-        host: process.env.TINYBIRD_HOST ?? "",
-        token: process.env.TINYBIRD_TOKEN ?? "",
-      },
-      tenantId: process.env.DASHBOARD_TENANT_ID,
-      fetch,
-    },
+  const authenticated = Boolean(session?.user?.email);
+  const result = await answerForProject(
+    { query: new URL(request.url).searchParams, authenticated, loaded: loadProjects(process.env) },
+    ({ project: { tinybird, tenantId }, query }) =>
+      proxyEndpoint({ name, query, authenticated }, { tinybird, tenantId, fetch }),
   );
   return Response.json(result.body, { status: result.status });
 };
