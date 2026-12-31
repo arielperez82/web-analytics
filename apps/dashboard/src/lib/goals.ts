@@ -1,5 +1,6 @@
 import { characterCount } from "./characters";
 import { describeEventConditions, eventMatchParam, type EventCondition, MAX_MATCH_PARAM_LENGTH, parseConditionList } from "./event-match";
+import { isRecord, parseJson } from "./json";
 
 export const DENOMINATORS = ["session", "visitor", "page_view", "none"] as const;
 export type Denominator = (typeof DENOMINATORS)[number];
@@ -62,9 +63,6 @@ export const isValidGoalPath = (path: string): boolean =>
 export const isValidGoalEvent = (event: string): boolean =>
   event.length <= MAX_EVENT_LENGTH && EVENT_NAME.test(event);
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 const toMatchGoal = (name: string, label: string, events: unknown): EventMatchGoal | string => {
   const conditions = parseConditionList(events);
   if (typeof conditions === "string") return `${label} has invalid events: ${conditions}`;
@@ -100,27 +98,19 @@ const toGoal = (entry: unknown, index: number): Goal | string => {
     : `${goal.name} needs a denominator of ${DENOMINATORS.slice(0, -1).join(", ")} or ${DENOMINATORS[DENOMINATORS.length - 1]}`;
 };
 
-const parseJson = (raw: string): unknown => {
-  try {
-    return JSON.parse(raw) as unknown;
-  } catch {
-    return undefined;
-  }
+export const parseGoalList = (list: unknown, source: string): ParsedGoals => {
+  if (!Array.isArray(list)) return { goals: [], errors: [`${source} must be a JSON array`] };
+  const results = list.map(toGoal);
+  const valid = results.filter((result): result is Goal => typeof result !== "string");
+  const invalid = results.filter((result): result is string => typeof result === "string");
+  const overflow = valid.length > MAX_GOALS ? [`${source} allows at most ${MAX_GOALS} goals; the rest were ignored`] : [];
+  return { goals: valid.slice(0, MAX_GOALS), errors: [...invalid, ...overflow] };
 };
 
 export const parseGoals = (raw: string | undefined): ParsedGoals => {
   if (!raw?.trim()) return { goals: [], errors: [] };
   const parsed = parseJson(raw);
-  if (parsed === undefined)
-    return { goals: [], errors: ["DASHBOARD_GOALS is not valid JSON"] };
-  if (!Array.isArray(parsed))
-    return { goals: [], errors: ["DASHBOARD_GOALS must be a JSON array"] };
-  const results = parsed.map(toGoal);
-  const valid = results.filter((result): result is Goal => typeof result !== "string");
-  const invalid = results.filter((result): result is string => typeof result === "string");
-  const overflow =
-    valid.length > MAX_GOALS
-      ? [`DASHBOARD_GOALS allows at most ${MAX_GOALS} goals; the rest were ignored`]
-      : [];
-  return { goals: valid.slice(0, MAX_GOALS), errors: [...invalid, ...overflow] };
+  return parsed === undefined
+    ? { goals: [], errors: ["DASHBOARD_GOALS is not valid JSON"] }
+    : parseGoalList(parsed, "DASHBOARD_GOALS");
 };
