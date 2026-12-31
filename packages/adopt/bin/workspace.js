@@ -8,6 +8,17 @@ export const listOf = (body, field) => {
     return list;
 };
 const refused = ({ status }, path) => new Error(`Tinybird answered ${String(status)} for ${path}.`);
+export const workspaceName = async (tinybird) => {
+    const path = '/v1/workspace';
+    const answer = await tinybird({ path });
+    if (answer.status !== 200)
+        throw refused(answer, path);
+    const name = isRecord(answer.body) ? answer.body['name'] : undefined;
+    if (typeof name !== 'string' || name === '') {
+        throw new Error('Tinybird answered without the name of the workspace.');
+    }
+    return name;
+};
 const deploymentOf = (body) => {
     const [row] = listOf(body, 'data');
     if (!isRecord(row) ||

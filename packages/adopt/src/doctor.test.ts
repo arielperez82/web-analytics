@@ -33,7 +33,9 @@ const githubWith =
   (found: Readonly<Record<string, unknown>>): AskGithub =>
   path =>
     Promise.resolve(
-      path === '' ? { full_name: REPO, default_branch: 'main' } : found[path]
+      path in found || path !== ''
+        ? found[path]
+        : { full_name: REPO, default_branch: 'main' }
     );
 
 const tinybirdWith =
@@ -294,7 +296,8 @@ describe('checkClient', () => {
 
 describe('checkDeployer', () => {
   const stored = {
-    'tinybird.pin': `${PIN}\n`,
+    'tinybird/web-analytics.pin': `${PIN}\n`,
+    'tinybird/.gitignore': '.tinyb\n',
     '.github/workflows/deploy-tinybird.yml': callerAt(PIN),
   };
   const settings = {
@@ -327,14 +330,14 @@ describe('checkDeployer', () => {
     expect(checks.length).toBeGreaterThanOrEqual(5);
   });
 
-  it.each<Readonly<Record<string, string>>>([{}, { 'tinybird.pin': 'main\n' }])(
-    'fails without a pinned commit: %j',
-    async unpinned => {
-      expect(statusOf(await check({ stored: unpinned }))).toMatchObject({
-        'deploy pin': 'fail',
-      });
-    }
-  );
+  it.each<Readonly<Record<string, string>>>([
+    {},
+    { 'tinybird/web-analytics.pin': 'main\n' },
+  ])('fails without a pinned commit: %j', async unpinned => {
+    expect(statusOf(await check({ stored: unpinned }))).toMatchObject({
+      'deploy pin': 'fail',
+    });
+  });
 
   it.each([
     callerAt(OTHER),
@@ -409,6 +412,66 @@ describe('checkDeployer', () => {
     });
   });
 
+  it('fails when a pin is left at the old place, where nothing reads it', async () => {
+    const checks = await check({ stored: { ...stored, 'tinybird.pin': PIN } });
+
+    expect(statusOf(checks)).toMatchObject({ 'deploy pin': 'fail' });
+    expect(detailOf(checks, 'deploy pin')).toContain('delete tinybird.pin');
+  });
+
+  it.each(['', '# .tinyb\n'])(
+    'fails when git would take the login file of tb: %j',
+    async ignored => {
+      const checks = await check({
+        stored: { ...stored, 'tinybird/.gitignore': ignored },
+      });
+
+      expect(statusOf(checks)).toMatchObject({ 'login file': 'fail' });
+    }
+  );
+
+  describe('settings on the repo, as a private repo on GitHub Free needs', () => {
+    const onRepo = {
+      '': { default_branch: 'main', private: true },
+      '/environments/live': undefined,
+      '/environments/live/deployment-branch-policies': undefined,
+      '/environments/live/variables/TINYBIRD_HOST': undefined,
+      '/environments/live/secrets/TINYBIRD_TOKEN': undefined,
+      '/actions/variables/TINYBIRD_HOST': {},
+      '/actions/secrets/TINYBIRD_TOKEN': {},
+    };
+
+    it('passes them, and warns that every branch can use the token', async () => {
+      const checks = await check({ github: onRepo });
+
+      expect(statusOf(checks)).toMatchObject({
+        'deploy host': 'ok',
+        'deploy token': 'ok',
+        'deploy branch rule': 'warn',
+      });
+      expect(detailOf(checks, 'deploy branch rule')).toContain('push a branch');
+    });
+
+    it.each([
+      { default_branch: 'main', private: false },
+      { default_branch: 'main' },
+    ])('fails them on a repo that could protect the token: %j', async repo => {
+      const checks = await check({ github: { ...onRepo, '': repo } });
+
+      expect(statusOf(checks)).toMatchObject({
+        'deploy branch rule': 'fail',
+      });
+    });
+
+    it('fails a public repo that keeps a second copy of the token outside the environment', async () => {
+      const github = { '/actions/secrets/TINYBIRD_TOKEN': {} };
+
+      expect(statusOf(await check({ github }))).toMatchObject({
+        'deploy branch rule': 'fail',
+      });
+    });
+  });
+
   it('passes an environment open to protected branches only', async () => {
     const github = {
       '/environments/live': {
@@ -444,6 +507,7 @@ describe('checkWorkspace', () => {
   }) =>
     tinybirdWith({
       'GET /v0/tokens/': tokens,
+      'GET /v1/workspace': { status: 200, body: { name: 'site_analytics' } },
       'GET /v0/pipes/deployed_from.json': {
         status: 200,
         body: { data: [live] },
@@ -453,7 +517,11 @@ describe('checkWorkspace', () => {
     checkWorkspace({ repo: REPO, commit: PIN, tinybird: workspace(changes) });
 
   it('passes when the pinned commit is live and the tracker can only append to the landing', async () => {
-    expect(statusOf(await check({}))).toEqual({
+    const checks = await check({});
+
+    expect(detailOf(checks, 'workspace')).toContain('site_analytics');
+    expect(statusOf(checks)).toEqual({
+      workspace: 'ok',
       'deploy token scope': 'ok',
       'tracker scope': 'ok',
       'live commit': 'ok',

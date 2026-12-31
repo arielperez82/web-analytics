@@ -4,6 +4,7 @@ import {
   type Deployment,
   listOf,
   liveDeployment,
+  workspaceName,
 } from './workspace.ts';
 
 type WorkspaceInputs = {
@@ -77,9 +78,17 @@ const checkLive = async ({
   };
 };
 
+const checkName = async (tinybird: AskTinybird): Promise<Check> => ({
+  name: 'workspace',
+  ...ok(
+    `The token belongs to ${JSON.stringify(await workspaceName(tinybird))}.`
+  ),
+});
+
 export const checkWorkspace = async (
   inputs: WorkspaceInputs
 ): Promise<readonly Check[]> => [
+  await checkName(inputs.tinybird),
   ...(await checkTokens(inputs.tinybird)),
   await checkLive(inputs),
 ];

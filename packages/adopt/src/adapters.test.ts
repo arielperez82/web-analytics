@@ -67,6 +67,14 @@ describe('filesIn', () => {
     expect(readdirSync(dir)).toEqual(['tinybird.pin']);
   });
 
+  it('makes the directory of a file it writes', () => {
+    const files = filesIn(scratchDir());
+
+    files.write('tinybird/web-analytics.pin', 'one\n');
+
+    expect(files.read('tinybird/web-analytics.pin')).toBe('one\n');
+  });
+
   it('says nothing is there for a file that does not exist', () => {
     expect(filesIn(scratchDir()).read('package.json')).toBeUndefined();
   });

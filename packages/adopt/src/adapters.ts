@@ -1,7 +1,13 @@
 /* eslint-disable security/detect-non-literal-fs-filename -- paths are fixed file names under the repo being set up */
 import { execFile } from 'node:child_process';
-import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { type AskGithub, type Files, type Ports } from './cli-ports.ts';
@@ -48,6 +54,7 @@ export const filesIn = (dir: string): Files => ({
   },
   write: (path, content) => {
     const target = join(dir, path);
+    mkdirSync(dirname(target), { recursive: true });
     const temporary = `${target}.${String(process.pid)}.tmp`;
     writeFileSync(temporary, content);
     renameSync(temporary, target);

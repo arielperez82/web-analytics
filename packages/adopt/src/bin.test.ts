@@ -46,7 +46,10 @@ describe('the committed bin', () => {
 
     expect(status).toBe(0);
     expect(stdout).toContain(commit);
-    expect(contentsOf(cwd)).toEqual({ 'tinybird.pin': `${commit}\n` });
+    expect(contentsOf(join(cwd, 'tinybird'))).toEqual({
+      '.gitignore': '.tinyb\n',
+      'web-analytics.pin': `${commit}\n`,
+    });
   });
 
   it('reports a failure on stderr with its exit code', () => {
@@ -100,7 +103,7 @@ describe('doctor deployer, asking GitHub through gh', () => {
     expect(status).toBe(1);
     expect(stderr).toContain('ok    deploy host');
     expect(stderr).toContain(
-      'FAIL  deploy token: The environment has no TINYBIRD_TOKEN secret.'
+      'FAIL  deploy token: Neither the environment nor the repo has a TINYBIRD_TOKEN secret.'
     );
     expect(stderr).toContain('limit the environment to trunk');
   });

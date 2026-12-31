@@ -3,6 +3,7 @@ import {
   type Deployment,
   liveDeployment,
   stagedDeployment,
+  workspaceName,
 } from './workspace.ts';
 
 export type DeployStage = 'promote' | 'stage';
@@ -74,12 +75,13 @@ export const guardDeploy = async ({
   tinybird,
   ...claim
 }: GuardInputs): Promise<string> => {
+  const workspace = `Workspace ${JSON.stringify(await workspaceName(tinybird))}`;
   const live = await liveDeployment(tinybird);
   const staged = await stagedDeployment(tinybird);
   const refusal =
     refuseLive(live, claim) ??
     refuseStagedByOther(staged, claim) ??
     (stage === 'promote' ? refuseStagedToPromote(staged, claim) : undefined);
-  if (refusal !== undefined) throw new Error(refusal);
-  return `${claim.repo} may ${stage} ${claim.commit} over ${describeLive(live)}.`;
+  if (refusal !== undefined) throw new Error(`${workspace}: ${refusal}`);
+  return `${workspace}: ${claim.repo} may ${stage} ${claim.commit} over ${describeLive(live)}.`;
 };

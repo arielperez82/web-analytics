@@ -31,6 +31,17 @@ export const listOf = (body: unknown, field: string): readonly unknown[] => {
 const refused = ({ status }: TinybirdAnswer, path: string): Error =>
   new Error(`Tinybird answered ${String(status)} for ${path}.`);
 
+export const workspaceName = async (tinybird: AskTinybird): Promise<string> => {
+  const path = '/v1/workspace';
+  const answer = await tinybird({ path });
+  if (answer.status !== 200) throw refused(answer, path);
+  const name = isRecord(answer.body) ? answer.body['name'] : undefined;
+  if (typeof name !== 'string' || name === '') {
+    throw new Error('Tinybird answered without the name of the workspace.');
+  }
+  return name;
+};
+
 const deploymentOf = (body: unknown): Deployment => {
   const [row] = listOf(body, 'data');
   if (

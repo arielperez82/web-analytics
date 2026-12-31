@@ -1,7 +1,7 @@
 name: Deploy workspace
 
 # Called by the repo that owns a Tinybird workspace, at the commit in its
-# tinybird.pin. It deploys to that repo's workspace, never to one of this repo's.
+# tinybird/web-analytics.pin. It deploys to that repo's workspace, never to one of this repo's.
 on:
   workflow_call:
     inputs:
@@ -10,7 +10,7 @@ on:
         type: string
         required: true
       environment:
-        description: GitHub environment of the calling repo that holds TINYBIRD_HOST and TINYBIRD_TOKEN
+        description: GitHub environment of the calling repo to deploy in; it holds TINYBIRD_HOST and TINYBIRD_TOKEN, unless the repo does
         type: string
         required: true
       take_over_from:
@@ -48,7 +48,7 @@ jobs:
           esac
           for name in TINYBIRD_HOST TINYBIRD_TOKEN; do
             if [ -z "${!name}" ]; then
-              echo "$name is empty: set it on the environment and pass the secret by name" >&2
+              echo "$name is empty: set it on the environment, or on the repo, and pass the secret by name" >&2
               exit 1
             fi
           done
@@ -58,9 +58,9 @@ jobs:
       - name: Read the pinned commit
         id: pin
         run: |
-          commit="$(tr -d '[:space:]' < tinybird.pin)"
+          commit="$(tr -d '[:space:]' < tinybird/web-analytics.pin)"
           if ! [[ "$commit" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "tinybird.pin must hold one full commit hash of arielperez82/web-analytics" >&2
+            echo "tinybird/web-analytics.pin must hold one full commit hash of arielperez82/web-analytics" >&2
             exit 1
           fi
           echo "commit=$commit" >> "$GITHUB_OUTPUT"

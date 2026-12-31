@@ -10,16 +10,16 @@ type Command = (ports: Ports) => Promise<CliResult>;
 const USAGE = `Usage:
   web-analytics-adopt pin <analytics-vN | commit> [--client] [--deployer]
     --client    pin the tracking client in package.json and pnpm-workspace.yaml
-    --deployer  pin the Tinybird project in tinybird.pin and its deploy workflow
+    --deployer  pin the Tinybird project in tinybird/ and its deploy workflow
 
   web-analytics-adopt guard <stage | promote> [--take-over-from <owner/repo | unmarked>]
-    Stop a deploy that would replace another repo's workspace. Reads tinybird.pin,
+    Stop a deploy that would replace another repo's workspace. Reads the pin in tinybird/,
     GITHUB_REPOSITORY, TINYBIRD_HOST and TINYBIRD_TOKEN.
 
   web-analytics-adopt doctor <client | deployer | workspace> [--environment <name>]
     client      the pin, and with --environment the GitHub variables the site reads;
                 with TINYBIRD_HOST and TINYBIRD_TRACKER_TOKEN set, the tracker token
-    deployer    the pin and the settings of the GitHub environment, which it needs
+    deployer    the pin and the settings the deploy reads, on that environment or on the repo
     workspace   the tokens and the live commit, with the settings guard reads
 `;
 

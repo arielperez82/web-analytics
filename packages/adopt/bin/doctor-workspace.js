@@ -1,5 +1,5 @@
 import { fail, isRecord, ok, skip } from './check.js';
-import { listOf, liveDeployment, } from './workspace.js';
+import { listOf, liveDeployment, workspaceName, } from './workspace.js';
 const sendsEventsOnly = (scopes) => {
     const [scope, ...others] = Array.isArray(scopes) ? scopes : [];
     return (others.length === 0 &&
@@ -47,7 +47,12 @@ const checkLive = async ({ repo, commit, tinybird, }) => {
             : fail(`${describe(live)}; ${repo} pins ${commit}.`)),
     };
 };
+const checkName = async (tinybird) => ({
+    name: 'workspace',
+    ...ok(`The token belongs to ${JSON.stringify(await workspaceName(tinybird))}.`),
+});
 export const checkWorkspace = async (inputs) => [
+    await checkName(inputs.tinybird),
     ...(await checkTokens(inputs.tinybird)),
     await checkLive(inputs),
 ];
