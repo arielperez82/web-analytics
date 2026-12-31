@@ -6,7 +6,7 @@ const refuseLive = (live, { repo, takeOverFrom }) => {
         return takeOverFrom === 'unmarked'
             ? undefined
             : 'This workspace already holds tables and is unmarked: nothing says which repo deployed it. ' +
-                'Moving its data needs a person; follow docs/tinybird-migration.md, then take over from "unmarked".';
+                'Moving its data needs a person; follow docs/tinybird-migration.md in arielperez82/web-analytics, then take over from "unmarked".';
     }
     return live.repo === repo || live.repo === takeOverFrom
         ? undefined

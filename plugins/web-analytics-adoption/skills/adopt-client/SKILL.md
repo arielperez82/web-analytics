@@ -23,6 +23,9 @@ If nobody runs a workspace yet, stop: that is the `deploy-workspace` skill.
 The site must use pnpm 11 or later. npm and yarn cannot install a package from a folder of a git repo, and pnpm 10 keeps
 build permissions under another setting that the CLI does not write.
 
+The site's `package.json` and `pnpm-workspace.yaml` must be in the same folder, where you run every command below. In a
+monorepo they are not, and the CLI would change the wrong package: stop and ask how to go on.
+
 ## 1. Choose the version
 
 Use the commit the workspace runs, so the client sends what its tables expect. Ask the owner which one that is. The
@@ -42,30 +45,46 @@ pnpm dlx "github:arielperez82/web-analytics#<commit>&path:/packages/adopt" pin <
 pnpm install
 ```
 
-It writes the dependency in `package.json` and the matching build permission in `pnpm-workspace.yaml`. They must name the
+It writes the dependency in `package.json` and the matching build permission in `pnpm-workspace.yaml`. They must name
+the
 same commit, so change them only with this command. To upgrade, run it again with the new commit.
 
 ## 3. Start the client
 
-Start it once, in code that runs in the browser on every page:
+Run this in the browser on every page. Starting the client does not record the page view; `page()` does:
 
 ```typescript
 import { initTinybirdAnalytics } from "tinybird-analytics";
 
-initTinybirdAnalytics({
-  token: import.meta.env.PUBLIC_TINYBIRD_TRACKER_TOKEN,
-  host: import.meta.env.PUBLIC_TINYBIRD_HOST,
-  domain: "example.com",
-  tenantId: "example",
-  devMode: import.meta.env.DEV,
-});
+const token = import.meta.env.PUBLIC_TINYBIRD_TRACKER_TOKEN;
+const host = import.meta.env.PUBLIC_TINYBIRD_HOST;
+
+if (token && host) {
+  const analytics = initTinybirdAnalytics({
+    token,
+    host,
+    domain: "example.com",
+    tenantId: "example",
+    devMode: import.meta.env.DEV,
+  });
+  analytics.page();
+}
 ```
 
-Read the two values the way the site's framework exposes public variables (`PUBLIC_` in Astro, `NEXT_PUBLIC_` in Next.js,
-`VITE_` in Vite). Leave `datasource` out: the default is the only table the token can write to.
+Keep the check on `token` and `host`: without them the client throws, which can stop the other scripts on the page.
+
+If the site changes pages without a full load, start the client once and call `analytics.page()` again after each
+change of
+route. Call it once per page: some routers also announce the first page.
+
+This example is for Astro. In Vite, public variables start with `VITE_`. In Next.js, read
+`process.env.NEXT_PUBLIC_TINYBIRD_TRACKER_TOKEN` and `process.env.NEXT_PUBLIC_TINYBIRD_HOST`, and use
+`process.env.NODE_ENV === "development"` for `devMode`. Leave `datasource` out: the default is the only table the
+token can
+write to.
 
 Visitors stay anonymous unless you pass `consent`. Whether to, and what the site must tell its visitors, is the owner's
-decision, so ask. The options are in `packages/client/README.md`.
+decision, so ask. The options are in `node_modules/tinybird-analytics/README.md`.
 
 ## 4. Give the build its variables
 
@@ -79,12 +98,19 @@ gets empty strings, the build still passes, and the site sends nothing.
 pnpm dlx "github:arielperez82/web-analytics#<commit>&path:/packages/adopt" doctor client --environment production
 ```
 
-Replace `production` with the environment that holds the variables, or leave the option out when there is none. Set
+This needs `gh`, signed in as someone who can read the repo's settings. Replace `production` with the environment that
+holds the variables. Without `--environment` it does not look at the variables at all, not even those on the repo. Set
 `TINYBIRD_HOST` and `TINYBIRD_TRACKER_TOKEN` in the shell to check the token too: that sends an empty request, which
 stores nothing.
 
 Fix every `FAIL`. Report every `skip` as not checked.
 
-Then run the site, open a page, and look for a `POST` to `/v0/events?name=analytics_events_landing` that answers 202. That
-shows the event was accepted. Ask the owner to confirm it shows up under the tenant id. Until they do, say it was sent,
-not that it was stored.
+Then build the site with the two variables set, serve that build, and open a page in a browser that does not send Do Not
+Track. A development server will not do: with `devMode` on, events only go to the console. Look for a `POST` to
+`/v0/events?name=analytics_events_landing` that answers 202 and has `"action":"page_hit"` in its body. Other events,
+such
+as web vitals, go to the same address, so a 202 alone does not show that page views work.
+
+That shows the page view was accepted. Ask the owner to confirm it shows up under the tenant id. Until they do, say it
+was
+sent, not that it was stored.

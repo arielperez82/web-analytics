@@ -1,6 +1,7 @@
-/* eslint-disable security/detect-non-literal-fs-filename -- files of this repo, found from this one */
+/* eslint-disable security/detect-non-literal-fs-filename, sonarjs/code-eval -- files of this repo, found from this one, and the example code in its own skill */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -103,6 +104,43 @@ describe('the adoption skills', () => {
   });
 });
 
+describe('the code adopt-client gives a site', () => {
+  const [, snippet = ''] =
+    /```typescript\n([\s\S]*?)```/.exec(skillOf('adopt-client')) ?? [];
+  const runSnippet = (env: Readonly<Record<string, unknown>>) => {
+    const calls: string[] = [];
+    const script = snippet
+      .replace(/^import .*$/m, '')
+      .replaceAll('import.meta.env', 'env');
+    runInNewContext(script, {
+      env,
+      initTinybirdAnalytics: ({ token, host }: Record<string, unknown>) => {
+        if (!token || !host)
+          throw new Error('Tinybird Analytics requires both');
+        calls.push('init');
+        return { page: () => calls.push('page') };
+      },
+    });
+    return calls;
+  };
+
+  it('records the page view, which starting the client does not', () => {
+    const env = {
+      PUBLIC_TINYBIRD_TRACKER_TOKEN: 'public',
+      PUBLIC_TINYBIRD_HOST: 'https://api.example.test',
+    };
+
+    expect(runSnippet(env)).toEqual(['init', 'page']);
+  });
+
+  it.each([
+    {},
+    { PUBLIC_TINYBIRD_TRACKER_TOKEN: '', PUBLIC_TINYBIRD_HOST: '' },
+  ])('leaves the page working without its settings: %j', env => {
+    expect(runSnippet(env)).toEqual([]);
+  });
+});
+
 describe('when deploy-workspace says an upgrade is safe', () => {
   const source = 'apps/tinybird/src';
   const importsOf = (file: string): readonly string[] =>
@@ -119,7 +157,7 @@ describe('when deploy-workspace says an upgrade is safe', () => {
     const tables = closureOf(['datasources.ts', 'materializations.ts']);
 
     expect(tables).toContain('payload-columns.ts');
-    expect(skill).toContain('-- apps/tinybird/src packages/event-schema/src');
+    expect(skill).toContain('-- apps/tinybird packages/event-schema');
     expect(skill).toContain('only `endpoints.ts`');
     expect(tables).not.toContain('endpoints.ts');
   });
