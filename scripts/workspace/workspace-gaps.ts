@@ -16,6 +16,7 @@ const ALLOWED_INTERNAL_DEPENDENCIES: Readonly<
     '@web-analytics/tracking-event-schema',
   ],
   '@web-analytics/tinybird': ['@web-analytics/event-schema'],
+  '@web-analytics/adopt': [],
   '@web-analytics/event-schema': [],
   '@web-analytics/tracking-event-schema': ['@web-analytics/event-schema'],
 };

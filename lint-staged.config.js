@@ -26,6 +26,12 @@ export default {
       "pnpm run typecheck:ingest",
       "pnpm run test:client"
     ],
+    "packages/adopt/**/*.{ts,json}": () => [
+      "pnpm run lint:format:tests:fix",
+      "pnpm run lint:code:tests:fix",
+      "pnpm run typecheck:adopt",
+      "pnpm run test:adopt"
+    ],
     "packages/ingest/src/**/*.ts": () => [
       "pnpm run typecheck:ingest",
       "pnpm run test:ingest",
