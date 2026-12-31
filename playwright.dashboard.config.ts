@@ -26,24 +26,40 @@ export default defineConfig({
       NEXTAUTH_SECRET: 'acceptance-nextauth-secret',
       ALLOWED_EMAILS: 'acceptance@example.com',
       DASHBOARD_DEV_LOGIN: '1',
-      DASHBOARD_TENANT_ID: 'acceptance',
-      DASHBOARD_GOALS: JSON.stringify([
-        { name: 'Signed up', path: '/welcome/done' },
+      DASHBOARD_PROJECTS: JSON.stringify([
         {
-          name: 'Real signups',
-          events: [
-            { startsWith: ['signup_', 'register_'] },
-            { endsWith: '_test', not: true },
+          id: 'acceptance',
+          name: 'Acceptance',
+          host: 'http://127.0.0.1:1',
+          tokenEnv: 'ACCEPTANCE_READ_TOKEN',
+          tenant: 'acceptance',
+          goals: [
+            { name: 'Signed up', path: '/welcome/done' },
+            {
+              name: 'Real signups',
+              events: [
+                { startsWith: ['signup_', 'register_'] },
+                { endsWith: '_test', not: true },
+              ],
+            },
+            {
+              name: 'Booked per visitor',
+              path: '/welcome/back',
+              denominator: 'visitor',
+            },
           ],
         },
         {
-          name: 'Booked per visitor',
-          path: '/welcome/back',
-          denominator: 'visitor',
+          id: 'second',
+          name: 'Second site',
+          host: 'http://127.0.0.1:1',
+          tokenEnv: 'SECOND_READ_TOKEN',
+          tenant: 'second-tenant',
+          goals: [{ name: 'Second goal', path: '/second/done' }],
         },
       ]),
-      TINYBIRD_HOST: 'http://127.0.0.1:1',
-      TINYBIRD_TOKEN: 'unused',
+      ACCEPTANCE_READ_TOKEN: 'unused-acceptance-token',
+      SECOND_READ_TOKEN: 'unused-second-token',
     },
   },
 });

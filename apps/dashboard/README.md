@@ -15,14 +15,60 @@ Self-hosted (for example on Vercel); nothing in the code is specific to one orga
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth client for the deployment.                                                                          |
 | `NEXTAUTH_URL`, `NEXTAUTH_SECRET`          | next-auth base URL and signing secret.                                                                           |
 
+These settings show one workspace. For several, see [Several projects](#several-projects).
+
 Access is deny-all unless a domain or address is listed, and the Google email must be verified.
 
 The Channels report and the conversions panels do not apply the device, location or browser filters; the
 overview says so. One panel is shown per goal; a malformed goal is dropped and its error is shown on the page.
 
+## Several projects
+
+One dashboard can show several projects, each from its own Tinybird workspace or its own tenant of a shared one. A
+picker in the sidebar switches between them. The projects may have dashboards of their own as well: this one only needs
+a read token for each workspace.
+
+Set `DASHBOARD_PROJECTS` to a JSON array in place of `TINYBIRD_TOKEN`, `DASHBOARD_TENANT_ID` and `DASHBOARD_GOALS`,
+which are refused beside it:
+
+```json
+[
+  {
+    "id": "blog",
+    "name": "My blog",
+    "host": "https://api.europe-west2.gcp.tinybird.co",
+    "tokenEnv": "PERSONAL_READ_TOKEN",
+    "tenant": "my-blog",
+    "goals": [{ "name": "Subscribed", "path": "/welcome" }]
+  },
+  {
+    "id": "shop",
+    "name": "The shop",
+    "host": "https://api.us-east.aws.tinybird.co",
+    "tokenEnv": "SHOP_READ_TOKEN",
+    "tenant": "shop"
+  }
+]
+```
+
+| Key        | Meaning                                                                                                    |
+| ---------- | ---------------------------------------------------------------------------------------------------------- |
+| `id`       | Names the project in links and API calls (`project=blog`): 1 to 40 lowercase letters, digits or `-`.       |
+| `name`     | What the picker shows.                                                                                     |
+| `host`     | The workspace's API address.                                                                               |
+| `tokenEnv` | The name of the variable that holds the workspace's `dashboard` token. Projects of one workspace share it. |
+| `tenant`   | The tenant every query of this project is pinned to.                                                       |
+| `goals`    | Optional: this project's [conversion goals](#conversion-goals), at most 10.                                |
+
+The list holds no secrets, so it can be kept in a repo; the tokens go in the variables it names. The browser gets only
+the ids, names and goals. A mistake in the list stops the whole dashboard with a message that says what to fix, so that
+a project is never left out unnoticed. With more than one project, an API call has to say which: `project=blog`.
+
+Everyone who may sign in sees every project.
+
 ## Conversion goals
 
-Each entry of `DASHBOARD_GOALS` has a `name` and exactly one way to recognise the conversion:
+Each entry of `DASHBOARD_GOALS`, or of a project's `goals`, has a `name` and exactly one way to recognise the conversion:
 
 | Key      | Matches                                                                                                        |
 | -------- | -------------------------------------------------------------------------------------------------------------- |
