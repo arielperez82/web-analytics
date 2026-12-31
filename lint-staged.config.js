@@ -32,6 +32,9 @@ export default {
       "pnpm run typecheck:adopt",
       "pnpm run test:adopt"
     ],
+    ".github/workflows/deploy-workspace.yml": () => [
+      "pnpm run test:adopt"
+    ],
     "packages/ingest/src/**/*.ts": () => [
       "pnpm run typecheck:ingest",
       "pnpm run test:ingest",

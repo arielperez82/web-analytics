@@ -1,0 +1,121 @@
+name: Deploy workspace
+
+# Called by the repo that owns a Tinybird workspace, at the commit in its
+# tinybird.pin. It deploys to that repo's workspace, never to one of this repo's.
+on:
+  workflow_call:
+    inputs:
+      action:
+        description: check validates, stage uploads without going live, promote makes the staged deployment live
+        type: string
+        required: true
+      environment:
+        description: GitHub environment of the calling repo that holds TINYBIRD_HOST and TINYBIRD_TOKEN
+        type: string
+        required: true
+      take_over_from:
+        description: The repo this workspace is taken over from, or "unmarked"
+        type: string
+        default: ''
+    secrets:
+      TINYBIRD_TOKEN:
+        description: Admin token of the workspace
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Tinybird ${{ inputs.action }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: ${{ inputs.environment }}
+    concurrency:
+      group: tinybird-deploy
+      cancel-in-progress: false
+    env:
+      ACTION: ${{ inputs.action }}
+      TAKE_OVER_FROM: ${{ inputs.take_over_from }}
+      TINYBIRD_HOST: ${{ vars.TINYBIRD_HOST }}
+      TINYBIRD_TOKEN: ${{ secrets.TINYBIRD_TOKEN }}
+    steps:
+      - name: Check the inputs
+        run: |
+          case "$ACTION" in
+            check | stage | promote) ;;
+            *) echo "action must be check, stage or promote" >&2; exit 1 ;;
+          esac
+          for name in TINYBIRD_HOST TINYBIRD_TOKEN; do
+            if [ -z "${!name}" ]; then
+              echo "$name is empty: set it on the environment and pass the secret by name" >&2
+              exit 1
+            fi
+          done
+
+      - uses: actions/checkout@v4
+
+      - name: Read the pinned commit
+        id: pin
+        run: |
+          commit="$(tr -d '[:space:]' < tinybird.pin)"
+          if ! [[ "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "tinybird.pin must hold one full commit hash of arielperez82/web-analytics" >&2
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: arielperez82/web-analytics
+          ref: ${{ steps.pin.outputs.commit }}
+          path: web-analytics
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: web-analytics/.nvmrc
+
+      - name: Guard the workspace before staging
+        if: inputs.action == 'check' || inputs.action == 'stage'
+        run: node web-analytics/packages/adopt/bin/main.js guard stage --take-over-from "$TAKE_OVER_FROM"
+
+      - name: Guard the workspace before promoting
+        if: inputs.action == 'promote'
+        run: node web-analytics/packages/adopt/bin/main.js guard promote --take-over-from "$TAKE_OVER_FROM"
+
+      - uses: pnpm/action-setup@v4
+        if: inputs.action == 'check' || inputs.action == 'stage'
+        with:
+          version: 10
+
+      - name: Install the pinned Tinybird project
+        if: inputs.action == 'check' || inputs.action == 'stage'
+        working-directory: web-analytics
+        run: pnpm install --frozen-lockfile --filter "@web-analytics/tinybird..."
+
+      - name: Check
+        if: inputs.action == 'check'
+        working-directory: web-analytics/apps/tinybird
+        env:
+          DEPLOYING_REPO: ${{ github.repository }}
+          DEPLOYED_COMMIT: ${{ steps.pin.outputs.commit }}
+        run: pnpm exec tinybird deploy --check
+
+      - name: Stage
+        if: inputs.action == 'stage'
+        working-directory: web-analytics/apps/tinybird
+        env:
+          DEPLOYING_REPO: ${{ github.repository }}
+          DEPLOYED_COMMIT: ${{ steps.pin.outputs.commit }}
+        run: pnpm exec tinybird deploy --no-auto
+
+      - name: Promote
+        if: inputs.action == 'promote'
+        run: |
+          pipx install tinybird==5.0.3
+          printf 'y\n' | TB_VERSION_WARNING=0 tb --cloud --host "$TINYBIRD_HOST" --token "$TINYBIRD_TOKEN" deployment promote --wait
+
+      - name: Check what is live
+        if: inputs.action == 'promote'
+        run: node web-analytics/packages/adopt/bin/main.js doctor workspace
