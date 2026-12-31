@@ -15,6 +15,7 @@ export type Environment = Readonly<Record<string, string | undefined>>;
 export type Ports = {
   readonly env: Environment;
   readonly files: Files;
+  readonly github: AskGithub;
   readonly listRemoteTag: ListRemoteTag;
   readonly connect: (workspace: {
     readonly host: string;

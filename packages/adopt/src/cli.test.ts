@@ -37,6 +37,8 @@ const run = async ({
     env,
     files,
     connect: () => fakeWorkspace(workspace),
+    github: path =>
+      Promise.resolve(path === '' ? { default_branch: 'main' } : undefined),
     listRemoteTag: tag =>
       Promise.resolve(
         tag === 'analytics-v1' ? `${COMMIT}\trefs/tags/${tag}\n` : ''
@@ -78,6 +80,22 @@ describe('pin', () => {
 
     expect(repo['tinybird.pin']).toBe(`${COMMIT}\n`);
     expect(repo['package.json']).toContain(COMMIT);
+  });
+
+  it('moves the deploy workflow to the same commit when there is one', async () => {
+    const path = '.github/workflows/deploy-tinybird.yml';
+    const caller = (commit: string): string =>
+      `    uses: arielperez82/web-analytics/.github/workflows/deploy-workspace.yml@${commit}\n    with:\n      environment: live\n`;
+
+    const { repo } = await run({
+      args: ['pin', 'analytics-v1', '--deployer'],
+      repo: { [path]: caller('d'.repeat(40)) },
+    });
+
+    expect(repo).toEqual({
+      'tinybird.pin': `${COMMIT}\n`,
+      [path]: caller(COMMIT),
+    });
   });
 
   it('changes nothing when the tag does not exist', async () => {
@@ -227,4 +245,74 @@ describe('guard', () => {
     expect(exitCode).toBe(2);
     expect(output).toContain('web-analytics-adopt guard <stage | promote>');
   });
+});
+
+describe('doctor', () => {
+  it('lists every check and exits non-zero when one fails', async () => {
+    const { exitCode, output } = await run({
+      args: ['doctor', 'deployer', '--environment', 'live'],
+      repo: { 'tinybird.pin': `${COMMIT}\n` },
+    });
+
+    expect(exitCode).toBe(1);
+    expect(output).toContain(`ok    deploy pin: tinybird.pin holds ${COMMIT}.`);
+    expect(output).toContain(
+      'FAIL  deploy branch rule: There is no such environment.'
+    );
+  });
+
+  it('does not fail on what it could not check, and shows it as skipped', async () => {
+    const { repo } = await run({
+      args: ['pin', 'analytics-v1', '--client'],
+      repo: { 'package.json': '{}' },
+    });
+
+    const { exitCode, output } = await run({
+      args: ['doctor', 'client'],
+      repo,
+    });
+
+    expect(exitCode).toBe(0);
+    expect(output).toContain(
+      'skip  tracker token: Set TINYBIRD_HOST and TINYBIRD_TRACKER_TOKEN'
+    );
+  });
+
+  it('checks the tracker token when it is given one', async () => {
+    const env = {
+      TINYBIRD_HOST: 'https://api.example.test',
+      TINYBIRD_TRACKER_TOKEN: 'public',
+    };
+
+    const { output } = await run({
+      args: ['doctor', 'client'],
+      repo: { 'package.json': '{}' },
+      env,
+    });
+
+    expect(output).toContain('FAIL  tracker token: The workspace answered 404');
+  });
+
+  it('needs the workspace settings to check a workspace', async () => {
+    const { exitCode, output } = await run({
+      args: ['doctor', 'workspace'],
+      repo: { 'tinybird.pin': COMMIT },
+      env: { GITHUB_REPOSITORY: 'someone/site' },
+    });
+
+    expect(exitCode).toBe(1);
+    expect(output).toContain('TINYBIRD_HOST is not set');
+  });
+
+  it.each([[['doctor']], [['doctor', 'site']], [['doctor', 'deployer']]])(
+    'shows how to use it for %j',
+    async args => {
+      const { exitCode, output } = await run({ args });
+
+      expect(exitCode).toBe(2);
+      expect(output).toContain(
+        'web-analytics-adopt doctor <client | deployer | workspace>'
+      );
+    }
+  );
 });

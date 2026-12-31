@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 
 import { type CliResult, type Ports } from './cli-ports.ts';
+import { doctor } from './doctor-command.ts';
 import { guard } from './guard-command.ts';
 import { pin } from './pin-command.ts';
 
@@ -9,11 +10,17 @@ type Command = (ports: Ports) => Promise<CliResult>;
 const USAGE = `Usage:
   web-analytics-adopt pin <analytics-vN | commit> [--client] [--deployer]
     --client    pin the tracking client in package.json and pnpm-workspace.yaml
-    --deployer  pin the Tinybird project in tinybird.pin
+    --deployer  pin the Tinybird project in tinybird.pin and its deploy workflow
 
   web-analytics-adopt guard <stage | promote> [--take-over-from <owner/repo | unmarked>]
     Stop a deploy that would replace another repo's workspace. Reads tinybird.pin,
     GITHUB_REPOSITORY, TINYBIRD_HOST and TINYBIRD_TOKEN.
+
+  web-analytics-adopt doctor <client | deployer | workspace> [--environment <name>]
+    client      the pin, and with --environment the GitHub variables the site reads;
+                with TINYBIRD_HOST and TINYBIRD_TRACKER_TOKEN set, the tracker token
+    deployer    the pin and the settings of the GitHub environment, which it needs
+    workspace   the tokens and the live commit, with the settings guard reads
 `;
 
 const read = (args: readonly string[]) => {
@@ -24,6 +31,7 @@ const read = (args: readonly string[]) => {
       options: {
         client: { type: 'boolean', default: false },
         deployer: { type: 'boolean', default: false },
+        environment: { type: 'string', default: '' },
         'take-over-from': { type: 'string', default: '' },
       },
     });
@@ -36,12 +44,24 @@ const commandOf = (args: readonly string[]): Command | undefined => {
   const parsed = read(args);
   if (parsed === undefined || parsed.positionals.length !== 2) return undefined;
   const [name, subject = ''] = parsed.positionals;
-  const { client, deployer, 'take-over-from': takeOverFrom } = parsed.values;
+  const {
+    client,
+    deployer,
+    environment,
+    'take-over-from': takeOverFrom,
+  } = parsed.values;
   if (name === 'pin' && (client || deployer)) {
     return ports => pin({ ref: subject, client, deployer }, ports);
   }
   if (name === 'guard' && (subject === 'stage' || subject === 'promote')) {
     return ports => guard({ stage: subject, takeOverFrom }, ports);
+  }
+  const canExamine =
+    subject === 'client' ||
+    subject === 'workspace' ||
+    (subject === 'deployer' && environment !== '');
+  if (name === 'doctor' && canExamine) {
+    return ports => doctor({ subject, environment }, ports);
   }
   return undefined;
 };

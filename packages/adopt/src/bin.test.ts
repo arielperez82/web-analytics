@@ -1,6 +1,6 @@
 /* eslint-disable security/detect-non-literal-fs-filename, sonarjs/no-os-command-from-path -- temporary directories, and git and pnpm from the PATH of whoever runs the tests */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -67,5 +67,51 @@ describe('the committed bin', () => {
     expect(manifest).not.toHaveProperty('scripts.install');
     expect(manifest).not.toHaveProperty('scripts.postinstall');
     expect(manifest).toHaveProperty('bin.web-analytics-adopt', 'bin/main.js');
+  });
+});
+
+describe('doctor deployer, asking GitHub through gh', () => {
+  const doctorWithGh = (script: string) => {
+    const tools = mkdtempSync(join(tmpdir(), 'adopt-gh-'));
+    writeFileSync(join(tools, 'gh'), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+    return spawnSync(
+      process.execPath,
+      [
+        join(packageDir, 'bin/main.js'),
+        'doctor',
+        'deployer',
+        '--environment',
+        'live site',
+      ],
+      { cwd: tools, encoding: 'utf8', env: { PATH: `${tools}:/bin:/usr/bin` } }
+    );
+  };
+
+  it('reads what is there, and takes a 404 as not being there', () => {
+    const { status, stderr } = doctorWithGh(
+      `case "$2" in
+        */variables/TINYBIRD_HOST) echo '{"name":"TINYBIRD_HOST"}' ;;
+        'repos/{owner}/{repo}/environments/live%20site') echo '{"deployment_branch_policy":null}' ;;
+        'repos/{owner}/{repo}') echo '{"default_branch":"trunk"}' ;;
+        *) echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;
+      esac`
+    );
+
+    expect(status).toBe(1);
+    expect(stderr).toContain('ok    deploy host');
+    expect(stderr).toContain(
+      'FAIL  deploy token: The environment has no TINYBIRD_TOKEN secret.'
+    );
+    expect(stderr).toContain('limit the environment to trunk');
+  });
+
+  it('stops when GitHub refuses, instead of reporting the settings as missing', () => {
+    const { status, stderr } = doctorWithGh(
+      `echo 'gh: Resource not accessible (HTTP 403)' >&2; exit 1`
+    );
+
+    expect(status).toBe(1);
+    expect(stderr).toContain('gh auth login');
+    expect(stderr).not.toContain('FAIL');
   });
 });

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
-import { type Files, type Ports } from './cli-ports.ts';
+import { type AskGithub, type Files, type Ports } from './cli-ports.ts';
 import { type ListRemoteTag } from './resolve-pin.ts';
 
 const run = promisify(execFile);
@@ -90,3 +90,29 @@ export const connectTo: Ports['connect'] = ({ host, token }) => {
     }
   };
 };
+
+const isNotFound = (error: unknown): boolean =>
+  error instanceof Error &&
+  'stderr' in error &&
+  String(error.stderr).includes('HTTP 404');
+
+export const githubOf =
+  (dir: string): AskGithub =>
+  async path => {
+    try {
+      const { stdout } = await run(
+        'gh',
+        ['api', `repos/{owner}/{repo}${path}`],
+        {
+          cwd: dir,
+        }
+      );
+      return JSON.parse(stdout) as unknown;
+    } catch (error) {
+      if (isNotFound(error)) return undefined;
+      throw new Error(
+        'Could not ask GitHub: sign in with gh auth login as someone who can read the repo settings.',
+        { cause: error }
+      );
+    }
+  };

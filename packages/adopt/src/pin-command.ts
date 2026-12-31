@@ -1,4 +1,5 @@
 import { type CliResult, type Files, type Ports } from './cli-ports.ts';
+import { DEPLOY_WORKFLOW, pinDeployWorkflow } from './deploy-workflow.ts';
 import { pinClientBuild, pinClientDependency } from './pin-client.ts';
 import { resolvePin } from './resolve-pin.ts';
 
@@ -33,6 +34,24 @@ const clientChanges = (files: Files, commit: string): readonly FileChange[] => {
   ];
 };
 
+const deployerChanges = (
+  files: Files,
+  commit: string
+): readonly FileChange[] => {
+  const workflow = files.read(DEPLOY_WORKFLOW);
+  return [
+    { path: 'tinybird.pin', content: `${commit}\n` },
+    ...(workflow === undefined
+      ? []
+      : [
+          {
+            path: DEPLOY_WORKFLOW,
+            content: pinDeployWorkflow(workflow, commit),
+          },
+        ]),
+  ];
+};
+
 export const pin = async (
   { ref, client, deployer }: PinTargets,
   { files, listRemoteTag }: Pick<Ports, 'files' | 'listRemoteTag'>
@@ -40,7 +59,7 @@ export const pin = async (
   const commit = await resolvePin({ ref, listRemoteTag });
   const changes = [
     ...(client ? clientChanges(files, commit) : []),
-    ...(deployer ? [{ path: 'tinybird.pin', content: `${commit}\n` }] : []),
+    ...(deployer ? deployerChanges(files, commit) : []),
   ];
   changes.forEach(({ path, content }) => files.write(path, content));
   const paths = changes.map(({ path }) => path).join(', ');

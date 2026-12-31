@@ -80,3 +80,19 @@ export const connectTo = ({ host, token }) => {
         }
     };
 };
+const isNotFound = (error) => error instanceof Error &&
+    'stderr' in error &&
+    String(error.stderr).includes('HTTP 404');
+export const githubOf = (dir) => async (path) => {
+    try {
+        const { stdout } = await run('gh', ['api', `repos/{owner}/{repo}${path}`], {
+            cwd: dir,
+        });
+        return JSON.parse(stdout);
+    }
+    catch (error) {
+        if (isNotFound(error))
+            return undefined;
+        throw new Error('Could not ask GitHub: sign in with gh auth login as someone who can read the repo settings.', { cause: error });
+    }
+};
