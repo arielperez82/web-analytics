@@ -2,6 +2,7 @@ import { describe, expect, inject, it } from 'vitest';
 
 import { proxyEndpoint } from '../../apps/dashboard/src/lib/endpoint-proxy';
 import { loadSeries } from '../../apps/dashboard/src/lib/series-loader';
+import { workspaceFilters } from '../../apps/dashboard/src/lib/workspace-filters';
 import {
   createPageHitEvent,
   createScope,
@@ -23,6 +24,7 @@ describe.concurrent('series loader in front of Tinybird', () => {
   const env = inject('tinybird');
   const deps = {
     tinybird: env,
+    filtersOf: workspaceFilters,
     fetch: (url: string, init?: RequestInit) => fetch(url, init),
     now: () => new Date(),
   };

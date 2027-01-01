@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { upToDateWorkspace } from "@/test/up-to-date-workspace";
+
 import { ALLOWED_ENDPOINTS, type ProxyDeps, proxyEndpoint } from "./endpoint-proxy";
 
 type Call = { readonly url: string; readonly authorization: string | null };
@@ -10,6 +12,7 @@ const createFakeDeps = (
   const calls: Call[] = [];
   const deps: ProxyDeps = {
     tinybird: { host: "http://tb.test", token: "secret-token" },
+    filtersOf: upToDateWorkspace,
     fetch: async (url, init) => {
       calls.push({
         url: String(url),
@@ -447,6 +450,7 @@ describe("proxyEndpoint", () => {
       const calls: string[] = [];
       const deps: ProxyDeps = {
         tinybird: { host: "http://tb.test", token: "[REDACTED:API key param]" },
+        filtersOf: upToDateWorkspace,
         fetch: async (url) => {
           calls.push(String(url));
           return new Response(JSON.stringify({ data: [] }), { status: 200 });
@@ -480,6 +484,7 @@ describe("proxyEndpoint", () => {
 
     const refusedBy = (status: number, body: string): ProxyDeps => ({
       tinybird: { host: "http://tb.test", token: "secret-token" },
+      filtersOf: upToDateWorkspace,
       fetch: async () => new Response(body, { status }),
     });
     const refusedWith = (status: number, error: unknown): ProxyDeps => refusedBy(status, JSON.stringify({ error }));
@@ -882,6 +887,7 @@ describe("proxyEndpoint", () => {
 
     const refusedWith = (error: string): ProxyDeps => ({
       tinybird: { host: "http://tb.test", token: "secret-token" },
+      filtersOf: upToDateWorkspace,
       fetch: async () => new Response(JSON.stringify({ error }), { status: 400 }),
     });
 
@@ -924,6 +930,7 @@ describe("proxyEndpoint", () => {
 
     const refusedWith = (error: string): ProxyDeps => ({
       tinybird: { host: "http://tb.test", token: "secret-token" },
+      filtersOf: upToDateWorkspace,
       fetch: async () => new Response(JSON.stringify({ error }), { status: 400 }),
     });
 

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { upToDateWorkspace } from "@/test/up-to-date-workspace";
+
 import { loadSeries, type SeriesDeps } from "./series-loader";
 
 type Rows = readonly unknown[] | undefined;
@@ -11,6 +13,7 @@ const fakeDeps = (
   const urls: URL[] = [];
   const deps: SeriesDeps = {
     tinybird: { host: "http://tb.test", token: "t" },
+    filtersOf: upToDateWorkspace,
     tenantId: "acme",
     now: () => new Date("2026-11-17T18:30:12.345Z"),
     fetch: async (url) => {

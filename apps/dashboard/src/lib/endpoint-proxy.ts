@@ -3,7 +3,8 @@ import { isPathDepth, MAX_FLOW_PAGES_PER_STEP, MAX_PATH_DEPTH } from "./conversi
 import { eventMatchParam, parseEventMatchParam } from "./event-match";
 import { funnelStepsParam, parseFunnelSteps } from "./funnel-steps";
 import { isDenominator, isValidGoalEvent, isValidGoalPath } from "./goals";
-import { isMissingReport, MISSING_REPORT } from "./older-workspace";
+import { isMissingReport, MISSING_REPORT, unsupportedFilterAnswer } from "./older-workspace";
+import { type FilterLookup, hasChosenFilters, unsupportedFilters } from "./report-filters";
 import { isValidTimeZone } from "./time-zone";
 
 export const ALLOWED_ENDPOINTS: readonly string[] = [
@@ -99,6 +100,7 @@ const FORWARDED_PARAMS: readonly string[] = [
 export type ProxyDeps = {
   readonly tinybird: { readonly host: string; readonly token: string };
   readonly tenantId?: string;
+  readonly filtersOf: FilterLookup;
   readonly fetch: (url: string, init?: RequestInit) => Promise<Response>;
 };
 
@@ -204,6 +206,11 @@ const upstreamError: ProxyResult = {
   body: { error: "Upstream error" },
 };
 
+const uncheckedFilters: ProxyResult = {
+  status: 502,
+  body: { error: "Could not check that this project’s workspace supports the filters chosen" },
+};
+
 const DAYS_ONLY = "A daily series is read in whole days: give date_from and date_to, not from_at or to_at";
 
 const HOURLY_CAP = "An hourly series covers at most 744 buckets";
@@ -270,7 +277,7 @@ const upstreamRefusal = async ({
 
 export const proxyEndpoint = async (
   { name, query, authenticated }: ProxyRequest,
-  { tinybird, tenantId, fetch }: ProxyDeps,
+  { tinybird, tenantId, filtersOf, fetch }: ProxyDeps,
 ): Promise<ProxyResult> => {
   if (!authenticated) return { status: 401, body: { error: "Unauthorized" } };
   if (tenantId !== undefined && tenantId.trim() === "")
@@ -320,14 +327,23 @@ export const proxyEndpoint = async (
   const qs = forwardedQuery(compared.query, tenantId);
   const url = pipeUrl(tinybird.host, name, qs);
 
-  try {
-    const response = await fetch(url, {
-      headers: { Authorization: `Bearer ${tinybird.token}` },
-    });
-    return response.ok
-      ? { status: 200, body: await response.json() }
-      : await upstreamRefusal({ name, refusals: refusalsFor(name, compared.query), response });
-  } catch {
-    return upstreamError;
-  }
+  const ask = async (): Promise<ProxyResult> => {
+    try {
+      const response = await fetch(url, {
+        headers: { Authorization: `Bearer ${tinybird.token}` },
+      });
+      return response.ok
+        ? { status: 200, body: await response.json() }
+        : await upstreamRefusal({ name, refusals: refusalsFor(name, compared.query), response });
+    } catch {
+      return upstreamError;
+    }
+  };
+  if (!hasChosenFilters(compared.query)) return ask();
+
+  const [answer, accepted] = await Promise.all([ask(), filtersOf(tinybird)]);
+  const taken = accepted?.get(name);
+  if (taken === undefined) return answer.status === 200 ? uncheckedFilters : answer;
+  const unsupported = unsupportedFilters(compared.query, taken);
+  return unsupported.length === 0 ? answer : unsupportedFilterAnswer(unsupported);
 };

@@ -17,3 +17,12 @@ export const isMissingReport = ({
   readonly status: number;
   readonly error: unknown;
 }): boolean => status === HTTP_NOT_FOUND && error === `The pipe '${name}' does not exist`;
+
+const inWords = new Intl.ListFormat("en-GB");
+
+export const unsupportedFilterAnswer = (filters: readonly string[]) => ({
+  status: UNSUPPORTED_STATUS,
+  body: {
+    error: `On this project’s workspace, this report does not support ${inWords.format(filters)} yet. Updating the workspace adds it.`,
+  },
+});

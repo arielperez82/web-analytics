@@ -1,6 +1,7 @@
 import { describe, expect, inject, it } from 'vitest';
 
 import { proxyEndpoint } from '../../apps/dashboard/src/lib/endpoint-proxy';
+import { workspaceFilters } from '../../apps/dashboard/src/lib/workspace-filters';
 import { FUNNEL_MAX_RANGE_DAYS } from '../../apps/tinybird/src/endpoints';
 import {
   createPageHitEvent,
@@ -42,7 +43,11 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
             bucket_hours: '4',
           }),
         },
-        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+        {
+          tinybird: env,
+          filtersOf: workspaceFilters,
+          fetch: (url, init) => fetch(url, init),
+        }
       );
       expect(result.status).toBe(200);
       return (result.body as { data: readonly Row[] }).data;
@@ -69,7 +74,11 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
           as_of: '2026-11-10T10:30:00Z',
         }),
       },
-      { tinybird: env, fetch: (url, init) => fetch(url, init) }
+      {
+        tinybird: env,
+        filtersOf: workspaceFilters,
+        fetch: (url, init) => fetch(url, init),
+      }
     );
 
     expect(result.status).toBe(200);
@@ -102,7 +111,11 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
             `tenant_id=${scope.tenantId}&domain=${scope.domain}&${window}&include_previous_period=true&compare=${compare}`
           ),
         },
-        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+        {
+          tinybird: env,
+          filtersOf: workspaceFilters,
+          fetch: (url, init) => fetch(url, init),
+        }
       );
 
       expect(result.status).toBe(200);
@@ -136,6 +149,7 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
         },
         {
           tinybird: env,
+          filtersOf: workspaceFilters,
           fetch: async (url, init) => {
             asked.push(String(url));
             return fetch(url, init);
@@ -186,7 +200,11 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
             ...params,
           }),
         },
-        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+        {
+          tinybird: env,
+          filtersOf: workspaceFilters,
+          fetch: (url, init) => fetch(url, init),
+        }
       );
 
       expect(result).toEqual({ status: 400, body: { error: message } });
@@ -206,7 +224,11 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
           pages_per_step: '11',
         }),
       },
-      { tinybird: env, fetch: (url, init) => fetch(url, init) }
+      {
+        tinybird: env,
+        filtersOf: workspaceFilters,
+        fetch: (url, init) => fetch(url, init),
+      }
     );
 
     expect(result).toEqual({
@@ -244,7 +266,11 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
             compare: 'previous_period',
           }),
         },
-        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+        {
+          tinybird: env,
+          filtersOf: workspaceFilters,
+          fetch: (url, init) => fetch(url, init),
+        }
       );
       expect(result.status).toBe(200);
       return (result.body as { data: readonly { steps: string[] }[] }).data;
@@ -275,7 +301,11 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
             ...range,
           }),
         },
-        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+        {
+          tinybird: env,
+          filtersOf: workspaceFilters,
+          fetch: (url, init) => fetch(url, init),
+        }
       );
       expect(result).toEqual({
         status: 400,
@@ -309,7 +339,11 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
             ...range,
           }),
         },
-        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+        {
+          tinybird: env,
+          filtersOf: workspaceFilters,
+          fetch: (url, init) => fetch(url, init),
+        }
       );
       expect(result).toEqual({ status: 400, body: { error: message } });
     }
@@ -331,7 +365,11 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
             bucket_hours: '1',
           }),
         },
-        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+        {
+          tinybird: env,
+          filtersOf: workspaceFilters,
+          fetch: (url, init) => fetch(url, init),
+        }
       );
       expect(result).toEqual({
         status: 400,
@@ -380,7 +418,11 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
             ...bounds,
           }),
         },
-        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+        {
+          tinybird: env,
+          filtersOf: workspaceFilters,
+          fetch: (url, init) => fetch(url, init),
+        }
       );
       expect(result).toEqual({
         status: 400,
@@ -423,7 +465,11 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
             compare: 'previous_period',
           }),
         },
-        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+        {
+          tinybird: env,
+          filtersOf: workspaceFilters,
+          fetch: (url, init) => fetch(url, init),
+        }
       );
       expect(result.status).toBe(200);
       return (
@@ -479,7 +525,11 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
             compare: 'previous_period',
           }),
         },
-        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+        {
+          tinybird: env,
+          filtersOf: workspaceFilters,
+          fetch: (url, init) => fetch(url, init),
+        }
       );
       expect(result.status).toBe(200);
       return (
@@ -520,7 +570,11 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
             page,
           }),
         },
-        { tinybird: env, fetch: (url, init) => fetch(url, init) }
+        {
+          tinybird: env,
+          filtersOf: workspaceFilters,
+          fetch: (url, init) => fetch(url, init),
+        }
       );
       expect(result.status).toBe(200);
       return (result.body as { data: readonly { sessions: number }[] }).data;
@@ -548,7 +602,11 @@ describe.concurrent('dashboard proxy in front of Tinybird', () => {
           dimension: 'planet',
         }),
       },
-      { tinybird: env, fetch: (url, init) => fetch(url, init) }
+      {
+        tinybird: env,
+        filtersOf: workspaceFilters,
+        fetch: (url, init) => fetch(url, init),
+      }
     );
 
     expect(result).toEqual({
