@@ -22,6 +22,13 @@ Access is deny-all unless a domain or address is listed, and the Google email mu
 The Channels report and the conversions panels do not apply the device, location or browser filters; the
 overview says so. One panel is shown per goal; a malformed goal is dropped and its error is shown on the page.
 
+## Run it on Cloudflare
+
+`pnpm build:dashboard:cloudflare` builds a Cloudflare Worker in `.open-next`, set up by `wrangler.jsonc` and
+`open-next.config.ts`. Every page is rendered per request, so it needs no storage. To try it locally, put the variables
+above in `apps/dashboard/.dev.vars` and run `pnpm exec wrangler dev` there. Build without a `.env.local`: the build
+copies the values of env files into the Worker. There is no deploy workflow for it yet.
+
 ## Several projects
 
 One dashboard can show several projects, each from its own Tinybird workspace or its own tenant of a shared one. A
