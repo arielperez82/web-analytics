@@ -100,8 +100,7 @@ describe("what the lookup holds between requests", () => {
 
     await lookup(TINYBIRD);
 
-    expect(held.size).toBe(1);
-    expect([...held.keys()].join()).not.toContain(TINYBIRD.token);
+    expect([...held.keys()]).toEqual([expect.stringMatching(/^[0-9a-f]{64}$/)]);
   });
 
   it("drops what has run out as soon as another workspace is asked about", async () => {

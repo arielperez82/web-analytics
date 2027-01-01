@@ -122,6 +122,12 @@ describe("addProject", () => {
     expect(await add({ cookies: cookies.slice(1) })).toMatchObject({ status: 201, unreadable: [] });
   });
 
+  it("does not count the configured projects towards that", async () => {
+    const settings = { ...env, TINYBIRD_HOST: HOST, TINYBIRD_TOKEN: "configured" };
+
+    expect((await add({ settings, cookies: (await heldBy(EMAIL)).slice(1) })).status).toBe(201);
+  });
+
   it("does not count projects the viewer cannot see, and names their cookies to be dropped", async () => {
     const cookies = await heldBy("someone@example.com");
 

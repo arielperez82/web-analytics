@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 
 import { addProject } from "@/lib/add-project";
 import { jsonBodyOf } from "@/lib/json";
-import { pastedIdOf, sendsSecurely } from "@/lib/pasted-projects";
+import { pastedCookieOptions, pastedIdOf } from "@/lib/pasted-projects";
 import { currentViewer } from "@/lib/viewer";
 
 export const dynamic = "force-dynamic";
@@ -18,8 +18,7 @@ export const POST = async (request: Request) => {
     { env: process.env, newId: () => `pasted-${randomBytes(4).toString("hex")}`, fetch: (url, init) => fetch(url, init) },
   );
   for (const name of added.unreadable ?? []) jar.delete(name);
-  if (added.cookie !== undefined)
-    jar.set({ ...added.cookie, httpOnly: true, sameSite: "lax", path: "/", secure: sendsSecurely(process.env) });
+  if (added.cookie !== undefined) jar.set({ ...added.cookie, ...pastedCookieOptions(process.env) });
   return Response.json(added.body, { status: added.status });
 };
 
