@@ -1,11 +1,10 @@
 import { isRecord } from "./json";
-import { MAX_NAME_LENGTH } from "./projects";
+import { LOCAL_HOSTS, MAX_NAME_LENGTH } from "./projects";
 
 /** A project someone pasted in: the workspace to read and the token to read it with. */
 export type Paste = { readonly name: string; readonly host: string; readonly token: string };
 
 const TINYBIRD_API = /^api(?:\.[a-z0-9-]+)*\.tinybird\.co$/;
-const LOCAL_HOSTS: readonly string[] = ["localhost", "127.0.0.1"];
 const TOKEN = /^[\x21-\x7e]{1,1000}$/;
 
 const typed = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
