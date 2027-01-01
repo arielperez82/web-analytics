@@ -73,11 +73,13 @@ A dashboard with neither `TINYBIRD_TOKEN` nor `DASHBOARD_PROJECTS` starts on tha
 workspace's API address and its `dashboard` token.
 
 - **Who sees it:** only the person who added it, in that browser.
-- **How long:** until they sign out or close the browser, and never more than 12 hours.
+- **How long:** until they sign out, and never more than 12 hours. Closing the browser usually ends it too, unless the
+  browser restores its last session.
 - **Where the token is:** in a cookie encrypted with `NEXTAUTH_SECRET` that scripts cannot read. The server keeps no
   copy of it on disk and never logs it or puts it in an address. Changing `NEXTAUTH_SECRET` ends every added project.
 - **What is accepted:** only Tinybird's own API addresses over https (and Tinybird Local outside production), because
-  the server sends the token there. A token that could change the workspace is refused; so is one that cannot read it.
+  the server sends the token there. An admin token is refused; so is one that cannot read the reports. Tinybird does not
+  say what else a token may do, so paste the one named `dashboard`, which can only read.
 - **Limits:** five at a time. They have no goals and no pinned tenant: the sidebar offers the workspace's tenants.
 
 A project that should stay belongs in `DASHBOARD_PROJECTS`.
