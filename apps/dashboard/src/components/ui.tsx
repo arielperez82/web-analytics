@@ -42,21 +42,37 @@ export const Panel = ({
 
 export const EMPTY_MESSAGE = "No data for this range. Try a wider range or fewer filters.";
 
-export const Status = ({
+type StatusProps = {
+  loading: boolean;
+  error?: string;
+  /** Why the project's workspace cannot answer this at all, from `useEndpoint` or `useSeries`. */
+  unsupported?: string;
+  empty: boolean;
+  stale?: boolean;
+  refreshing?: boolean;
+  onRetry?: () => void;
+};
+
+export const Status = ({ unsupported, ...progress }: StatusProps) => {
+  if (unsupported === undefined) return <Progress {...progress} />;
+  return (
+    <>
+      <p className="muted" role="status">
+        {unsupported}
+      </p>
+      {progress.error === undefined ? null : <Progress {...progress} />}
+    </>
+  );
+};
+
+const Progress = ({
   loading,
   error,
   empty,
   stale = false,
   refreshing = false,
   onRetry,
-}: {
-  loading: boolean;
-  error?: string;
-  empty: boolean;
-  stale?: boolean;
-  refreshing?: boolean;
-  onRetry?: () => void;
-}) => {
+}: Omit<StatusProps, "unsupported">) => {
   if (error !== undefined)
     return (
       <div className="state" role="alert">
