@@ -412,6 +412,42 @@ describe('checkDeployer', () => {
     });
   });
 
+  describe('a missing environment, before any token is set', () => {
+    const missing = {
+      '/environments/live': undefined,
+      '/environments/live/variables/TINYBIRD_HOST': undefined,
+      '/environments/live/secrets/TINYBIRD_TOKEN': undefined,
+    };
+    const branchRuleOn = async (repo: Readonly<Record<string, unknown>>) =>
+      detailOf(
+        await check({
+          github: { ...missing, '': { default_branch: 'main', ...repo } },
+        }),
+        'deploy branch rule'
+      );
+
+    it.each([{ private: false }, { private: true }])(
+      'says which one to create, and who may deploy from it: %j',
+      async repo => {
+        expect(await branchRuleOn(repo)).toMatch(
+          /no environment live.*create it.*only main/
+        );
+      }
+    );
+
+    it('says that a private repo on GitHub Free needs none, and where its settings go', async () => {
+      expect(await branchRuleOn({ private: true })).toMatch(
+        /GitHub Free needs none.*TINYBIRD_HOST and TINYBIRD_TOKEN on the repo/
+      );
+    });
+
+    it('does not offer that to a public repo, where the token belongs on the environment', async () => {
+      expect(await branchRuleOn({ private: false })).not.toMatch(
+        /GitHub Free|on the repo/
+      );
+    });
+  });
+
   it('fails when a pin is left at the old place, where nothing reads it', async () => {
     const checks = await check({ stored: { ...stored, 'tinybird.pin': PIN } });
 

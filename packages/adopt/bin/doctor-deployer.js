@@ -27,6 +27,7 @@ const checkWorkflow = (files, commit) => {
             : fail(`${DEPLOY_WORKFLOW} must call web-analytics' deploy-workspace.yml at the commit in ${DEPLOY_PIN}.`)),
     };
 };
+const settingsOf = (environment) => `/environments/${encodeURIComponent(environment)}`;
 const placesOf = async (github, { environment, setting }) => {
     const onEnvironment = await github(`${environment}/${setting}`);
     const onRepo = await github(`/actions/${setting}`);
@@ -66,13 +67,24 @@ const repoTokenFinding = async (github, places) => {
             'A private repo on GitHub Free has no other place for it; on a paid plan, move it to the environment.')
         : fail('TINYBIRD_TOKEN is on the repo, where any branch can use it: move it to the environment.');
 };
+const missingEnvironment = (environment, { branch, isPrivate, }) => fail(`There is no environment ${environment}: create it and let only ${branch} deploy.` +
+    (isPrivate
+        ? ' A private repo on GitHub Free needs none: set TINYBIRD_HOST and TINYBIRD_TOKEN on the repo instead.'
+        : ''));
 const checkBranchRule = async (github, environment) => {
     const name = 'deploy branch rule';
+    const settings = settingsOf(environment);
     const repo = await github('');
     const defaultBranch = isRecord(repo) ? String(repo['default_branch']) : '';
-    const found = await github(environment);
+    const found = await github(settings);
     if (!isRecord(found)) {
-        return { name, ...fail('There is no such environment.') };
+        return {
+            name,
+            ...missingEnvironment(environment, {
+                branch: defaultBranch,
+                isPrivate: isRecord(repo) && repo['private'] === true,
+            }),
+        };
     }
     const policy = found['deployment_branch_policy'];
     if (!isRecord(policy)) {
@@ -84,7 +96,7 @@ const checkBranchRule = async (github, environment) => {
     if (policy['protected_branches'] === true) {
         return { name, ...(await checkProtection(github, defaultBranch)) };
     }
-    const allowed = branchesIn(await github(`${environment}/deployment-branch-policies`));
+    const allowed = branchesIn(await github(`${settings}/deployment-branch-policies`));
     return {
         name,
         ...(allowed.length === 1 && allowed[0] === defaultBranch
@@ -94,7 +106,7 @@ const checkBranchRule = async (github, environment) => {
 };
 export const checkDeployer = async ({ files, github, environment, }) => {
     const commit = files.read(DEPLOY_PIN)?.trim() ?? '';
-    const settings = `/environments/${encodeURIComponent(environment)}`;
+    const settings = settingsOf(environment);
     const hosts = await placesOf(github, {
         environment: settings,
         setting: 'variables/TINYBIRD_HOST',
@@ -112,7 +124,7 @@ export const checkDeployer = async ({ files, github, environment, }) => {
                 name: 'deploy branch rule',
                 ...(await repoTokenFinding(github, tokens)),
             }
-            : await checkBranchRule(github, settings),
+            : await checkBranchRule(github, environment),
         { name: 'deploy host', ...settingFinding(hosts, 'TINYBIRD_HOST variable') },
         {
             name: 'deploy token',

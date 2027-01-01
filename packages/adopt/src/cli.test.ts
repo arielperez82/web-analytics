@@ -311,7 +311,7 @@ describe('doctor', () => {
       `ok    deploy pin: tinybird/web-analytics.pin holds ${COMMIT}.`
     );
     expect(output).toContain(
-      'FAIL  deploy branch rule: There is no such environment.'
+      'FAIL  deploy branch rule: There is no environment live'
     );
   });
 
