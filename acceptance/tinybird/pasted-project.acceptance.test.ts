@@ -22,6 +22,7 @@ describe('a token pasted into the dashboard, as the workspace itself answers for
       {
         body: { name: 'Pasted', host: env.host, token },
         email: 'owner@example.com',
+        signIn: 'acceptance-sign-in',
         cookies: [],
       },
       {
@@ -38,7 +39,7 @@ describe('a token pasted into the dashboard, as the workspace itself answers for
     });
   });
 
-  it('is refused when it could change the workspace', async () => {
+  it('is refused when it is an admin token', async () => {
     const { status, body, cookie } = await paste(env.token);
 
     expect(status).toBe(422);
