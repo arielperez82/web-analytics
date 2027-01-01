@@ -182,6 +182,14 @@ describe("loadProjects without a list", () => {
   );
 });
 
+describe("a pinned tenant without a token", () => {
+  it("is a mistake to put right, not a dashboard without projects", () => {
+    expect(loadProjects({ DASHBOARD_TENANT_ID: "acme" })).toEqual({
+      error: "DASHBOARD_TENANT_ID is set, but TINYBIRD_TOKEN is not",
+    });
+  });
+});
+
 describe("publicProjects", () => {
   it("gives the browser names and goals, and nothing about the workspace", () => {
     const shown = publicProjects(projectsOf(envWith([entry(), globex])));
