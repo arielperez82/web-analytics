@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { type Metric, METRICS, type Trend } from "./metrics";
+import { UNSUPPORTED_STATUS } from "./older-workspace";
 import { useProject, useProjectState } from "./project-scope";
 import { redirectToSignIn } from "./sign-in-redirect";
 
@@ -23,12 +24,14 @@ const isMetricSeries = (value: unknown): value is MetricSeries =>
 type State = {
   readonly series: MetricSeries | undefined;
   readonly error: string | undefined;
+  /** Why the workspace cannot answer at all. Unlike an error, asking again cannot help. */
+  readonly unsupported: string | undefined;
   readonly loading: boolean;
   readonly refreshing: boolean;
   readonly retry: () => void;
 };
 
-const IDLE = { series: undefined, error: undefined, loading: true, refreshing: false } as const;
+const IDLE = { series: undefined, error: undefined, unsupported: undefined, loading: true, refreshing: false } as const;
 
 export const useSeries = (params: Readonly<Record<string, string | undefined>>): State => {
   const { id: project } = useProject();
@@ -40,23 +43,28 @@ export const useSeries = (params: Readonly<Record<string, string | undefined>>):
 
   useEffect(() => {
     const controller = new AbortController();
-    setState((previous) => ({ ...previous, loading: previous.series === undefined, refreshing: previous.series !== undefined, error: undefined }));
+    setState((previous) => ({ ...previous, loading: previous.series === undefined, refreshing: previous.series !== undefined, error: undefined, unsupported: undefined }));
     fetch(`/api/series?${query}`, { signal: controller.signal })
       .then(async (response) => {
         if (controller.signal.aborted) return;
         if (redirectToSignIn(response.status, window.location)) return;
         const body = (await response.json()) as { series?: unknown; error?: string };
         if (controller.signal.aborted) return;
+        if (response.status === UNSUPPORTED_STATUS) {
+          setState(() => ({ ...IDLE, unsupported: body.error, loading: false }));
+          return;
+        }
         if (!response.ok) throw new Error(body.error ?? `HTTP ${response.status}`);
         const { series } = body;
         if (!isMetricSeries(series)) throw new Error("The series answer had no data");
-        setState(() => ({ series, error: undefined, loading: false, refreshing: false }));
+        setState(() => ({ series, error: undefined, unsupported: undefined, loading: false, refreshing: false }));
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         setState((previous) => ({
           series: previous.series,
           error: error instanceof Error ? error.message : "Request failed",
+          unsupported: undefined,
           loading: false,
           refreshing: false,
         }));

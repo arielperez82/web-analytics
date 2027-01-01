@@ -2,19 +2,22 @@
 
 import { useEffect, useState } from "react";
 
+import { UNSUPPORTED_STATUS } from "./older-workspace";
 import { useProject, useProjectState } from "./project-scope";
 import { redirectToSignIn } from "./sign-in-redirect";
 
 type State<T> = {
   readonly data: readonly T[] | undefined;
   readonly error: string | undefined;
+  /** Why the workspace cannot answer at all. Unlike an error, asking again cannot help. */
+  readonly unsupported: string | undefined;
   readonly status: number | undefined;
   readonly loading: boolean;
   readonly refreshing: boolean;
   readonly retry: () => void;
 };
 
-const IDLE = { data: undefined, error: undefined, status: undefined, loading: true, refreshing: false } as const;
+const IDLE = { data: undefined, error: undefined, unsupported: undefined, status: undefined, loading: true, refreshing: false } as const;
 
 class EndpointError extends Error {
   constructor(
@@ -42,21 +45,26 @@ export const useEndpoint = <T,>(
   useEffect(() => {
     if (!enabled) return undefined;
     const controller = new AbortController();
-    setState((previous) => ({ ...previous, loading: previous.data === undefined, refreshing: previous.data !== undefined, error: undefined }));
+    setState((previous) => ({ ...previous, loading: previous.data === undefined, refreshing: previous.data !== undefined, error: undefined, unsupported: undefined }));
     fetch(`/api/endpoints/${name}?${query}`, { signal: controller.signal })
       .then(async (response) => {
         if (controller.signal.aborted) return;
         if (redirectToSignIn(response.status, window.location)) return;
         const body = (await response.json()) as { data?: T[]; error?: string };
         if (controller.signal.aborted) return;
+        if (response.status === UNSUPPORTED_STATUS) {
+          setState(() => ({ ...IDLE, unsupported: body.error, status: response.status, loading: false }));
+          return;
+        }
         if (!response.ok) throw new EndpointError(body.error ?? `HTTP ${response.status}`, response.status);
-        setState(() => ({ data: body.data ?? [], error: undefined, status: response.status, loading: false, refreshing: false }));
+        setState(() => ({ data: body.data ?? [], error: undefined, unsupported: undefined, status: response.status, loading: false, refreshing: false }));
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         setState((previous) => ({
           data: previous.data,
           error: error instanceof Error ? error.message : "Request failed",
+          unsupported: undefined,
           status: error instanceof EndpointError ? error.status : undefined,
           loading: false,
           refreshing: false,
