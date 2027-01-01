@@ -5,17 +5,18 @@ import { LASTS_SECONDS, pastedCookieName, pastedIdOf, projectsFor, sealPaste } f
 import { publicProjects } from "./projects";
 
 const EMAIL = "owner@example.com";
+const SIGN_IN = "first-sign-in";
 const env = { NEXTAUTH_SECRET: "test-secret" };
 const paste = { name: "Northwind", host: "https://api.us-east.aws.tinybird.co", token: "p.read-token" };
 const configured = { TINYBIRD_HOST: "https://api.tinybird.co", TINYBIRD_TOKEN: "one" };
 
-const cookie = async (id: string, sealed = paste, email = EMAIL) => ({
+const cookie = async (id: string, sealed = paste, { email = EMAIL, signIn = SIGN_IN } = {}) => ({
   name: pastedCookieName(id),
-  value: await sealPaste({ paste: sealed, email, secret: env.NEXTAUTH_SECRET }),
+  value: await sealPaste({ paste: sealed, email, signIn, secret: env.NEXTAUTH_SECRET }),
 });
 
 const loadedFrom = async (cookies: readonly { readonly name: string; readonly value: string }[], changes = {}) => {
-  const loaded = await projectsFor({ env: { ...env, ...changes }, cookies, email: EMAIL });
+  const loaded = await projectsFor({ env: { ...env, ...changes }, cookies, email: EMAIL, signIn: SIGN_IN });
   if ("error" in loaded) throw new Error(loaded.error);
   return loaded.projects;
 };
@@ -55,7 +56,23 @@ describe("projectsFor", () => {
   });
 
   it("leaves out a project another person pasted in the same browser", async () => {
-    expect(await loadedFrom([await cookie("pasted-1a2b3c4d", paste, "someone@example.com")])).toEqual([]);
+    expect(await loadedFrom([await cookie("pasted-1a2b3c4d", paste, { email: "someone@example.com" })])).toEqual([]);
+  });
+
+  it("leaves out a project the same person pasted in an earlier sign-in, even when its cookie is still there", async () => {
+    expect(await loadedFrom([await cookie("pasted-1a2b3c4d", paste, { signIn: "earlier-sign-in" })])).toEqual([]);
+  });
+
+  it("shows only the configured projects to a sign-in that has no id", async () => {
+    const loaded = await projectsFor({
+      env: { ...env, ...configured },
+      cookies: [await cookie("pasted-1a2b3c4d", paste, { signIn: "" })],
+      email: EMAIL,
+      signIn: undefined,
+    });
+
+    expect(loaded).toMatchObject({ projects: [{ id: "default" }] });
+    expect("projects" in loaded && loaded.projects).toHaveLength(1);
   });
 
   it("leaves out a project once its time is up", async () => {
@@ -71,8 +88,8 @@ describe("projectsFor", () => {
 
   it("leaves out a cookie it did not seal as a project: nonsense, another secret, or a sign-in cookie", async () => {
     const name = pastedCookieName("pasted-1a2b3c4d");
-    const signIn = await encode({ token: { email: EMAIL, ...paste }, secret: env.NEXTAUTH_SECRET });
-    const foreign = await sealPaste({ paste, email: EMAIL, secret: "another-secret" });
+    const signIn = await encode({ token: { email: EMAIL, signIn: SIGN_IN, ...paste }, secret: env.NEXTAUTH_SECRET });
+    const foreign = await sealPaste({ paste, email: EMAIL, signIn: SIGN_IN, secret: "another-secret" });
 
     for (const value of ["", "nonsense", signIn, foreign]) expect(await loadedFrom([{ name, value }])).toEqual([]);
   });
@@ -93,6 +110,7 @@ describe("projectsFor", () => {
       env: { ...env, DASHBOARD_PROJECTS: "nonsense" },
       cookies: [await cookie("pasted-1a2b3c4d")],
       email: EMAIL,
+      signIn: SIGN_IN,
     });
 
     expect(loaded).toEqual({ error: "DASHBOARD_PROJECTS is not valid JSON" });

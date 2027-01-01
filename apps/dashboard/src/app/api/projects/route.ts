@@ -9,11 +9,11 @@ import { currentViewer } from "@/lib/viewer";
 export const dynamic = "force-dynamic";
 
 export const POST = async (request: Request) => {
-  const { email = "" } = await currentViewer();
+  const { email = "", signIn } = await currentViewer();
   const jar = await cookies();
   const body: unknown = await request.json().catch(() => undefined);
   const added = await addProject(
-    { body, email, cookies: jar.getAll() },
+    { body, email, signIn, cookies: jar.getAll() },
     { env: process.env, newId: () => `pasted-${randomBytes(4).toString("hex")}`, fetch: (url, init) => fetch(url, init) },
   );
   for (const name of added.unreadable ?? []) jar.delete(name);

@@ -52,6 +52,9 @@ export const buildAuthOptions = (env: Env): NextAuthOptions => {
           },
           policy,
         ),
+      // next-auth passes the user only as they sign in, so the id lasts as long as the sign-in does.
+      jwt: ({ token, user }) => (user ? { ...token, signIn: crypto.randomUUID() } : token),
+      session: ({ session, token }) => ({ ...session, signIn: token.signIn }),
     },
   };
 };

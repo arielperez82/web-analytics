@@ -4,6 +4,7 @@ import { addProject, MAX_PASTED } from "./add-project";
 import { pastedCookieName, projectsFor, sealPaste } from "./pasted-projects";
 
 const EMAIL = "owner@example.com";
+const SIGN_IN = "first-sign-in";
 const HOST = "https://api.us-east.aws.tinybird.co";
 const TOKEN = "p.read-token";
 const env = { NEXTAUTH_SECRET: "test-secret", NODE_ENV: "production" };
@@ -19,13 +20,14 @@ const READ_TOKEN: Readonly<Record<string, Answer>> = {
 const add = async ({
   body = typed as unknown,
   email = EMAIL,
+  signIn = SIGN_IN,
   answers = {} as Readonly<Record<string, Answer | "down">>,
   cookies = [] as readonly { readonly name: string; readonly value: string }[],
   settings = env as Readonly<Record<string, string | undefined>>,
 } = {}) => {
   const asked: { readonly url: string; readonly init: RequestInit | undefined }[] = [];
   const result = await addProject(
-    { body, email, cookies },
+    { body, email, signIn, cookies },
     {
       env: settings,
       newId: () => "pasted-1a2b3c4d",
@@ -46,7 +48,7 @@ describe("addProject", () => {
 
     expect({ status, body }).toEqual({ status: 201, body: { id: "pasted-1a2b3c4d" } });
     expect(cookie?.name).toBe(pastedCookieName("pasted-1a2b3c4d"));
-    expect(await projectsFor({ env, cookies: cookie === undefined ? [] : [cookie], email: EMAIL })).toMatchObject({
+    expect(await projectsFor({ env, cookies: cookie === undefined ? [] : [cookie], email: EMAIL, signIn: SIGN_IN })).toMatchObject({
       projects: [{ id: "pasted-1a2b3c4d", name: "Northwind", tinybird: { host: HOST, token: TOKEN } }],
     });
   });
@@ -67,6 +69,13 @@ describe("addProject", () => {
     const { status, asked, cookie } = await add({ email: "" });
 
     expect([status, asked, cookie]).toEqual([401, [], undefined]);
+  });
+
+  it("asks a viewer whose sign-in has no id to sign in again, and asks no workspace", async () => {
+    const { status, body, asked, cookie } = await add({ signIn: "" });
+
+    expect([status, asked, cookie]).toEqual([401, [], undefined]);
+    expect(body).toHaveProperty("error", expect.stringContaining("Sign out, then sign in again"));
   });
 
   it("says what is wrong with what was typed, and asks no workspace", async () => {
@@ -98,7 +107,7 @@ describe("addProject", () => {
     Promise.all(
       Array.from({ length: MAX_PASTED }, async (_, index) => ({
         name: pastedCookieName(`pasted-0000000${index}`),
-        value: await sealPaste({ paste: typed, email, secret: env.NEXTAUTH_SECRET }),
+        value: await sealPaste({ paste: typed, email, signIn: SIGN_IN, secret: env.NEXTAUTH_SECRET }),
       })),
     );
 
