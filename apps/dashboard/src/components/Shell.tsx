@@ -163,7 +163,7 @@ const ShellFrame = ({
           subtitle={
             onSettings
               ? "Preferences for this browser"
-              : `${rangeLabel(state.range)} · ${zone} · ${fmt(online.data?.[0]?.sessions ?? 0)} online now`
+              : `${rangeLabel(state.range)} · ${zone}${online.unsupported === undefined ? ` · ${fmt(online.data?.[0]?.sessions ?? 0)} online now` : ""}`
           }
         >
           {!onSettings && (

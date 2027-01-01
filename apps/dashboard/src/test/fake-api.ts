@@ -62,3 +62,14 @@ export const failOnce = (
       : real(input, init);
   });
 };
+
+/** A workspace older than the dashboard: these endpoints answer that it cannot, the rest answer as before. */
+export const lackReports = (endpoints: readonly string[], message: string) => {
+  const real = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    const name = /\/api\/(?:endpoints\/)?([^?]+)/.exec(input)?.[1] ?? "";
+    return endpoints.includes(name)
+      ? Promise.resolve(new Response(JSON.stringify({ error: message }), { status: 501 }))
+      : real(input, init);
+  });
+};

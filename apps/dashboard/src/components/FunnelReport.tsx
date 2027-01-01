@@ -68,7 +68,7 @@ const FunnelSteps = ({ steps, rows, comparison }: { steps: readonly FunnelStep[]
 );
 
 const FunnelResult = ({ steps, params, comparison }: { steps: readonly FunnelStep[]; params: QueryParams; comparison?: ComparisonParams }) => {
-  const { data, loading, error, refreshing, retry } = useEndpoint<Row>("funnel", {
+  const { data, loading, error, unsupported, refreshing, retry } = useEndpoint<Row>("funnel", {
     ...params,
     ...comparison,
     steps: funnelStepsParam(steps),
@@ -79,7 +79,7 @@ const FunnelResult = ({ steps, params, comparison }: { steps: readonly FunnelSte
   const nobodyStarted = start?.sessions === 0;
   return (
     <Panel title={TITLE}>
-      <Status loading={loading} refreshing={refreshing} error={error} stale={data !== undefined} empty={data?.length === 0} onRetry={retry} />
+      <Status loading={loading} refreshing={refreshing} error={error} unsupported={unsupported} stale={data !== undefined} empty={data?.length === 0} onRetry={retry} />
       {nobodyStarted ? (
         <p className="muted">
           No sessions reached the first step in this range. Try a wider range or fewer filters.{" "}

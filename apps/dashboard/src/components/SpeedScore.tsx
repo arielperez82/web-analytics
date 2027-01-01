@@ -33,7 +33,7 @@ export const ScoreByDevice = ({
   const rows = readScores(feed.data);
   return (
     <Panel title="Speed score">
-      <Status loading={feed.loading} refreshing={feed.refreshing} error={feed.error} stale={feed.data !== undefined} empty={false} onRetry={feed.retry} />
+      <Status loading={feed.loading} refreshing={feed.refreshing} error={feed.error} unsupported={feed.unsupported} stale={feed.data !== undefined} empty={false} onRetry={feed.retry} />
       <div className="cards" role="group" aria-label="Speed score by device">
         <div className="cards-row">
           {DEVICE_CLASSES.map(({ factor, label }) => (
@@ -54,7 +54,7 @@ export const ScoreTrend = ({ params }: { params: QueryParams }) => {
   const ticks = yTicks(points.flatMap((point) => (point.current === null ? [] : [point.current])));
   return (
     <Panel title={`Speed score per ${grain}`}>
-      <Status loading={false} error={feed.error} stale={feed.data !== undefined} empty={false} onRetry={feed.retry} />
+      <Status loading={false} error={feed.error} unsupported={feed.unsupported} stale={feed.data !== undefined} empty={false} onRetry={feed.retry} />
       <div className="chart-frame" ref={frame}>
         <div className="y-axis" role="group" aria-label="Chart y axis">
           {ticks.map((tick) => (
@@ -66,7 +66,7 @@ export const ScoreTrend = ({ params }: { params: QueryParams }) => {
         <div className="chart-body">
           <div className="chart" role="group" aria-label="Speed score chart">
             <div className="chart-status">
-              <Status loading={feed.loading} refreshing={feed.refreshing} empty={rows.length === 0 && feed.error === undefined} />
+              <Status loading={feed.loading} refreshing={feed.refreshing} empty={rows.length === 0 && feed.error === undefined && feed.unsupported === undefined} />
             </div>
             <LineChart points={points} gridlines={ticks.map((tick) => tick.percent)} selected={undefined} drillable={false} onDrill={() => undefined} />
           </div>

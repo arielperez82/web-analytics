@@ -17,6 +17,7 @@ export const SpeedInsights = ({ params, comparison }: { params: QueryParams; com
     loading: metrics.loading,
     refreshing: metrics.refreshing,
     error: metrics.error,
+    unsupported: metrics.unsupported,
     stale: metrics.data !== undefined,
     empty: metrics.data?.length === 0,
     onRetry: metrics.retry,

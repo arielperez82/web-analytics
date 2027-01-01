@@ -163,7 +163,7 @@ const FlowDiagram = ({ rows, goalName }: { rows: readonly ConversionFlowRow[]; g
 };
 
 export const ConversionFlow = ({ goal, depth, params }: { goal: Goal; depth: number; params: QueryParams }) => {
-  const { data, loading, error, refreshing, retry } = useEndpoint<unknown>("conversion_flows", {
+  const { data, loading, error, unsupported, refreshing, retry } = useEndpoint<unknown>("conversion_flows", {
     ...params,
     ...describeGoal(goal).query,
     goal_denominator: undefined,
@@ -172,7 +172,7 @@ export const ConversionFlow = ({ goal, depth, params }: { goal: Goal; depth: num
   const rows = useMemo(() => (data ?? []).filter(isFlowRow), [data]);
   return (
     <>
-      <Status loading={loading} refreshing={refreshing} error={error} stale={data !== undefined} empty={false} onRetry={retry} />
+      <Status loading={loading} refreshing={refreshing} error={error} unsupported={unsupported} stale={data !== undefined} empty={false} onRetry={retry} />
       {rows.length > 0 && <FlowDiagram rows={rows} goalName={goal.name} />}
     </>
   );

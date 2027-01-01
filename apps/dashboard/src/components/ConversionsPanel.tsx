@@ -98,17 +98,18 @@ export const ConversionsPanel = ({
         loading={feed.loading}
         refreshing={feed.refreshing}
         error={failed.error}
+        unsupported={feed.unsupported ?? summaryFeed.unsupported}
         stale={data !== undefined}
         empty={data?.length === 0}
         onRetry={failed.retry}
       />
       {data && data.length > 0 && (
         <>
-          <p>
+          {summaryFeed.unsupported === undefined && <p>
             <strong>{fmt(Number(summary?.conversions ?? 0))}</strong>
             {wording.headline(fmt(Number(summary?.denominator ?? 0)), formatPercent(Number(summary?.conversion_rate_percent ?? 0)))}
             {comparison !== undefined && summary !== undefined && <SummaryChanges summary={summary} against={comparison.compare} />}
-          </p>
+          </p>}
           <p className="hint">{note}</p>
           <table>
             <thead>

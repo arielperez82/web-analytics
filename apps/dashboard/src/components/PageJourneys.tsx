@@ -41,7 +41,7 @@ type PageJourneysProps = {
 const Journeys = ({ direction, page, params, comparison, depth }: PageJourneysProps & { readonly depth: number }) => {
   const spec = DIRECTIONS[direction];
   const [limit, setLimit] = useState(PAGE_SIZE);
-  const { data, loading, error, refreshing, retry } = useEndpoint<unknown>(spec.endpoint, {
+  const { data, loading, error, unsupported, refreshing, retry } = useEndpoint<unknown>(spec.endpoint, {
     ...params,
     ...comparison,
     pathname: page,
@@ -52,7 +52,7 @@ const Journeys = ({ direction, page, params, comparison, depth }: PageJourneysPr
   const rows = (data ?? []).filter(isPathRow);
   return (
     <>
-      <Status loading={loading} refreshing={refreshing} error={error} stale={data !== undefined} empty={data?.length === 0} onRetry={retry} />
+      <Status loading={loading} refreshing={refreshing} error={error} unsupported={unsupported} stale={data !== undefined} empty={data?.length === 0} onRetry={retry} />
       {rows.length > 0 && (
         <PathList rows={rows} label={spec.title} comparison={comparison} stepsOf={(row) => <PathSteps steps={row.steps} anchor={ANCHOR} anchorAt={spec.anchorAt} />} />
       )}

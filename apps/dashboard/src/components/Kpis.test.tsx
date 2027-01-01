@@ -805,7 +805,8 @@ describe("Kpis", () => {
 
       await user.click(await screen.findByRole("button", { name: new RegExp(`^${name}`) }));
 
-      expect((await screen.findByRole("alert")).textContent).toContain(`${name} is not available from the server yet`);
+      expect(await screen.findByText(`${name} is not available from the server yet`)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
     });
 
     it("charts the bounce rate per hour too", async () => {
@@ -1221,12 +1222,12 @@ describe("Kpis", () => {
 
       await userEvent.click(await screen.findByRole("button", { name: "Pageviews" }));
 
-      expect((await screen.findByRole("alert")).textContent).toMatch(/Pageviews.*not available/);
+      expect(await screen.findByText(/Pageviews.*not available/)).toBeTruthy();
       expect(document.querySelectorAll("svg.spark")).toHaveLength(3);
 
       await userEvent.click(await screen.findByRole("button", { name: "Sessions" }));
 
-      await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+      await waitFor(() => expect(screen.queryByText(/not available/)).toBeNull());
     });
 
     it("keeps the cards level whether or not their trend has arrived", async () => {

@@ -53,7 +53,7 @@ export const CampaignsTable = ({
   const wanted = useDebounced(search.trim(), SEARCH_DELAY_MS);
   const chosen = state.campaignBy ?? DEFAULT_CAMPAIGN_DIMENSIONS;
   const comparing = comparison !== undefined;
-  const { data, loading, error, refreshing, retry } = useEndpoint<Row>(
+  const { data, loading, error, unsupported, refreshing, retry } = useEndpoint<Row>(
     "campaigns",
     {
       ...params,
@@ -99,6 +99,7 @@ export const CampaignsTable = ({
         loading={loading}
         refreshing={refreshing}
         error={error}
+        unsupported={unsupported}
         stale={data !== undefined}
         empty={data?.length === 0}
         onRetry={retry}

@@ -60,7 +60,7 @@ export const EdgePagesTable = ({
 }) => {
   const spec = EDGES[edge];
   const comparing = comparison !== undefined;
-  const { data, loading, error, refreshing, retry } = useEndpoint<Row>(spec.endpoint, {
+  const { data, loading, error, unsupported, refreshing, retry } = useEndpoint<Row>(spec.endpoint, {
     ...params,
     ...comparison,
     limit: String(limit),
@@ -76,7 +76,7 @@ export const EdgePagesTable = ({
   };
   return (
     <Panel title={spec.heading}>
-      <Status loading={loading} refreshing={refreshing} error={error} stale={data !== undefined} empty={data?.length === 0} onRetry={retry} />
+      <Status loading={loading} refreshing={refreshing} error={error} unsupported={unsupported} stale={data !== undefined} empty={data?.length === 0} onRetry={retry} />
       <div className="table-scroll">
         <table className="edge-pages">
           <thead>

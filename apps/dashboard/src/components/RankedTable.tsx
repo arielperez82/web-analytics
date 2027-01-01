@@ -31,7 +31,7 @@ export const RankedTable = ({
   onMore?: () => void;
 }) => {
   const comparing = comparison !== undefined;
-  const { data, loading, error, refreshing, retry } = useEndpoint<Row>(report.endpoint, {
+  const { data, loading, error, unsupported, refreshing, retry } = useEndpoint<Row>(report.endpoint, {
     ...params,
     ...comparison,
     limit: String(limit),
@@ -44,6 +44,7 @@ export const RankedTable = ({
         loading={loading}
         refreshing={refreshing}
         error={error}
+        unsupported={unsupported}
         stale={data !== undefined}
         empty={data?.length === 0}
         onRetry={retry}

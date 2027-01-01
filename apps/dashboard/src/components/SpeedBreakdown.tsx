@@ -38,6 +38,7 @@ export const ScoreBreakdown = ({
         loading={feed.loading}
         refreshing={feed.refreshing}
         error={feed.error}
+        unsupported={feed.unsupported}
         stale={feed.data !== undefined}
         empty={feed.data?.length === 0}
         onRetry={feed.retry}

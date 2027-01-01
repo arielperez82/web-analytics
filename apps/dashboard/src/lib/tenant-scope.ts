@@ -2,6 +2,7 @@ export type TenantsLoad = {
   readonly loading: boolean;
   readonly status?: number;
   readonly error?: string;
+  readonly unsupported?: string;
   readonly data?: readonly { readonly tenant_id?: unknown }[];
 };
 
@@ -28,10 +29,11 @@ export const resolveTenantScope = ({
   const tenant = present(chosen) ?? listed[0];
   if (tenant !== undefined) return { kind: "ready", tenant, tenants: listed };
   if (tenants.loading) return { kind: "loading" };
+  const problem = tenants.error ?? tenants.unsupported;
   return {
     kind: "unavailable",
-    message: tenants.error
-      ? `The tenants could not be loaded: ${tenants.error}`
+    message: problem
+      ? `The tenants could not be loaded: ${problem}`
       : "No tenants have sent data yet.",
   };
 };

@@ -77,6 +77,9 @@ const field = (row: Row | undefined, key: string): number =>
 const rateFigure = (row: Row | undefined, key: string): string =>
   row !== undefined && row[key] === null ? NO_FIGURE : formatPercent(field(row, key));
 
+/** A figure the workspace cannot give is unknown, which is not the same as none. */
+const known = (unsupported: string | undefined, figure: string): string => (unsupported === undefined ? figure : NO_FIGURE);
+
 type CardContent = {
   readonly label: string;
   readonly value: string;
@@ -160,6 +163,11 @@ export const Kpis = ({
   const scoreFeed = useEndpoint<unknown>("web_vitals_score", vitalsScope(params, comparison));
   const score = readScore(scoreFeed.data);
   const figuresError = countsFeed.error ?? engagementFeed.error ?? scoreFeed.error;
+  const missingFigures = [
+    ["Visitors and sessions", countsFeed.unsupported],
+    ["Pageviews and engagement", engagementFeed.unsupported],
+    ["Speed score", scoreFeed.unsupported],
+  ].flatMap(([name, why]) => (why === undefined ? [] : [`${name}: ${why}`]));
   const figuresStale = countsFeed.data !== undefined || engagementFeed.data !== undefined || scoreFeed.data !== undefined;
   const retryFigures = () => {
     if (countsFeed.error !== undefined) countsFeed.retry();
@@ -172,7 +180,7 @@ export const Kpis = ({
   const bucket = hourBucket(params) ?? 1;
   const perHour = bucket === 1 ? "hour" : `${String(bucket)} hours`;
   const unit = hourly ? "hour" : "day";
-  const { series, loading, error, refreshing, retry } = useSeries({ ...params, ...comparison, grain });
+  const { series, loading, error, unsupported, refreshing, retry } = useSeries({ ...params, ...comparison, grain });
   const retryChart = () => {
     chartPanel.current?.focus();
     retry();
@@ -185,7 +193,7 @@ export const Kpis = ({
   );
   const selected = "from" in state.range ? state.range.from : undefined;
   const { label, format } = CHARTED.find((option) => option.key === metric) ?? DEFAULT_CHART;
-  const chartError = error ?? (unavailable ? `${label} is not available from the server yet` : undefined);
+  const chartUnsupported = unsupported ?? (unavailable ? `${label} is not available from the server yet` : undefined);
   const grainOptions = GRAINS.map((option) => ({
     value: option.key,
     label: option.label,
@@ -205,29 +213,29 @@ export const Kpis = ({
     <SelectableCard
       label="Bounce rate"
       {...pick("bounce_rate")}
-      value={rateFigure(engagement, "bounce_rate_percent")}
+      value={known(engagementFeed.unsupported, rateFigure(engagement, "bounce_rate_percent"))}
       growth={growthFor({ row: engagement, key: "bounce_rate", format: spokenSignedPoints, higherIsBetter: false })}
       caption={pageCaption(PAGE_CAPTIONS.bounce)}
     />
   );
   return (
     <>
-      <Status loading={false} error={figuresError} stale={figuresStale} empty={false} onRetry={retryFigures} />
+      <Status loading={false} error={figuresError} unsupported={missingFigures.length === 0 ? undefined : missingFigures.join(" ")} stale={figuresStale} empty={false} onRetry={retryFigures} />
       <div className="cards" role="group" aria-label="Key figures">
         <div className={inContext ? "cards-row" : "cards-row cards-row-6"}>
           <SelectableCard
             label="Known visitors"
             {...pick("known")}
-            value={formatNumber(field(counts, "known_visitors"))}
+            value={known(countsFeed.unsupported, formatNumber(field(counts, "known_visitors")))}
             growth={growthFor({ row: counts, key: "known_visitors", format: spokenSignedNumber })}
-            note={`${formatPercent(field(counts, "consented_sessions_percent"))} of sessions from people who accepted tracking`}
+            note={`${known(countsFeed.unsupported, formatPercent(field(counts, "consented_sessions_percent")))} of sessions from people who accepted tracking`}
             caption="Unique people, counted once across the range"
             approximate
           />
           <SelectableCard
             label="Anonymous visitors"
             {...pick("anonymous")}
-            value={formatNumber(field(counts, "anonymous_visitors"))}
+            value={known(countsFeed.unsupported, formatNumber(field(counts, "anonymous_visitors")))}
             growth={growthFor({ row: counts, key: "anonymous_visitors", format: spokenSignedNumber })}
             caption="Counted per visitor day, which ends at each visitor’s own midnight: a returning person counts again each day"
             approximate
@@ -235,7 +243,7 @@ export const Kpis = ({
           <SelectableCard
             label="Sessions"
             {...pick("sessions")}
-            value={formatNumber(field(counts, "sessions"))}
+            value={known(countsFeed.unsupported, formatNumber(field(counts, "sessions")))}
             growth={growthFor({ row: counts, key: "sessions", format: spokenSignedNumber })}
             caption={pageCaption(PAGE_CAPTIONS.sessions)}
             approximate
@@ -243,14 +251,14 @@ export const Kpis = ({
           <SelectableCard
             label="Pageviews"
             {...pick("pageviews")}
-            value={formatNumber(field(engagement, "pageviews"))}
+            value={known(engagementFeed.unsupported, formatNumber(field(engagement, "pageviews")))}
             growth={growthFor({ row: engagement, key: "pageviews", format: spokenSignedNumber })}
             caption={pageCaption(PAGE_CAPTIONS.pageviews)}
           />
           <SelectableCard
             label="Session duration"
             {...pick("avg_session")}
-            value={formatSeconds(field(engagement, "avg_session_sec"))}
+            value={known(engagementFeed.unsupported, formatSeconds(field(engagement, "avg_session_sec")))}
             growth={growthFor({ row: engagement, key: "avg_session_sec", format: spokenSignedSeconds })}
           />
           {!inContext && bounce}
@@ -261,19 +269,19 @@ export const Kpis = ({
             <SelectableCard
               label="Landing share"
               {...pick("landing_share")}
-              value={rateFigure(engagement, "landing_share_percent")}
+              value={known(engagementFeed.unsupported, rateFigure(engagement, "landing_share_percent"))}
               growth={growthFor({ row: engagement, key: "landing_share", format: spokenSignedPoints })}
             />
             <SelectableCard
               label="Entry rate"
               {...pick("entry_rate")}
-              value={rateFigure(engagement, "entry_rate_percent")}
+              value={known(engagementFeed.unsupported, rateFigure(engagement, "entry_rate_percent"))}
               growth={growthFor({ row: engagement, key: "entry_rate", format: spokenSignedPoints })}
             />
             <SelectableCard
               label="Exit rate"
               {...pick("exit_rate")}
-              value={rateFigure(engagement, "exit_rate_percent")}
+              value={known(engagementFeed.unsupported, rateFigure(engagement, "exit_rate_percent"))}
               growth={growthFor({ row: engagement, key: "exit_rate", format: spokenSignedPoints, higherIsBetter: false })}
               caption={PAGE_CAPTIONS.exit}
             />
@@ -303,7 +311,7 @@ export const Kpis = ({
             />
           </div>
         </div>
-        <Status loading={false} error={chartError} stale={points !== undefined} empty={false} onRetry={retryChart} />
+        <Status loading={false} error={error} unsupported={chartUnsupported} stale={points !== undefined} empty={false} onRetry={retryChart} />
         <div className="chart-frame">
           <div className="y-axis" role="group" aria-label="Chart y axis">
             {ticks.map((tick) => (
@@ -318,7 +326,7 @@ export const Kpis = ({
                 <Status
                   loading={loading}
                   refreshing={refreshing}
-                  empty={rows.length === 0 && chartError === undefined}
+                  empty={rows.length === 0 && error === undefined && chartUnsupported === undefined}
                 />
               </div>
               <LineChart

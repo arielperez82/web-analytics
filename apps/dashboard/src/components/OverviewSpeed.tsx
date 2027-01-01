@@ -32,6 +32,7 @@ export const OverviewSpeed = ({
         loading={vitals.loading}
         refreshing={vitals.refreshing}
         error={vitals.error}
+        unsupported={vitals.unsupported}
         stale={vitals.data !== undefined}
         empty={shown.length === 0}
         onRetry={vitals.retry}

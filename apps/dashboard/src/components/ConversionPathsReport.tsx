@@ -47,7 +47,7 @@ const PathsResult = ({
   comparison?: ComparisonParams;
 }) => {
   const [limit, setLimit] = useState(PAGE_SIZE);
-  const { data, loading, error, refreshing, retry } = useEndpoint<unknown>("conversion_paths", {
+  const { data, loading, error, unsupported, refreshing, retry } = useEndpoint<unknown>("conversion_paths", {
     ...params,
     ...comparison,
     ...describeGoal(goal).query,
@@ -60,7 +60,7 @@ const PathsResult = ({
   const first = rows[0];
   return (
     <>
-      <Status loading={loading} refreshing={refreshing} error={error} stale={data !== undefined} empty={data?.length === 0} onRetry={retry} />
+      <Status loading={loading} refreshing={refreshing} error={error} unsupported={unsupported} stale={data !== undefined} empty={data?.length === 0} onRetry={retry} />
       {first !== undefined && (
         <p className="path-total">
           <strong>{`${fmt(first.conversions)} converting sessions`}</strong>
