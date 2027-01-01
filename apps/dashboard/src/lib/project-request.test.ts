@@ -52,6 +52,17 @@ describe("answerForProject", () => {
     expect(asked).toEqual([]);
   });
 
+  it("answers a request that names none from the configured project, and never from one that was pasted in", async () => {
+    const pasted: Project = { ...project("pasted-1a2b3c4d"), pasted: true };
+
+    expect((await ask("", { projects: [project("default"), pasted] })).asked).toEqual([["default", ""]]);
+    expect(await ask("", { projects: [pasted] })).toEqual({
+      result: { status: 400, body: { error: "project is required" } },
+      asked: [],
+    });
+    expect((await ask("project=pasted-1a2b3c4d", { projects: [pasted] })).asked).toEqual([["pasted-1a2b3c4d", ""]]);
+  });
+
   it("answers 401 before it says anything about projects", async () => {
     expect(await ask("project=initech", { authenticated: false })).toEqual({
       result: { status: 401, body: { error: "Unauthorized" } },
