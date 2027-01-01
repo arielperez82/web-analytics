@@ -77,20 +77,24 @@ const listedProjects = (raw: string, env: Env): LoadedProjects => {
   return repeated === undefined ? { projects } : { error: `Two projects have the id ${repeated}` };
 };
 
-const singleProject = (env: Env): Project => {
+const singleProject = (env: Env): readonly Project[] => {
+  const token = text(env.TINYBIRD_TOKEN);
+  if (token === undefined) return [];
   const { goals, errors } = parseGoals(env.DASHBOARD_GOALS);
-  return {
-    id: "default",
-    name: "Default",
-    tinybird: { host: env.TINYBIRD_HOST ?? "", token: env.TINYBIRD_TOKEN ?? "" },
-    tenantId: env.DASHBOARD_TENANT_ID,
-    goals,
-    goalErrors: errors,
-  };
+  return [
+    {
+      id: "default",
+      name: "Default",
+      tinybird: { host: env.TINYBIRD_HOST ?? "", token },
+      tenantId: env.DASHBOARD_TENANT_ID,
+      goals,
+      goalErrors: errors,
+    },
+  ];
 };
 
 export const loadProjects = (env: Env): LoadedProjects =>
-  env.DASHBOARD_PROJECTS === undefined ? { projects: [singleProject(env)] } : listedProjects(env.DASHBOARD_PROJECTS, env);
+  env.DASHBOARD_PROJECTS === undefined ? { projects: singleProject(env) } : listedProjects(env.DASHBOARD_PROJECTS, env);
 
 export const publicProjects = (projects: readonly Project[]): readonly PublicProject[] =>
   projects.map(({ id, name, goals, goalErrors }) => ({ id, name, goals, goalErrors }));

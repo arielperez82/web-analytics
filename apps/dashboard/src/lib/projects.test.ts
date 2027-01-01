@@ -170,9 +170,16 @@ describe("loadProjects without a list", () => {
   });
 
   it("leaves the tenant open when none is pinned, and hands on a blank one to be refused", () => {
-    expect(projectsOf({})[0].tenantId).toBeUndefined();
-    expect(projectsOf({ DASHBOARD_TENANT_ID: "" })[0].tenantId).toBe("");
+    expect(projectsOf({ TINYBIRD_TOKEN: "one" })[0].tenantId).toBeUndefined();
+    expect(projectsOf({ TINYBIRD_TOKEN: "one", DASHBOARD_TENANT_ID: "" })[0].tenantId).toBe("");
   });
+
+  it.each([{}, { TINYBIRD_TOKEN: "" }, { TINYBIRD_HOST: "https://tracking.test" }])(
+    "has no projects without a token to read one with, whatever else is set: %j",
+    (env) => {
+      expect(projectsOf(env)).toEqual([]);
+    },
+  );
 });
 
 describe("publicProjects", () => {
