@@ -7,6 +7,7 @@ import type { SubmittedEvent } from '@web-analytics/tracking-event-schema';
 import { getCountryForTimezone } from 'countries-and-timezones';
 import { onCLS, onFCP, onINP, onLCP, onTTFB } from 'web-vitals';
 
+import { cleanAddress } from './address';
 import {
   ATTRIBUTION_STORAGE_KEY,
   type AttributionData,
@@ -66,6 +67,11 @@ export interface TinybirdAnalyticsConfig {
   consent?: ConsentSource;
   anonymousIdentity?: AnonymousIdentity;
   goals?: readonly Goal[];
+  /**
+   * Send addresses with their whole query and fragment. Off by default, because
+   * those can hold what a visitor typed: only utm_* tags are kept.
+   */
+  sendFullAddresses?: boolean;
 }
 
 export interface TinybirdIdentityEvent {
@@ -133,17 +139,20 @@ function getCountryAndLocale(): CountryLocale {
  * Get common properties used across all analytics events
  */
 function getCommonProperties(
-  attributionData: AttributionData | null | undefined
+  attributionData: AttributionData | null | undefined,
+  sendFullAddresses: boolean
 ): Record<string, unknown> {
   const { country, locale } = getCountryAndLocale();
+  const sentAddress = (address: string): string =>
+    sendFullAddresses ? address : cleanAddress(address);
 
   return {
     user_agent: window.navigator.userAgent,
     locale,
     location: country,
-    referrer: document.referrer,
+    referrer: sentAddress(document.referrer),
     pathname: window.location.pathname,
-    href: window.location.href,
+    href: sentAddress(window.location.href),
     // Attribution data
     ...(attributionData?.utm_source && {
       utm_source: attributionData.utm_source,
@@ -162,7 +171,7 @@ function getCommonProperties(
       landing_page: attributionData.landing_page,
     }),
     ...(attributionData?.referrer && {
-      original_referrer: attributionData.referrer,
+      original_referrer: sentAddress(attributionData.referrer),
     }),
   };
 }
@@ -251,9 +260,11 @@ const tinybirdAnalytics = (
   }
 
   if (config.webVitals) {
+    // The metric also holds the page's full address, in navigationURL and entries
     const sendMetric = (metric: WebVital): void => {
+      const { name, value, delta, rating, id, navigationType } = metric;
       try {
-        track('web_vital', metric as unknown as TinybirdEvent);
+        track('web_vital', { name, value, delta, rating, id, navigationType });
       } catch (error) {
         console.error('Error sending web vital:', error);
       }
@@ -448,11 +459,17 @@ const tinybirdAnalytics = (
     }
   };
 
+  const commonProperties = (): Record<string, unknown> =>
+    getCommonProperties(
+      attributionFor(idMode()),
+      configWithDefaults.sendFullAddresses === true
+    );
+
   const track = (eventName: string, event: TinybirdEvent): void => {
     const eventData: TinybirdEvent = {
       ...event,
       // Add context data
-      ...getCommonProperties(attributionFor(idMode())),
+      ...commonProperties(),
     };
 
     // Send the event
@@ -488,7 +505,7 @@ const tinybirdAnalytics = (
     const identifyData: TinybirdEvent = {
       user_id: instance._user_id,
       ...event.traits,
-      ...getCommonProperties(attributionFor(idMode())),
+      ...commonProperties(),
     };
 
     // Send identify event
