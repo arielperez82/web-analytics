@@ -4,6 +4,7 @@ import { type FormEvent, useState } from "react";
 
 import { Button } from "@/ds/Button";
 import { isRecord } from "@/lib/json";
+import { MAX_NAME_LENGTH } from "@/lib/projects";
 
 const FAILED = "The project could not be added. Try again.";
 
@@ -30,6 +31,7 @@ export const ProjectForm = ({ open = (url) => window.location.assign(url) }: Pro
   const [error, setError] = useState<string>();
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (sending) return;
     const fields = Object.fromEntries(new FormData(event.currentTarget));
     setSending(true);
     setError(undefined);
@@ -45,7 +47,7 @@ export const ProjectForm = ({ open = (url) => window.location.assign(url) }: Pro
     <form className="project-form" method="post" onSubmit={(event) => void submit(event)}>
       <label>
         Name
-        <input name="name" required maxLength={60} autoComplete="off" />
+        <input name="name" required maxLength={MAX_NAME_LENGTH} autoComplete="off" />
       </label>
       <label>
         API address
@@ -59,9 +61,7 @@ export const ProjectForm = ({ open = (url) => window.location.assign(url) }: Pro
         In Tinybird, open Tokens and copy the one named dashboard. It can read the reports and change nothing.
       </p>
       {error !== undefined && <p role="alert">{error}</p>}
-      <Button type="submit" disabled={sending}>
-        Add project
-      </Button>
+      <Button type="submit">{sending ? "Checking…" : "Add project"}</Button>
       <p className="muted">It is kept only in this browser, encrypted, until you sign out or for 12 hours.</p>
     </form>
   );

@@ -63,6 +63,24 @@ describe("ProjectForm", () => {
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Add project" }).disabled).toBe(false);
   });
 
+  it("sends once however often it is pressed, and keeps the button focused while it waits", async () => {
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", (url: string) => {
+      sent.push(url);
+      return new Promise(() => undefined);
+    });
+    renderForm();
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "Add project" });
+    button.focus();
+
+    fillAndSend();
+    fireEvent.click(await screen.findByRole("button", { name: "Checking…" }));
+
+    expect(sent).toHaveLength(1);
+    expect(document.activeElement).toBe(button);
+    expect(button.disabled).toBe(false);
+  });
+
   it("says so when the dashboard itself does not answer", async () => {
     vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
     renderForm();

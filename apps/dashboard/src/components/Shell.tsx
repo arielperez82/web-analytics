@@ -7,7 +7,7 @@ import { PageHeader } from "@/ds/PageHeader";
 import { SidebarNav, type SidebarNavProps } from "@/ds/SidebarNav";
 import { DEFAULT_DAYS, hrefFor, inProject, withoutPage } from "@/lib/dashboard-state";
 import { activeFilters, FILTER_TITLE, toggleFilter } from "@/lib/filters";
-import { isPastedId } from "@/lib/pasted-id";
+import { isPastedId, PASTED_PROJECT_ENDED } from "@/lib/pasted-id";
 import { ProjectProvider } from "@/lib/project-scope";
 import type { PublicProject } from "@/lib/projects";
 import { resolveTenantScope, type TenantScope } from "@/lib/tenant-scope";
@@ -32,7 +32,7 @@ type ShellProps = {
 
 const unknownProject = (id: string | undefined): string =>
   id !== undefined && isPastedId(id)
-    ? "This project was pasted in for an earlier sign-in, or by someone else. Add it again to see it."
+    ? PASTED_PROJECT_ENDED
     : `This dashboard has no project called ${id}.`;
 
 export const Shell = ({ email, projects, projectsError, children }: ShellProps) => {
