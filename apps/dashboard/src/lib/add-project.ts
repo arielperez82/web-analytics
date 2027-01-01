@@ -32,7 +32,7 @@ const refused = (status: number, error: string): Added => ({ status, body: { err
 const NOT_ALLOWED: readonly number[] = [401, 403];
 const USE_DASHBOARD_TOKEN = "Paste the one named dashboard, from Tokens in Tinybird.";
 
-/** Undefined when the token reads the reports and is not an admin one. Tinybird does not tell a token its other scopes. */
+/** Undefined when the token reads the reports and is not an admin one. Its other permissions are not checked. */
 const problemWith = async ({ host, token }: Paste, fetch: AddDeps["fetch"]): Promise<Added | undefined> => {
   const ask = async (path: string): Promise<number | undefined> => {
     try {
