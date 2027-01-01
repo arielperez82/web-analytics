@@ -24,6 +24,9 @@ export const pastedIdOf = (cookieName: string): string | undefined => {
 
 export const allowsLocal = (env: Env): boolean => env.NODE_ENV !== "production";
 
+/** As next-auth decides for the sign-in cookie: a browser on plain http would silently drop a secure one. */
+export const sendsSecurely = (env: Env): boolean => !env.NEXTAUTH_URL?.startsWith("http://");
+
 export const sealPaste = ({ paste: { name, host, token }, email, signIn, secret }: Sealer & { readonly paste: Paste }): Promise<string> =>
   encode({ token: { name, host, token, email, signIn }, secret, salt: SALT, maxAge: LASTS_SECONDS });
 

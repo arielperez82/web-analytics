@@ -1,7 +1,7 @@
 import { encode } from "next-auth/jwt";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { LASTS_SECONDS, pastedCookieName, pastedIdOf, projectsFor, sealPaste } from "./pasted-projects";
+import { LASTS_SECONDS, pastedCookieName, pastedIdOf, projectsFor, sealPaste, sendsSecurely } from "./pasted-projects";
 import { publicProjects } from "./projects";
 
 const EMAIL = "owner@example.com";
@@ -114,6 +114,16 @@ describe("projectsFor", () => {
     });
 
     expect(loaded).toEqual({ error: "DASHBOARD_PROJECTS is not valid JSON" });
+  });
+});
+
+describe("sendsSecurely", () => {
+  it.each([
+    ["an https dashboard", "https://dash.example.com", true],
+    ["a dashboard on plain http, whose browser would drop the cookie", "http://10.0.0.5:3000", false],
+    ["a dashboard that does not say", undefined, true],
+  ])("decides from the dashboard's own address: %s", (_label, NEXTAUTH_URL, secure) => {
+    expect(sendsSecurely({ NEXTAUTH_URL })).toBe(secure);
   });
 });
 

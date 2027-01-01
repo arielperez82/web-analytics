@@ -63,6 +63,13 @@ describe("answerForProject", () => {
     expect((await ask("project=pasted-1a2b3c4d", { projects: [pasted] })).asked).toEqual([["pasted-1a2b3c4d", ""]]);
   });
 
+  it("tells a tab left open after a pasted project ended that it has to be added again", async () => {
+    expect((await ask("project=pasted-1a2b3c4d")).result).toEqual({
+      status: 400,
+      body: { error: expect.stringContaining("Add it again") },
+    });
+  });
+
   it("answers 401 before it says anything about projects", async () => {
     expect(await ask("project=initech", { authenticated: false })).toEqual({
       result: { status: 401, body: { error: "Unauthorized" } },

@@ -41,6 +41,19 @@ const request = (name: string, query = "", authenticated = true) =>
   );
 
 describe("proxyEndpoint", () => {
+  it("follows no redirect with the token, and answers one as a failure", async () => {
+    const asked: (RequestInit | undefined)[] = [];
+    const { deps } = createFakeDeps({
+      fetch: async (_url, init) => {
+        asked.push(init);
+        return new Response(null, { status: 302, headers: { Location: "https://evil.test" } });
+      },
+    });
+
+    expect((await proxyEndpoint(request("top_pages"), deps)).status).toBe(502);
+    expect(asked.map((init) => init?.redirect)).toEqual(["manual"]);
+  });
+
   it("returns 401 and never calls Tinybird when unauthenticated", async () => {
     const { deps, calls } = createFakeDeps();
     const result = await proxyEndpoint(request("top_pages", "", false), deps);

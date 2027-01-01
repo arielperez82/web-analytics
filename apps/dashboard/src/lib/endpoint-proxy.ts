@@ -331,6 +331,7 @@ export const proxyEndpoint = async (
     try {
       const response = await fetch(url, {
         headers: { Authorization: `Bearer ${tinybird.token}` },
+        redirect: "manual",
       });
       return response.ok
         ? { status: 200, body: await response.json() }

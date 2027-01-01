@@ -27,6 +27,12 @@ const devServer = (port: number, url: string, distDir: string) => ({
   },
 });
 
+const empty = devServer(
+  EMPTY_DASHBOARD_PORT,
+  EMPTY_DASHBOARD_URL,
+  '.next-acceptance-empty'
+);
+
 const withProjects = devServer(
   DASHBOARD_PORT,
   dashboardUrl,
@@ -47,11 +53,8 @@ export default defineConfig({
       url: `${FAKE_TINYBIRD_URL}/health`,
       reuseExistingServer: false,
     },
-    devServer(
-      EMPTY_DASHBOARD_PORT,
-      EMPTY_DASHBOARD_URL,
-      '.next-acceptance-empty'
-    ),
+    // Blank, so a token in a developer's own .env.local does not give it a project.
+    { ...empty, env: { ...empty.env, TINYBIRD_TOKEN: '' } },
     {
       ...withProjects,
       env: {

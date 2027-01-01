@@ -3,7 +3,8 @@ import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 
 import { addProject } from "@/lib/add-project";
-import { allowsLocal, pastedIdOf } from "@/lib/pasted-projects";
+import { jsonBodyOf } from "@/lib/json";
+import { pastedIdOf, sendsSecurely } from "@/lib/pasted-projects";
 import { currentViewer } from "@/lib/viewer";
 
 export const dynamic = "force-dynamic";
@@ -11,14 +12,14 @@ export const dynamic = "force-dynamic";
 export const POST = async (request: Request) => {
   const { email = "", signIn } = await currentViewer();
   const jar = await cookies();
-  const body: unknown = await request.json().catch(() => undefined);
+  const body = await jsonBodyOf(request);
   const added = await addProject(
     { body, email, signIn, cookies: jar.getAll() },
     { env: process.env, newId: () => `pasted-${randomBytes(4).toString("hex")}`, fetch: (url, init) => fetch(url, init) },
   );
   for (const name of added.unreadable ?? []) jar.delete(name);
   if (added.cookie !== undefined)
-    jar.set({ ...added.cookie, httpOnly: true, sameSite: "lax", path: "/", secure: !allowsLocal(process.env) });
+    jar.set({ ...added.cookie, httpOnly: true, sameSite: "lax", path: "/", secure: sendsSecurely(process.env) });
   return Response.json(added.body, { status: added.status });
 };
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type AcceptedFilters, createFilterLookup, unsupportedFilters } from "./report-filters";
+import { type AcceptedFilters, createFilterLookup, type FilterStore, unsupportedFilters } from "./report-filters";
 
 const TINYBIRD = { host: "http://tb.test", token: "read-token" };
 
@@ -12,11 +12,11 @@ const pipe = (name: string, ...nodes: readonly (readonly string[])[]) => ({
 });
 
 const createServer = (answers: readonly (() => Promise<Response>)[]) => {
-  const asked: { readonly url: string; readonly authorization: string | null }[] = [];
+  const asked: { readonly url: string; readonly authorization: string | null; readonly redirect?: string }[] = [];
   return {
     asked,
     fetch: async (url: string, init?: RequestInit) => {
-      asked.push({ url, authorization: new Headers(init?.headers).get("authorization") });
+      asked.push({ url, authorization: new Headers(init?.headers).get("authorization"), redirect: init?.redirect });
       const answer = answers[Math.min(asked.length, answers.length) - 1];
       return answer();
     },
@@ -35,7 +35,7 @@ describe("the filters each report accepts", () => {
 
     expect(plain(await lookup(TINYBIRD))).toEqual({ funnel: ["page", "source"], domains: [] });
     expect(server.asked).toEqual([
-      { url: "http://tb.test/v0/pipes?attrs=name&node_attrs=name,params", authorization: "Bearer read-token" },
+      { url: "http://tb.test/v0/pipes?attrs=name&node_attrs=name,params", authorization: "Bearer read-token", redirect: "manual" },
     ]);
   });
 
@@ -85,6 +85,34 @@ describe("the filters each report accepts", () => {
     const server = createServer([answer(listing([{ name: "funnel", nodes: [{ name: "n" }] }]))]);
 
     expect(plain(await createFilterLookup({ fetch: server.fetch, now: () => 0 })(TINYBIRD))).toEqual({ funnel: [] });
+  });
+});
+
+describe("what the lookup holds between requests", () => {
+  const lookupWith = (clock: { readonly now: number }) => {
+    const held: FilterStore = new Map();
+    const { fetch } = createServer([answer(listing([pipe("funnel", ["source"])]))]);
+    return { held, lookup: createFilterLookup({ fetch, now: () => clock.now, held }) };
+  };
+
+  it("never includes the token", async () => {
+    const { held, lookup } = lookupWith({ now: 0 });
+
+    await lookup(TINYBIRD);
+
+    expect(held.size).toBe(1);
+    expect([...held.keys()].join()).not.toContain(TINYBIRD.token);
+  });
+
+  it("drops what has run out as soon as another workspace is asked about", async () => {
+    const clock = { now: 0 };
+    const { held, lookup } = lookupWith(clock);
+    await lookup(TINYBIRD);
+    clock.now = 300_000;
+
+    await lookup({ ...TINYBIRD, token: "other-token" });
+
+    expect(held.size).toBe(1);
   });
 });
 
