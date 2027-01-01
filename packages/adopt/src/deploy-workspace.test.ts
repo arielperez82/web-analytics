@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 type Step = {
+  readonly id?: string;
   readonly name?: string;
   readonly run?: string;
   readonly if?: string;
@@ -261,6 +262,25 @@ describe('the reusable deploy workflow', () => {
 
     expect(used.length).toBeGreaterThan(0);
     expect(used.filter(uses => !/@[0-9a-f]{40}$/.test(uses))).toEqual([]);
+  });
+
+  it('installs the Tinybird CLI with a Python it supports, whatever the runner has by default', () => {
+    const promote = stepsFor('promote');
+    const setup = promote.findIndex(({ uses }) =>
+      uses?.startsWith('actions/setup-python@')
+    );
+    const install = positionOf('promote', 'pipx install');
+
+    expect(setup).toBeGreaterThanOrEqual(0);
+    expect(promote[setup]).toMatchObject({
+      id: 'python',
+      with: { 'python-version': '3.13' },
+    });
+    expect(install).toBeGreaterThan(setup);
+    expect(promote[install]).toMatchObject({
+      env: { PYTHON: '${{ steps.python.outputs.python-path }}' },
+      run: expect.stringContaining('pipx install --python "$PYTHON" '),
+    });
   });
 
   it('takes the pnpm version from web-analytics, so a caller that names another one can deploy', () => {
