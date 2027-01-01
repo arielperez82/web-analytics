@@ -122,6 +122,26 @@ test('signing out forgets what was pasted', async ({ page, context }) => {
   await expect(page).toHaveURL(`${EMPTY_DASHBOARD_URL}/projects`);
 });
 
+test('a project left behind by a sign-out that could not clean up does not come back with the next sign-in', async ({
+  page,
+  context,
+}) => {
+  await submitSignIn(page);
+  await paste(page);
+  await openedWithFigures(page);
+  await page.route('**/api/projects', route => route.abort());
+
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/login/);
+
+  expect(
+    (await context.cookies()).filter(({ name }) => name.startsWith('project.'))
+  ).toHaveLength(1);
+  await submitSignIn(page);
+  await expect(page).toHaveURL(`${EMPTY_DASHBOARD_URL}/projects`);
+});
+
 test('the projects page sends someone who is not signed in to sign in first', async ({
   page,
 }) => {

@@ -1,3 +1,4 @@
+import { isPastedId, PASTED_PROJECT_ENDED } from "./pasted-id";
 import type { LoadedProjects, Project } from "./projects";
 
 type Answer = { readonly status: number; readonly body: unknown };
@@ -19,7 +20,7 @@ const chosenProject = (projects: readonly Project[], asked: readonly string[]): 
     const configured = projects.filter(({ pasted }) => !pasted);
     return configured.length === 1 ? configured[0] : "project is required";
   }
-  return projects.find((project) => project.id === id) ?? "Unknown project";
+  return projects.find((project) => project.id === id) ?? (isPastedId(id) ? PASTED_PROJECT_ENDED : "Unknown project");
 };
 
 export const answerForProject = async (

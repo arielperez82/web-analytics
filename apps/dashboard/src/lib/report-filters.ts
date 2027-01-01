@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { isRecord } from "./json";
 
 type Tinybird = { readonly host: string; readonly token: string };
@@ -8,9 +10,15 @@ export type AcceptedFilters = ReadonlyMap<string, ReadonlySet<string>>;
 /** Undefined when the workspace could not say, which is not the same as taking none. */
 export type FilterLookup = (tinybird: Tinybird) => Promise<AcceptedFilters | undefined>;
 
+type Held = { readonly until: number; readonly answer: ReturnType<FilterLookup> };
+
+/** By a digest of the workspace and its token, so no token stays here after the person who pasted it has signed out. */
+export type FilterStore = Map<string, Held>;
+
 type LookupDeps = {
   readonly fetch: (url: string, init?: RequestInit) => Promise<Response>;
   readonly now: () => number;
+  readonly held?: FilterStore;
 };
 
 const LISTED_FOR_MS = 5 * 60 * 1000;
@@ -57,12 +65,15 @@ const readListing = (body: unknown): AcceptedFilters | undefined => {
 };
 
 /** Reads every report's filters at once and shares the answer for a few minutes. An answer it could not read is not kept. */
-export const createFilterLookup = ({ fetch, now }: LookupDeps): FilterLookup => {
-  const held = new Map<string, { readonly until: number; readonly answer: ReturnType<FilterLookup> }>();
+export const createFilterLookup = ({ fetch, now, held = new Map() }: LookupDeps): FilterLookup => {
+  const dropRunOut = () => {
+    for (const [key, { until }] of held) if (now() >= until) held.delete(key);
+  };
   const ask: FilterLookup = async ({ host, token }) => {
     try {
       const response = await fetch(`${host}/v0/pipes?attrs=name&node_attrs=name,params`, {
         headers: { Authorization: `Bearer ${token}` },
+        redirect: "manual",
       });
       return response.ok ? readListing(await response.json()) : undefined;
     } catch {
@@ -70,9 +81,10 @@ export const createFilterLookup = ({ fetch, now }: LookupDeps): FilterLookup => 
     }
   };
   return async (tinybird) => {
-    const key = JSON.stringify([tinybird.host, tinybird.token]);
+    const key = createHash("sha256").update(JSON.stringify([tinybird.host, tinybird.token])).digest("hex");
     const kept = held.get(key);
     if (kept !== undefined && now() < kept.until) return kept.answer;
+    dropRunOut();
     const entry = { until: now() + LISTED_FOR_MS, answer: ask(tinybird) };
     held.set(key, entry);
     const accepted = await entry.answer;
