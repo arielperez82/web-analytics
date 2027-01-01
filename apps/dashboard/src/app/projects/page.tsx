@@ -19,6 +19,7 @@ const ProjectsPage = async () => {
         {projects.length > 0 && <Link href="/">Back to the dashboard</Link>}
         <SignOutButton />
       </footer>
+      <p className="muted">Signed in as {email}</p>
     </main>
   );
 };

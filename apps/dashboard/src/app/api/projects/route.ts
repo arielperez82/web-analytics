@@ -1,9 +1,8 @@
-import { randomBytes } from "node:crypto";
-
 import { cookies } from "next/headers";
 
 import { addProject } from "@/lib/add-project";
 import { jsonBodyOf } from "@/lib/json";
+import { newPastedId } from "@/lib/pasted-id";
 import { pastedCookieOptions, pastedIdOf } from "@/lib/pasted-projects";
 import { currentViewer } from "@/lib/viewer";
 
@@ -15,7 +14,7 @@ export const POST = async (request: Request) => {
   const body = await jsonBodyOf(request);
   const added = await addProject(
     { body, email, signIn, cookies: jar.getAll() },
-    { env: process.env, newId: () => `pasted-${randomBytes(4).toString("hex")}`, fetch: (url, init) => fetch(url, init) },
+    { env: process.env, newId: newPastedId, fetch: (url, init) => fetch(url, init) },
   );
   for (const name of added.unreadable ?? []) jar.delete(name);
   if (added.cookie !== undefined) jar.set({ ...added.cookie, ...pastedCookieOptions(process.env) });

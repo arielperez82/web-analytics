@@ -9,7 +9,21 @@ vi.mock("next-auth/react", () => ({ signOut: (options: unknown) => signOut(optio
 
 afterEach(() => {
   cleanup();
+  signOut.mockClear();
   vi.unstubAllGlobals();
+});
+
+it("signs out all the same when forgetting them gets no answer", { timeout: 10_000 }, async () => {
+  vi.stubGlobal(
+    "fetch",
+    (_url: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("gave up")))),
+  );
+  render(<SignOutButton />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+  await waitFor(() => expect(signOut).toHaveBeenCalledOnce(), { timeout: 6000 });
 });
 
 it("forgets pasted projects, then signs out", async () => {

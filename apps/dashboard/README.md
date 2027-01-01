@@ -62,7 +62,8 @@ which are refused beside it:
 
 The list holds no secrets, so it can be kept in a repo; the tokens go in the variables it names. The browser gets only
 the ids, names and goals. A mistake in the list stops the whole dashboard with a message that says what to fix, so that
-a project is never left out unnoticed. With more than one project, an API call has to say which: `project=blog`.
+a project is never left out unnoticed. With more than one of them, an API call has to say which:
+`project=blog`.
 
 Everyone who may sign in sees every project in the settings.
 
@@ -80,6 +81,7 @@ workspace's API address and its `dashboard` token.
 - **What is accepted:** only Tinybird's own API addresses over https (and Tinybird Local outside production), because
   the server sends the token there. An admin token is refused; so is one that cannot read the reports. The
   dashboard does not check what else a token may do, so paste the one named `dashboard`, which can only read.
+- **In API calls:** it answers only when it is named, as `project=` and the id in the page's address.
 - **Limits:** five at a time. They have no goals and no pinned tenant: the sidebar offers the workspace's tenants.
 
 A project that should stay belongs in `DASHBOARD_PROJECTS`.

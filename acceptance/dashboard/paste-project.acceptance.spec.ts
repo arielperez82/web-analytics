@@ -33,6 +33,7 @@ test('a dashboard with no projects asks for one, shows its figures, and lets it 
 }) => {
   await submitSignIn(page);
   await expect(page).toHaveURL(`${EMPTY_DASHBOARD_URL}/projects`);
+  await expect(page.getByText('acceptance@example.com')).toBeVisible();
   const chart = page.waitForResponse(/\/api\/series\?.*project=pasted-/, {
     timeout: 60_000,
   });
@@ -91,7 +92,24 @@ test('the pasted token reaches neither the page, its scripts nor any address', a
     sameSite: 'Lax',
     expires: -1,
   });
-  expect(held[0].value).not.toContain(READ_TOKEN);
+  expect(held[0]?.value).not.toContain(READ_TOKEN);
+});
+
+test('the token cannot be read on the screen as it is pasted', async ({
+  page,
+}) => {
+  await submitSignIn(page);
+
+  await expect(page.getByLabel('Read token')).toHaveCSS(
+    '-webkit-text-security',
+    'disc'
+  );
+});
+
+test('no other site can show the dashboard in a frame', async ({ page }) => {
+  const headers = (await page.request.get('/login')).headers();
+
+  expect(headers['content-security-policy']).toBe("frame-ancestors 'none'");
 });
 
 test('a token the workspace refuses is not kept, and the form says so', async ({

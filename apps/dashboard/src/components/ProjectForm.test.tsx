@@ -90,10 +90,11 @@ describe("ProjectForm", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("The project could not be added. Try again.");
   });
 
-  it("hides the token as it is pasted, and would not put it in an address even before the page is ready", () => {
+  it("hides the token without being a password field, which browsers offer to keep, and would not put it in an address even before the page is ready", () => {
     renderForm();
 
-    expect(field(/Read token/).type).toBe("password");
+    expect(field(/Read token/).type).toBe("text");
+    expect(field(/Read token/).className).toBe("masked");
     expect(field(/Read token/).autocomplete).toBe("off");
     expect(field(/Read token/).form?.method).toBe("post");
   });
