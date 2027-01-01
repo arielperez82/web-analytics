@@ -66,6 +66,20 @@ a project is never left out unnoticed. With more than one project, an API call h
 
 Everyone who may sign in sees every project.
 
+## A workspace older than the dashboard
+
+The dashboard and the workspaces it reads are deployed separately, so a workspace can be behind.
+
+- **A report it does not have:** the panel says the workspace does not have it yet. The other panels still work.
+- **A filter one of its reports does not take:** Tinybird would ignore the filter and answer with unfiltered figures, so
+  the API refuses instead and the panel names the filter.
+
+Both answer with status 501, which asking again will not change. Deploying a newer version to the workspace fixes them.
+The dashboard may take five minutes to notice new filters, because it keeps each workspace's list of them that long.
+
+The list is read with the project's read token from Tinybird's `GET /v0/pipes`, only when a filter is in use. If it
+cannot be read, a filtered request fails with 502 rather than showing figures that may be unfiltered.
+
 ## Conversion goals
 
 Each entry of `DASHBOARD_GOALS`, or of a project's `goals`, has a `name` and exactly one way to recognise the conversion:
