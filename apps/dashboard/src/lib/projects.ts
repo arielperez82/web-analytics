@@ -17,7 +17,7 @@ export type LoadedProjects = { readonly projects: readonly Project[] } | { reado
 
 const ID = /^[a-z0-9-]{1,40}$/;
 const VARIABLE_NAME = /^[A-Z][A-Z0-9_]*$/;
-const MAX_NAME_LENGTH = 60;
+export const MAX_NAME_LENGTH = 60;
 const LOCAL_HOSTS: readonly string[] = ["localhost", "127.0.0.1"];
 const SINGLE_PROJECT_ONLY = ["TINYBIRD_TOKEN", "DASHBOARD_TENANT_ID", "DASHBOARD_GOALS"] as const;
 
