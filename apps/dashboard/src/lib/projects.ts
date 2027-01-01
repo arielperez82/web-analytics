@@ -9,6 +9,8 @@ export type PublicProject = {
   readonly name: string;
   readonly goals: readonly Goal[];
   readonly goalErrors: readonly string[];
+  /** Set on a project someone pasted in, which lasts only for their sign-in. */
+  readonly pasted?: true;
 };
 
 export type Project = PublicProject & Pick<ProxyDeps, "tinybird" | "tenantId">;
@@ -18,7 +20,7 @@ export type LoadedProjects = { readonly projects: readonly Project[] } | { reado
 const ID = /^[a-z0-9-]{1,40}$/;
 const VARIABLE_NAME = /^[A-Z][A-Z0-9_]*$/;
 export const MAX_NAME_LENGTH = 60;
-const LOCAL_HOSTS: readonly string[] = ["localhost", "127.0.0.1"];
+export const LOCAL_HOSTS: readonly string[] = ["localhost", "127.0.0.1"];
 const SINGLE_PROJECT_ONLY = ["TINYBIRD_TOKEN", "DASHBOARD_TENANT_ID", "DASHBOARD_GOALS"] as const;
 
 const text = (value: unknown): string | undefined =>
@@ -97,4 +99,4 @@ export const loadProjects = (env: Env): LoadedProjects =>
   env.DASHBOARD_PROJECTS === undefined ? { projects: singleProject(env) } : listedProjects(env.DASHBOARD_PROJECTS, env);
 
 export const publicProjects = (projects: readonly Project[]): readonly PublicProject[] =>
-  projects.map(({ id, name, goals, goalErrors }) => ({ id, name, goals, goalErrors }));
+  projects.map(({ id, name, goals, goalErrors, pasted }) => ({ id, name, goals, goalErrors, ...(pasted ? { pasted } : {}) }));
