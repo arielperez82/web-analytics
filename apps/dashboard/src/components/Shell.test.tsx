@@ -315,6 +315,21 @@ describe("Shell with several projects", () => {
     expect(done.filter((step) => !step.startsWith("GET"))).toEqual(["DELETE /api/projects", "signed out"]);
   });
 
+  it("signs out only once the pasted projects are gone, since leaving the page would cut that short", async () => {
+    renderShell();
+    fireEvent.click(await screen.findByRole("button", { name: "Account menu" }));
+    const forgetting = Promise.withResolvers<Response>();
+    vi.stubGlobal("fetch", () => forgetting.promise);
+    signOut.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(signOut).not.toHaveBeenCalled();
+
+    forgetting.resolve(new Response(null, { status: 204 }));
+    await waitFor(() => expect(signOut).toHaveBeenCalledOnce());
+  });
+
   it("shows what is wrong with the project settings instead of any figures", async () => {
     const api = renderShell({ projects: [], projectsError: "Project acme needs a tenant" });
 

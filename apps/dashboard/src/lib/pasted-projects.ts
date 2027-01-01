@@ -9,7 +9,7 @@ type Cookie = { readonly name: string; readonly value: string };
 type Sealer = { readonly email: string; readonly signIn: string; readonly secret: string };
 
 /** A working day: browsers can restore a session's cookies after a restart, so they also run out by themselves. */
-export const LASTS_SECONDS = 12 * 60 * 60;
+const LASTS_SECONDS = 12 * 60 * 60;
 
 /** Separates these from sign-in cookies, which are sealed with the same secret, so neither passes for the other. */
 const SALT = "pasted-project";
@@ -24,8 +24,9 @@ export const pastedIdOf = (cookieName: string): string | undefined => {
 
 export const allowsLocal = (env: Env): boolean => env.NODE_ENV !== "production";
 
-/** As next-auth decides for the sign-in cookie: a browser on plain http would silently drop a secure one. */
-export const sendsSecurely = (env: Env): boolean => !env.NEXTAUTH_URL?.startsWith("http://");
+/** Secure when next-auth's sign-in cookie is: a browser on plain http would silently drop a secure one. */
+export const pastedCookieOptions = (env: Env) =>
+  ({ httpOnly: true, sameSite: "lax", path: "/", secure: !env.NEXTAUTH_URL?.startsWith("http://") }) as const;
 
 export const sealPaste = ({ paste: { name, host, token }, email, signIn, secret }: Sealer & { readonly paste: Paste }): Promise<string> =>
   encode({ token: { name, host, token, email, signIn }, secret, salt: SALT, maxAge: LASTS_SECONDS });

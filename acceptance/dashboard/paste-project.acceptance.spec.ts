@@ -33,10 +33,14 @@ test('a dashboard with no projects asks for one, shows its figures, and lets it 
 }) => {
   await submitSignIn(page);
   await expect(page).toHaveURL(`${EMPTY_DASHBOARD_URL}/projects`);
+  const chart = page.waitForResponse(/\/api\/series\?.*project=pasted-/, {
+    timeout: 60_000,
+  });
 
   await paste(page);
 
   await openedWithFigures(page);
+  expect((await chart).status()).toBe(200);
   await expect(picker(page).locator('option:checked')).toHaveText(
     'Pasted site'
   );
@@ -140,6 +144,34 @@ test('a project left behind by a sign-out that could not clean up does not come 
   ).toHaveLength(1);
   await submitSignIn(page);
   await expect(page).toHaveURL(`${EMPTY_DASHBOARD_URL}/projects`);
+
+  await page.unroute('**/api/projects');
+  await paste(page, { name: 'Added afterwards' });
+  await openedWithFigures(page);
+  expect(
+    (await context.cookies()).filter(({ name }) => name.startsWith('project.'))
+  ).toHaveLength(1);
+});
+
+test('a project is added only by a request a form elsewhere could not send', async ({
+  page,
+  context,
+}) => {
+  await submitSignIn(page);
+
+  const answer = await page.request.post('/api/projects', {
+    headers: { 'Content-Type': 'text/plain' },
+    data: JSON.stringify({
+      name: 'x',
+      host: FAKE_TINYBIRD_URL,
+      token: READ_TOKEN,
+    }),
+  });
+
+  expect(answer.status()).toBe(400);
+  expect(
+    (await context.cookies()).filter(({ name }) => name.startsWith('project.'))
+  ).toEqual([]);
 });
 
 test('the projects page sends someone who is not signed in to sign in first', async ({
@@ -152,4 +184,7 @@ test('the projects page sends someone who is not signed in to sign in first', as
     data: { name: 'x', host: FAKE_TINYBIRD_URL, token: READ_TOKEN },
   });
   expect(refused.status()).toBe(401);
+  expect((await page.request.get('/api/series?metric=visitors')).status()).toBe(
+    401
+  );
 });

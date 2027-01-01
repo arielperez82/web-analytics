@@ -1,7 +1,7 @@
 import { encode } from "next-auth/jwt";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { LASTS_SECONDS, pastedCookieName, pastedIdOf, projectsFor, sealPaste, sendsSecurely } from "./pasted-projects";
+import { pastedCookieName, pastedCookieOptions, pastedIdOf, projectsFor, sealPaste } from "./pasted-projects";
 import { publicProjects } from "./projects";
 
 const EMAIL = "owner@example.com";
@@ -75,13 +75,13 @@ describe("projectsFor", () => {
     expect("projects" in loaded && loaded.projects).toHaveLength(1);
   });
 
-  it("leaves out a project once its time is up", async () => {
+  it("leaves out a project after twelve hours", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2027, 0, 1) });
     const sealed = await cookie("pasted-1a2b3c4d");
-    vi.setSystemTime(Date.UTC(2027, 0, 1) + (LASTS_SECONDS - 60) * 1000);
+    vi.setSystemTime(Date.UTC(2027, 0, 1, 11, 59));
     expect(await loadedFrom([sealed])).toHaveLength(1);
 
-    vi.setSystemTime(Date.UTC(2027, 0, 1) + (LASTS_SECONDS + 60) * 1000);
+    vi.setSystemTime(Date.UTC(2027, 0, 1, 12, 1));
 
     expect(await loadedFrom([sealed])).toEqual([]);
   });
@@ -117,13 +117,22 @@ describe("projectsFor", () => {
   });
 });
 
-describe("sendsSecurely", () => {
+describe("pastedCookieOptions", () => {
   it.each([
     ["an https dashboard", "https://dash.example.com", true],
     ["a dashboard on plain http, whose browser would drop the cookie", "http://10.0.0.5:3000", false],
     ["a dashboard that does not say", undefined, true],
   ])("decides from the dashboard's own address: %s", (_label, NEXTAUTH_URL, secure) => {
-    expect(sendsSecurely({ NEXTAUTH_URL })).toBe(secure);
+    expect(pastedCookieOptions({ NEXTAUTH_URL }).secure).toBe(secure);
+  });
+
+  it("keeps the cookie from scripts and from other sites, and sets no end, so that closing the browser is one", () => {
+    expect(pastedCookieOptions({ NEXTAUTH_URL: "https://dash.example.com" })).toEqual({
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      secure: true,
+    });
   });
 });
 
