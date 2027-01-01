@@ -45,6 +45,9 @@ const checkWorkflow = (files: Files, commit: string): Check => {
   };
 };
 
+const settingsOf = (environment: string): string =>
+  `/environments/${encodeURIComponent(environment)}`;
+
 type Place = 'environment' | 'repo';
 
 const placesOf = async (
@@ -111,16 +114,37 @@ const repoTokenFinding = async (
       );
 };
 
+const missingEnvironment = (
+  environment: string,
+  {
+    branch,
+    isPrivate,
+  }: { readonly branch: string; readonly isPrivate: boolean }
+): Omit<Check, 'name'> =>
+  fail(
+    `There is no environment ${environment}: create it and let only ${branch} deploy.` +
+      (isPrivate
+        ? ' A private repo on GitHub Free needs none: set TINYBIRD_HOST and TINYBIRD_TOKEN on the repo instead.'
+        : '')
+  );
+
 const checkBranchRule = async (
   github: AskGithub,
   environment: string
 ): Promise<Check> => {
   const name = 'deploy branch rule';
+  const settings = settingsOf(environment);
   const repo = await github('');
   const defaultBranch = isRecord(repo) ? String(repo['default_branch']) : '';
-  const found = await github(environment);
+  const found = await github(settings);
   if (!isRecord(found)) {
-    return { name, ...fail('There is no such environment.') };
+    return {
+      name,
+      ...missingEnvironment(environment, {
+        branch: defaultBranch,
+        isPrivate: isRecord(repo) && repo['private'] === true,
+      }),
+    };
   }
   const policy = found['deployment_branch_policy'];
   if (!isRecord(policy)) {
@@ -135,7 +159,7 @@ const checkBranchRule = async (
     return { name, ...(await checkProtection(github, defaultBranch)) };
   }
   const allowed = branchesIn(
-    await github(`${environment}/deployment-branch-policies`)
+    await github(`${settings}/deployment-branch-policies`)
   );
   return {
     name,
@@ -153,7 +177,7 @@ export const checkDeployer = async ({
   environment,
 }: DeployerInputs): Promise<readonly Check[]> => {
   const commit = files.read(DEPLOY_PIN)?.trim() ?? '';
-  const settings = `/environments/${encodeURIComponent(environment)}`;
+  const settings = settingsOf(environment);
   const hosts = await placesOf(github, {
     environment: settings,
     setting: 'variables/TINYBIRD_HOST',
@@ -171,7 +195,7 @@ export const checkDeployer = async ({
           name: 'deploy branch rule',
           ...(await repoTokenFinding(github, tokens)),
         }
-      : await checkBranchRule(github, settings),
+      : await checkBranchRule(github, environment),
     { name: 'deploy host', ...settingFinding(hosts, 'TINYBIRD_HOST variable') },
     {
       name: 'deploy token',
