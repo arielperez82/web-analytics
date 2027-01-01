@@ -1,6 +1,7 @@
 import { decode, encode } from "next-auth/jwt";
 
 import { type Paste, readPaste } from "./paste";
+import { isPastedId } from "./pasted-id";
 import { type LoadedProjects, loadProjects, type Project } from "./projects";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -13,9 +14,6 @@ export const LASTS_SECONDS = 12 * 60 * 60;
 /** Separates these from sign-in cookies, which are sealed with the same secret, so neither passes for the other. */
 const SALT = "pasted-project";
 const COOKIE_PREFIX = "project.";
-const PASTED_ID = /^pasted-[0-9a-f]{8}$/;
-
-export const isPastedId = (id: string): boolean => PASTED_ID.test(id);
 
 export const pastedCookieName = (id: string): string => `${COOKIE_PREFIX}${id}`;
 

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AccountMenu } from "./AccountMenu";
@@ -10,6 +10,7 @@ vi.mock("next-auth/react", () => ({ signOut: (options: unknown) => signOut(optio
 afterEach(() => {
   cleanup();
   signOut.mockClear();
+  vi.unstubAllGlobals();
 });
 
 const renderMenu = (collapsed = false) => render(<AccountMenu email="viewer@example.com" collapsed={collapsed} settingsHref="/settings?project=acme" />);
@@ -57,13 +58,14 @@ describe("AccountMenu", () => {
     expect(document.activeElement).not.toBe(trigger());
   });
 
-  it("signs out to the login page", () => {
+  it("signs out to the login page", async () => {
+    vi.stubGlobal("fetch", () => Promise.resolve(new Response(null, { status: 204 })));
     renderMenu();
     fireEvent.click(trigger());
 
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
 
-    expect(signOut).toHaveBeenCalledWith({ callbackUrl: "/login" });
+    await waitFor(() => expect(signOut).toHaveBeenCalledWith({ callbackUrl: "/login" }));
   });
 
   it("closes on Escape and returns focus to the trigger", () => {

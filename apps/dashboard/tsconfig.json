@@ -37,7 +37,9 @@
     ".next-e2e/types/**/*.ts",
     ".next-e2e/dev/types/**/*.ts",
     ".next-acceptance/types/**/*.ts",
-    ".next-acceptance/dev/types/**/*.ts"
+    ".next-acceptance/dev/types/**/*.ts",
+    ".next-acceptance-empty/types/**/*.ts",
+    ".next-acceptance-empty/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

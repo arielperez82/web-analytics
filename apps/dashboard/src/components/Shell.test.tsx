@@ -14,7 +14,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: () => undefined }),
   useSearchParams: () => new URLSearchParams(location.search),
 }));
-vi.mock("next-auth/react", () => ({ signOut: () => undefined }));
+const signOut = vi.hoisted(() => vi.fn());
+vi.mock("next-auth/react", () => ({ signOut }));
 
 afterEach(() => {
   cleanup();
@@ -270,6 +271,48 @@ describe("Shell with several projects", () => {
     expect(select.selectedOptions[0].textContent).toBe("Choose a project");
     fireEvent.change(select, { target: { value: "acme" } });
     expect(new URLSearchParams(window.location.search).get("project")).toBe("acme");
+  });
+
+  it("names a pasted project in every request even when it is the only one, and shows which it is", async () => {
+    location.search = "tenant=t";
+    const api = renderShell({ projects: [{ ...project("pasted-1a2b3c4d", "Northwind"), pasted: true }] });
+
+    expect((await picker()).selectedOptions[0].textContent).toBe("Northwind");
+    await waitFor(() => expect(namedBy(api, "domains")).toEqual(["pasted-1a2b3c4d"]));
+    expect(namedBy(api, "tenants")).toEqual(["pasted-1a2b3c4d"]);
+  });
+
+  it("explains a link to a pasted project that is no longer there", async () => {
+    location.search = "project=pasted-1a2b3c4d";
+    renderShell({ projects: several });
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "This project was pasted in for an earlier sign-in, or by someone else. Add it again to see it.",
+    );
+  });
+
+  it("leads to adding a project from the account menu", async () => {
+    renderShell();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Account menu" }));
+
+    expect(screen.getByRole("link", { name: "Add or remove projects" }).getAttribute("href")).toBe("/projects");
+  });
+
+  it("forgets pasted projects before signing out, and signs out even when that fails", async () => {
+    renderShell();
+    const done: string[] = [];
+    signOut.mockImplementation(() => done.push("signed out"));
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      done.push(`${init?.method ?? "GET"} ${url}`);
+      return Promise.reject(new Error("offline"));
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Account menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+    await waitFor(() => expect(done).toContain("signed out"));
+    expect(done.filter((step) => !step.startsWith("GET"))).toEqual(["DELETE /api/projects", "signed out"]);
   });
 
   it("shows what is wrong with the project settings instead of any figures", async () => {

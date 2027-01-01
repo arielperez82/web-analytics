@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { signOut } from "next-auth/react";
 
+import { signOutAndForget } from "@/lib/sign-out";
 import { usePopover } from "@/lib/use-popover";
 
 export const AccountMenu = ({
@@ -37,7 +37,10 @@ export const AccountMenu = ({
           <Link href={settingsHref} onClick={popover.hide}>
             Settings
           </Link>
-          <button type="button" onClick={() => void signOut({ callbackUrl: "/login" })}>
+          <Link href="/projects" onClick={popover.hide}>
+            Add or remove projects
+          </Link>
+          <button type="button" onClick={() => void signOutAndForget()}>
             Sign out
           </button>
         </div>
