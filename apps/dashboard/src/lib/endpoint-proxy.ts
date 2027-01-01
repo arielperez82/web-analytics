@@ -3,6 +3,7 @@ import { isPathDepth, MAX_FLOW_PAGES_PER_STEP, MAX_PATH_DEPTH } from "./conversi
 import { eventMatchParam, parseEventMatchParam } from "./event-match";
 import { funnelStepsParam, parseFunnelSteps } from "./funnel-steps";
 import { isDenominator, isValidGoalEvent, isValidGoalPath } from "./goals";
+import { isMissingReport, MISSING_REPORT } from "./older-workspace";
 import { isValidTimeZone } from "./time-zone";
 
 export const ALLOWED_ENDPOINTS: readonly string[] = [
@@ -250,11 +251,20 @@ const isThrown = (error: string, message: string): boolean => {
   return error === thrown || (error.startsWith(thrown) && AFTER_THROWN_MESSAGE.includes(error.charAt(thrown.length)));
 };
 
-const pipeRefusal = async (refusals: readonly string[], response: Response): Promise<ProxyResult> => {
-  if (response.status !== HTTP_BAD_REQUEST) return upstreamError;
+const upstreamRefusal = async ({
+  name,
+  refusals,
+  response,
+}: {
+  readonly name: string;
+  readonly refusals: readonly string[];
+  readonly response: Response;
+}): Promise<ProxyResult> => {
+  const { status } = response;
   const { error } = (await response.json().catch(() => ({}))) as { error?: unknown };
-  const known =
-    typeof error === "string" ? refusals.find((message) => error === message || isThrown(error, message)) : undefined;
+  if (isMissingReport({ name, status, error })) return MISSING_REPORT;
+  if (status !== HTTP_BAD_REQUEST || typeof error !== "string") return upstreamError;
+  const known = refusals.find((message) => error === message || isThrown(error, message));
   return known === undefined ? upstreamError : { status: HTTP_BAD_REQUEST, body: { error: known } };
 };
 
@@ -316,7 +326,7 @@ export const proxyEndpoint = async (
     });
     return response.ok
       ? { status: 200, body: await response.json() }
-      : await pipeRefusal(refusalsFor(name, compared.query), response);
+      : await upstreamRefusal({ name, refusals: refusalsFor(name, compared.query), response });
   } catch {
     return upstreamError;
   }
