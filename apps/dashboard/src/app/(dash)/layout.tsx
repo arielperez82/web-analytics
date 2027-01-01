@@ -1,20 +1,19 @@
-import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 
 import { Shell } from "@/components/Shell";
-import { buildAuthOptions } from "@/lib/auth-options";
-import { loadProjects, publicProjects } from "@/lib/projects";
+import { publicProjects } from "@/lib/projects";
+import { currentViewer } from "@/lib/viewer";
 
 const Layout = async ({ children }: { children: ReactNode }) => {
-  const session = await getServerSession(buildAuthOptions(process.env));
-  if (!session?.user?.email) redirect("/login");
-  const loaded = loadProjects(process.env);
+  const { email, loaded } = await currentViewer();
+  if (email === undefined) redirect("/login");
+  if (!("error" in loaded) && loaded.projects.length === 0) redirect("/projects");
   const settings = "error" in loaded ? { projects: [], projectsError: loaded.error } : { projects: publicProjects(loaded.projects) };
   return (
     <Suspense>
-      <Shell email={session.user.email} {...settings}>{children}</Shell>
+      <Shell email={email} {...settings}>{children}</Shell>
     </Suspense>
   );
 };

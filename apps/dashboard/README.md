@@ -64,7 +64,23 @@ The list holds no secrets, so it can be kept in a repo; the tokens go in the var
 the ids, names and goals. A mistake in the list stops the whole dashboard with a message that says what to fix, so that
 a project is never left out unnoticed. With more than one project, an API call has to say which: `project=blog`.
 
-Everyone who may sign in sees every project.
+Everyone who may sign in sees every project in the settings.
+
+## Adding a project from the dashboard
+
+Anyone signed in can add a project under **Add or remove projects** in the account menu, without touching the settings.
+A dashboard with neither `TINYBIRD_TOKEN` nor `DASHBOARD_PROJECTS` starts on that page. It asks for a name, the
+workspace's API address and its `dashboard` token.
+
+- **Who sees it:** only the person who added it, in that browser.
+- **How long:** until they sign out or close the browser, and never more than 12 hours.
+- **Where the token is:** in a cookie encrypted with `NEXTAUTH_SECRET` that scripts cannot read. The server keeps no
+  copy of it on disk and never logs it or puts it in an address. Changing `NEXTAUTH_SECRET` ends every added project.
+- **What is accepted:** only Tinybird's own API addresses over https (and Tinybird Local outside production), because
+  the server sends the token there. A token that could change the workspace is refused; so is one that cannot read it.
+- **Limits:** five at a time. They have no goals and no pinned tenant: the sidebar offers the workspace's tenants.
+
+A project that should stay belongs in `DASHBOARD_PROJECTS`.
 
 ## A workspace older than the dashboard
 

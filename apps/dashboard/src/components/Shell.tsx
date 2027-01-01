@@ -7,6 +7,7 @@ import { PageHeader } from "@/ds/PageHeader";
 import { SidebarNav, type SidebarNavProps } from "@/ds/SidebarNav";
 import { DEFAULT_DAYS, hrefFor, inProject, withoutPage } from "@/lib/dashboard-state";
 import { activeFilters, FILTER_TITLE, toggleFilter } from "@/lib/filters";
+import { isPastedId } from "@/lib/pasted-id";
 import { ProjectProvider } from "@/lib/project-scope";
 import type { PublicProject } from "@/lib/projects";
 import { resolveTenantScope, type TenantScope } from "@/lib/tenant-scope";
@@ -29,18 +30,24 @@ type ShellProps = {
   readonly children: ReactNode;
 };
 
+const unknownProject = (id: string | undefined): string =>
+  id !== undefined && isPastedId(id)
+    ? "This project was pasted in for an earlier sign-in, or by someone else. Add it again to see it."
+    : `This dashboard has no project called ${id}.`;
+
 export const Shell = ({ email, projects, projectsError, children }: ShellProps) => {
   const { state, update } = useDashboardState();
   const project = state.project === undefined ? projects[0] : projects.find(({ id }) => id === state.project);
-  const unknown = project === undefined ? `This dashboard has no project called ${state.project}.` : undefined;
+  const unknown = project === undefined ? unknownProject(state.project) : undefined;
+  const named = projects.length > 1 || project?.pasted === true;
   const { goals, goalErrors } = project ?? { goals: [], goalErrors: [] };
   return (
-    <ProjectProvider value={{ id: projects.length > 1 ? project?.id : undefined, goals, goalErrors }}>
+    <ProjectProvider value={{ id: named ? project?.id : undefined, goals, goalErrors }}>
       <TenantShell
         email={email}
         problem={projectsError ?? unknown}
         picker={
-          projects.length > 1 || (unknown !== undefined && projects.length > 0) ? (
+          named || (unknown !== undefined && projects.length > 0) ? (
             <ProjectPicker projects={projects} chosen={project?.id} onChoose={(id) => update(inProject(state, id))} />
           ) : undefined
         }

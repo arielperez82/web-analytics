@@ -70,13 +70,17 @@ export const waitForHydration = async (page: Page): Promise<void> => {
   });
 };
 
-export const signIn = async (page: Page): Promise<void> => {
+export const submitSignIn = async (page: Page): Promise<void> => {
   await page.goto('/login', { waitUntil: 'networkidle' });
   await page.getByPlaceholder('dev login email').fill('acceptance@example.com');
   await page.getByRole('button', { name: 'Dev login' }).click();
   await page.waitForURL(url => !url.pathname.startsWith('/login'), {
     timeout: 30_000,
   });
+};
+
+export const signIn = async (page: Page): Promise<void> => {
+  await submitSignIn(page);
   await waitForHydration(page);
 };
 
