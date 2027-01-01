@@ -11,6 +11,6 @@ export const parseJson = (raw: string): unknown => {
 
 /** Undefined unless it was sent as JSON, which a page elsewhere cannot do unasked: a plain form can only send text. */
 export const jsonBodyOf = async (request: Request): Promise<unknown> => {
-  const [type] = (request.headers.get("Content-Type") ?? "").split(";");
-  return type.trim().toLowerCase() === "application/json" ? parseJson(await request.text()) : undefined;
+  const sentAs = request.headers.get("Content-Type") ?? "";
+  return /^application\/json\s*(;|$)/i.test(sentAs) ? parseJson(await request.text()) : undefined;
 };

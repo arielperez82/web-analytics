@@ -6,7 +6,8 @@ given, so the numbers in a fixture are deliberately unlike anything derivable fr
 
 `paste-project` is the exception: it uses a second dashboard with no projects (port 3102, dist dir
 `.next-acceptance-empty`) whose server really calls a small fake Tinybird (port 3103), so a pasted token takes its whole
-path.
+path. It needs `DASHBOARD_PROJECTS` and `DASHBOARD_TENANT_ID` left out of `apps/dashboard/.env.local`, which would give
+that dashboard projects or an error.
 
 A running `next dev` adds `.next-acceptance` types to `apps/dashboard/tsconfig.json`; that edit is committed.
 

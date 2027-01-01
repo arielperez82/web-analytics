@@ -24,7 +24,7 @@ export const pastedIdOf = (cookieName: string): string | undefined => {
 
 export const allowsLocal = (env: Env): boolean => env.NODE_ENV !== "production";
 
-/** Secure when next-auth's sign-in cookie is: a browser on plain http would silently drop a secure one. */
+/** Secure unless the dashboard's own address is plain http, where a browser would silently drop a secure cookie. */
 export const pastedCookieOptions = (env: Env) =>
   ({ httpOnly: true, sameSite: "lax", path: "/", secure: !env.NEXTAUTH_URL?.startsWith("http://") }) as const;
 

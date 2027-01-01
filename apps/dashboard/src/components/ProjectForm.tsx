@@ -55,7 +55,7 @@ export const ProjectForm = ({ open = (url) => window.location.assign(url) }: Pro
       </label>
       <label>
         Read token
-        <input name="token" required type="password" autoComplete="off" spellCheck={false} aria-describedby="token-help" />
+        <input name="token" className="masked" required type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby="token-help" />
       </label>
       <p id="token-help" className="muted">
         In Tinybird, open Tokens and copy the one named dashboard. It can read the reports and change nothing.
