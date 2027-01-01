@@ -95,8 +95,13 @@ const singleProject = (env: Env): readonly Project[] => {
   ];
 };
 
-export const loadProjects = (env: Env): LoadedProjects =>
-  env.DASHBOARD_PROJECTS === undefined ? { projects: singleProject(env) } : listedProjects(env.DASHBOARD_PROJECTS, env);
+export const loadProjects = (env: Env): LoadedProjects => {
+  if (env.DASHBOARD_PROJECTS !== undefined) return listedProjects(env.DASHBOARD_PROJECTS, env);
+  const projects = singleProject(env);
+  return projects.length === 0 && text(env.DASHBOARD_TENANT_ID) !== undefined
+    ? { error: "DASHBOARD_TENANT_ID is set, but TINYBIRD_TOKEN is not" }
+    : { projects };
+};
 
 export const publicProjects = (projects: readonly Project[]): readonly PublicProject[] =>
   projects.map(({ id, name, goals, goalErrors, pasted }) => ({ id, name, goals, goalErrors, ...(pasted ? { pasted } : {}) }));
