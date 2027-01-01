@@ -24,6 +24,10 @@ const picker = (page: Page) => page.getByRole('combobox', { name: 'Project' });
 const pastedFigures = (page: Page) =>
   page.getByText('/only-in-the-pasted-workspace');
 
+// Nobody has opened this dashboard's pages yet, so the first one is compiled while the viewer waits.
+const openedWithFigures = (page: Page): Promise<void> =>
+  expect(pastedFigures(page)).toBeVisible({ timeout: 30_000 });
+
 test('a dashboard with no projects asks for one, shows its figures, and lets it be removed', async ({
   page,
 }) => {
@@ -32,7 +36,7 @@ test('a dashboard with no projects asks for one, shows its figures, and lets it 
 
   await paste(page);
 
-  await expect(pastedFigures(page)).toBeVisible();
+  await openedWithFigures(page);
   await expect(picker(page).locator('option:checked')).toHaveText(
     'Pasted site'
   );
@@ -64,7 +68,7 @@ test('the pasted token reaches neither the page, its scripts nor any address', a
   page.on('request', request => urls.push(request.url()));
   await submitSignIn(page);
   await paste(page);
-  await expect(pastedFigures(page)).toBeVisible();
+  await openedWithFigures(page);
 
   const html = (await (await page.reload())?.text()) ?? '';
   const readable = await page.evaluate<string>('document.cookie');
@@ -105,7 +109,7 @@ test('a token the workspace refuses is not kept, and the form says so', async ({
 test('signing out forgets what was pasted', async ({ page, context }) => {
   await submitSignIn(page);
   await paste(page);
-  await expect(pastedFigures(page)).toBeVisible();
+  await openedWithFigures(page);
 
   await page.getByRole('button', { name: 'Account menu' }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();
