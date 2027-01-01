@@ -40,6 +40,26 @@ test.describe('client embedded in a real page', () => {
     });
   });
 
+  test('sends nothing typed into the query or fragment, in page hits or web vitals', async ({
+    page,
+  }) => {
+    const events = await collectEvents(page);
+    const marker = 'typed-by-the-visitor';
+
+    await page.goto(
+      `/pricing?web_vitals&salary=${marker}&utm_source=newsletter#${marker}`
+    );
+    await expect
+      .poll(() => events.map(event => event.action))
+      .toEqual(expect.arrayContaining(['page_hit', 'web_vital']));
+    await settle(page);
+
+    expect(JSON.stringify(events)).not.toContain(marker);
+    expect(events[0]?.payload.href).toMatch(
+      /\/pricing\?utm_source=newsletter$/
+    );
+  });
+
   test('records the named goal alongside the page hit on the goal page', async ({
     page,
   }) => {

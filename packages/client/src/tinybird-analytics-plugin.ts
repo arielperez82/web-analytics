@@ -4,6 +4,7 @@
  * Compatible with Tinybird Web Analytics Starter Kit
  */
 
+import { sendsFullAddresses } from './address';
 import initializeTinybirdAnalytics, {
   type TinybirdAnalyticsConfig,
   type TinybirdEvent
@@ -39,11 +40,13 @@ function tinybirdPlugin(pluginConfig: TinybirdPluginConfig = {}) {
     },
     page: ({ payload: { properties = {} } }: { payload: AnalyticsPayload }) => {
       // Removing analytics.js url and path properties, which are handled by the href and pathname properties in tinybird-analytics.ts
+      // Its search and hash are the page's whole query and fragment, which can hold what a visitor typed
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { url, path, ...rest } = properties
+      const { url, path, search, hash, ...rest } = properties
 
       const pageProperties = {
-        ...rest
+        ...rest,
+        ...(sendsFullAddresses() && { search, hash })
       }
 
       window.tinybirdAnalytics.page(pageProperties)

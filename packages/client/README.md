@@ -85,6 +85,8 @@ analytics.identify("user123", {
   names its own goals and paths, for example
   `goals: [{ name: 'book_session', path: '/book/confirmed' }]`. For conversions
   that are not a page view, call `analytics.track(name, {})` yourself
+- `sendFullAddresses`: Send addresses with their whole query and fragment
+  (default: `false`, see [Addresses](#addresses))
 - - `tenantId`: Your tenant identifier (default: domain)
 
 ### Example Configuration
@@ -243,7 +245,8 @@ following properties:
 
 - `element_id`: The ID of the clicked element (if present)
 - `link_type`: Automatically inferred type (`web`, `social`, `media`, `email`)
-- `link_url`: The destination URL
+- `link_url`: The destination URL, without its query and fragment except `utm_*`
+  tags (see [Addresses](#addresses))
 - `link_text`: The link text content
 - Custom properties from `data-track-prop*` attributes
 
@@ -311,6 +314,37 @@ initTinybirdAnalytics({
 
 - **Do Not Track**: Automatically respects user's Do Not Track preferences
 - **PII Masking**: Automatically masks potentially sensitive data
+- **Clean addresses**: Sends no query string or fragment, except `utm_*` tags
+
+### Addresses
+
+A page's query and fragment can hold what a visitor typed, such as the inputs of
+a calculator or a search. The tracker leaves them out of every event:
+
+- `href`, `referrer`, `original_referrer` and `link_url` are sent as origin, path
+  and `utm_*` tags. `https://example.com/quote?salary=90000&utm_source=news#step-2`
+  is sent as `https://example.com/quote?utm_source=news`
+- Page views carry no `search` or `hash`. Link clicks carry only the `utm_*` tags
+  in `link_params`, and an empty `link_hash`
+- Web vitals carry only `name`, `value`, `delta`, `rating`, `id` and
+  `navigationType`, and not the page address and performance entries the browser
+  reports with them
+
+Paths are sent as they are, and so is anything you pass yourself: event
+properties, traits, `globalAttributes`, and the text, subject and body of a
+tracked link. Keep what visitors type out of those. The exceptions are `search`
+and `hash` passed to `page()`: analytics.js fills them from the address, so they
+are dropped.
+
+If your reports need the whole query, and it never holds what a visitor typed,
+opt in to full addresses. Web vitals stay limited to the fields above:
+
+```typescript
+const analytics = initTinybirdAnalytics({
+  // ... other config
+  sendFullAddresses: true,
+});
+```
 
 ## TypeScript Support
 

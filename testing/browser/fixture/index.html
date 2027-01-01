@@ -17,7 +17,7 @@
         proxyUrl: `${proxy}/api/tracking`,
         domain: 'fixture.test',
         tenantId: query.get('tenant') ?? undefined,
-        webVitals: false,
+        webVitals: query.has('web_vitals'),
         goals: [{ name: 'signed_up', path: '/welcome/done' }],
       });
       analytics.page();

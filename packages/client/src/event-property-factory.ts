@@ -1,3 +1,5 @@
+import { cleanAddress, sendsFullAddresses } from './address'
+
 export interface LinkClickProperties {
   link_url: string
   link_text: string
@@ -39,14 +41,16 @@ const linkClickPropertyGenerator = (
   link: HTMLAnchorElement,
   linkType = 'web'
 ): LinkClickProperties => {
-  const url = new URL(link.href, window.location.origin)
+  // A link within the page (#pricing) has the page's own query in its address
+  const address = sendsFullAddresses() ? link.href : cleanAddress(link.href)
+  const url = new URL(address, window.location.origin)
   const mappedSearchParams = new URLSearchParams()
   url.searchParams.forEach((value, key) => {
     mappedSearchParams.set(key, decodeURIComponent(value))
   })
 
   return {
-    link_url: link.href,
+    link_url: address,
     link_text: link.textContent?.trim() || '',
     link_host: url.hostname,
     link_path: url.pathname,
