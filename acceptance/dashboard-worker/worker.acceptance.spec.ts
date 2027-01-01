@@ -21,13 +21,19 @@ const signedIn = async (context: BrowserContext, baseURL = '') => {
 test('the Worker sends a stranger to sign in, and offers Google and no development login', async ({
   page,
 }) => {
-  await page.goto('/');
+  const answer = await page.goto('/');
 
+  expect(answer?.headers()['content-security-policy']).toBe(
+    "frame-ancestors 'none'"
+  );
   await expect(page).toHaveURL(/\/login/);
   await expect(
     page.getByRole('button', { name: 'Sign in with Google' })
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Dev login' })).toHaveCount(0);
+  const providers: unknown = await (
+    await page.request.get('/api/auth/providers')
+  ).json();
+  expect(providers).toEqual({ google: expect.anything() });
 });
 
 test('the Worker reads a workspace and shows its figures, also with a filter', async ({
