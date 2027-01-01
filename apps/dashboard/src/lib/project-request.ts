@@ -15,7 +15,10 @@ const refused = (status: number, error: string): Answer => ({ status, body: { er
 const chosenProject = (projects: readonly Project[], asked: readonly string[]): Project | string => {
   if (asked.length > 1) return "Give one project";
   const [id] = asked;
-  if (id === undefined || id === "") return projects.length === 1 ? projects[0] : "project is required";
+  if (id === undefined || id === "") {
+    const configured = projects.filter(({ pasted }) => !pasted);
+    return configured.length === 1 ? configured[0] : "project is required";
+  }
   return projects.find((project) => project.id === id) ?? "Unknown project";
 };
 
