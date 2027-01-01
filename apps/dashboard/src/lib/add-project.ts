@@ -34,9 +34,10 @@ const USE_DASHBOARD_TOKEN = "Paste the one named dashboard, from Tokens in Tinyb
 
 /** Undefined when the token reads the reports and is not an admin one. Its other permissions are not checked. */
 const problemWith = async ({ host, token }: Paste, fetch: AddDeps["fetch"]): Promise<Added | undefined> => {
+  // A redirect is an answer like any other, so the token never follows one. Cloudflare Workers refuse redirect: "error".
   const ask = async (path: string): Promise<number | undefined> => {
     try {
-      const { status } = await fetch(`${host}${path}`, { headers: { Authorization: `Bearer ${token}` }, redirect: "error" });
+      const { status } = await fetch(`${host}${path}`, { headers: { Authorization: `Bearer ${token}` }, redirect: "manual" });
       return status;
     } catch {
       return undefined;

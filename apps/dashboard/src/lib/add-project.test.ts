@@ -61,7 +61,7 @@ describe("addProject", () => {
       expect(new URL(url).origin).toBe(HOST);
       expect(url).not.toContain(TOKEN);
       expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${TOKEN}`);
-      expect(init?.redirect).toBe("error");
+      expect(init?.redirect).toBe("manual");
     }
   });
 
@@ -92,6 +92,7 @@ describe("addProject", () => {
     ["a token the workspace does not know", { "/v0/pipes/tenants.json": { status: 401 } }, 422, /does not accept/],
     ["a workspace without the reports", { "/v0/pipes/tenants.json": { status: 404 } }, 422, /does not have web-analytics/],
     ["a workspace that fails", { "/v0/pipes/tenants.json": { status: 500 } }, 502, /could not be reached/],
+    ["an address that sends the token elsewhere", { "/v0/pipes/tenants.json": { status: 302 } }, 502, /could not be reached/],
     ["a workspace that is down", { "/v0/pipes/tenants.json": "down" }, 502, /could not be reached/],
     ["a token whose reach cannot be checked", { "/v0/tokens/": { status: 500 } }, 502, /could not be reached/],
   ])("keeps nothing of %s, and says so without repeating the token", async (_label, answers, status, error) => {
