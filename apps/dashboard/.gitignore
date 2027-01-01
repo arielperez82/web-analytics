@@ -6,3 +6,6 @@ next-env.d.ts
 .next-acceptance/
 .next-demo/
 .next-acceptance-empty/
+.open-next/
+.wrangler/
+.dev.vars
