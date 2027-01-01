@@ -73,6 +73,28 @@ describe("signIn callback", () => {
   });
 });
 
+describe("the sign-in id", () => {
+  const { jwt, session } = buildAuthOptions(baseEnv).callbacks ?? {};
+  const signedIn = (token: object) => jwt?.({ token, user: { id: "1", email: "a@splicelabs.xyz" } } as never);
+
+  it("is new for every sign-in, also of the same person", async () => {
+    const [first, second] = [await signedIn({ email: "a@splicelabs.xyz" }), await signedIn({ email: "a@splicelabs.xyz" })];
+
+    expect(first).toEqual({ email: "a@splicelabs.xyz", signIn: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+    expect(second?.signIn).not.toBe(first?.signIn);
+  });
+
+  it("stays the same while the sign-in lasts, and is on the session the server reads", async () => {
+    const token = await signedIn({ email: "a@splicelabs.xyz" });
+
+    expect(await jwt?.({ token } as never)).toEqual(token);
+    expect(await session?.({ session: { user: { email: "a@splicelabs.xyz" } }, token } as never)).toEqual({
+      user: { email: "a@splicelabs.xyz" },
+      signIn: token?.signIn,
+    });
+  });
+});
+
 describe("pages", () => {
   it("sends unauthenticated users to the custom login page", () => {
     expect(buildAuthOptions(baseEnv).pages?.signIn).toBe("/login");

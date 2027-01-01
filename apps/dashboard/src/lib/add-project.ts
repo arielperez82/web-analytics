@@ -6,6 +6,7 @@ type Cookie = { readonly name: string; readonly value: string };
 type AddRequest = {
   readonly body: unknown;
   readonly email: string;
+  readonly signIn: string | undefined;
   readonly cookies: readonly Cookie[];
 };
 
@@ -51,13 +52,14 @@ const problemWith = async ({ host, token }: Paste, fetch: AddDeps["fetch"]): Pro
     : refused(502, "The workspace could not be reached. Check the address, then try again.");
 };
 
-export const addProject = async ({ body, email, cookies }: AddRequest, { env, newId, fetch }: AddDeps): Promise<Added> => {
+export const addProject = async ({ body, email, signIn, cookies }: AddRequest, { env, newId, fetch }: AddDeps): Promise<Added> => {
   if (!email) return refused(401, "Unauthorized");
+  if (!signIn) return refused(401, "Sign out, then sign in again to add a project.");
   const secret = env.NEXTAUTH_SECRET;
   if (!secret) return refused(500, "NEXTAUTH_SECRET is not set");
   const paste = readPaste(body, { allowLocal: allowsLocal(env) });
   if ("error" in paste) return refused(400, paste.error);
-  const loaded = await projectsFor({ env, cookies, email });
+  const loaded = await projectsFor({ env, cookies, email, signIn });
   if ("error" in loaded) return refused(500, loaded.error);
   const readable = loaded.projects.filter(({ pasted }) => pasted).map(({ id }) => pastedCookieName(id));
   if (readable.length >= MAX_PASTED)
@@ -68,7 +70,7 @@ export const addProject = async ({ body, email, cookies }: AddRequest, { env, ne
   return {
     status: 201,
     body: { id },
-    cookie: { name: pastedCookieName(id), value: await sealPaste({ paste, email, secret }) },
+    cookie: { name: pastedCookieName(id), value: await sealPaste({ paste, email, signIn, secret }) },
     unreadable: cookies.map(({ name }) => name).filter((name) => pastedIdOf(name) !== undefined && !readable.includes(name)),
   };
 };
