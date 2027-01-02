@@ -42,9 +42,9 @@ describe("ProjectForm", () => {
 
     await waitFor(() => expect(opened).toEqual(["/?project=pasted-1a2b3c4d"]));
     expect(sent).toHaveLength(1);
-    expect(sent[0].url).toBe("/api/projects");
-    expect(sent[0].init?.method).toBe("POST");
-    expect(JSON.parse(String(sent[0].init?.body))).toEqual({
+    expect(sent[0]?.url).toBe("/api/projects");
+    expect(sent[0]?.init?.method).toBe("POST");
+    expect(JSON.parse(String(sent[0]?.init?.body))).toEqual({
       name: "Northwind",
       host: "https://api.us-east.aws.tinybird.co",
       token: "p.read-token",

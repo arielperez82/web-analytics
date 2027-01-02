@@ -29,10 +29,12 @@ const itemsOf = async (name: string) => {
   return [...list.children].filter((child): child is HTMLElement => child instanceof HTMLElement);
 };
 
-const stepsOf = (item: HTMLElement) =>
-  within(within(item).getByRole("list", { name: "Steps" }))
+const stepsOf = (item: HTMLElement | undefined) => {
+  if (item === undefined) throw new Error("there is no such path in the list");
+  return within(within(item).getByRole("list", { name: "Steps" }))
     .getAllByRole("listitem")
     .map((step) => step.getAttribute("aria-label") ?? step.textContent);
+};
 
 describe("PageJourneys", () => {
   it("asks for the paths to the page three pages deep and shows each ending at this page, with the API's figures", async () => {
@@ -43,9 +45,9 @@ describe("PageJourneys", () => {
     const [first, second] = await itemsOf("Paths to this page");
     expect(stepsOf(first)).toEqual(["Entry", "/home", "/docs", "This page"]);
     expect(stepsOf(second)).toEqual(["Earlier pages", "/blog", "/docs", "/home", "This page"]);
-    expect(first.textContent).toContain("40");
-    expect(first.textContent).toContain("50%");
-    expect(second.querySelector<HTMLElement>("[data-bar]")?.style.width).toBe("25%");
+    expect(first?.textContent).toContain("40");
+    expect(first?.textContent).toContain("50%");
+    expect(second?.querySelector<HTMLElement>("[data-bar]")?.style.width).toBe("25%");
     const query = api.requestsTo("paths_to_page")[0];
     expect(query?.get("pathname")).toBe("/pricing");
     expect(query?.get("page")).toBe("/pricing");
@@ -86,9 +88,9 @@ describe("PageJourneys", () => {
     render(<PageJourneys direction="to" page="/pricing" params={params} comparison={comparison} />);
 
     const [first, second, third] = await itemsOf("Paths to this page");
-    expect(first.textContent).toContain("-10 pp");
-    expect(second.textContent).toContain("New");
-    expect(third.textContent).toContain("Gone (was 20)");
+    expect(first?.textContent).toContain("-10 pp");
+    expect(second?.textContent).toContain("New");
+    expect(third?.textContent).toContain("Gone (was 20)");
     const query = api.requestsTo("paths_to_page")[0];
     expect(query?.get("include_previous_period")).toBe("true");
     expect(query?.get("compare")).toBe("previous_period");
