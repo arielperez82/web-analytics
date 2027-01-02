@@ -142,8 +142,8 @@ describe("SidebarNav", () => {
       const order = [...screen.getByRole("navigation", { name: "Main" }).querySelectorAll("button,a")].map((node) => node.textContent);
 
       expect(buttons).toContain("demo.example.com");
-      expect(order.indexOf("demo.example.com")).toBeLessThan(order.indexOf(links[0].textContent ?? ""));
-      expect(order.indexOf("me@example.com")).toBeGreaterThan(order.indexOf(links[links.length - 1].textContent ?? ""));
+      expect(order.indexOf("demo.example.com")).toBeLessThan(order.indexOf(links[0]?.textContent ?? ""));
+      expect(order.indexOf("me@example.com")).toBeGreaterThan(order.indexOf(links.at(-1)?.textContent ?? ""));
     });
 
     it("leaves the site chooser out but keeps the account reachable when collapsed", () => {
