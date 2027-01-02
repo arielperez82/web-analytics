@@ -1372,23 +1372,6 @@ export type TrendOutput = InferOutputRow<typeof trend>;
 // Top-N Endpoints
 // ============================================================================
 
-/**
- * Final node for ranked lists: each row's bar as a percentage of the largest row, so the UI sizes
- * bars without arithmetic.
- */
-const barPercentNode = () =>
-  node({
-    name: "endpoint",
-    description: "Adds each row's bar size as a percentage of the busiest row",
-    sql: `
-        SELECT
-            *,
-            round(if(max(sessions) OVER () = 0, 0, sessions * 100.0 / max(sessions) OVER ()), 2) AS bar_percent
-        FROM ranked
-        ORDER BY sessions DESC
-      `,
-  });
-
 const rankedBarPercentNode = (label: string, { ties = "unordered" }: { readonly ties?: "unordered" | "by_label" } = {}) =>
   node({
     name: "endpoint",
