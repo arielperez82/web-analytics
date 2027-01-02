@@ -124,6 +124,7 @@ jobs:
           DEPLOYED_COMMIT: ${{ steps.pin.outputs.commit }}
         run: pnpm exec opennextjs-cloudflare deploy -- --dry-run --name "$DASHBOARD_WORKER" --keep-vars --var "DEPLOYING_REPO:$DEPLOYING_REPO" --var "DEPLOYED_COMMIT:$DEPLOYED_COMMIT"
 
+      # Wrangler prints the plain-text settings of a Worker that was last changed in the Cloudflare dashboard, as a warning.
       - name: Deploy
         if: inputs.action == 'deploy'
         working-directory: web-analytics/apps/dashboard
@@ -133,6 +134,7 @@ jobs:
           DASHBOARD_WORKER: ${{ vars.DASHBOARD_WORKER }}
           DEPLOYING_REPO: ${{ github.repository }}
           DEPLOYED_COMMIT: ${{ steps.pin.outputs.commit }}
+          WRANGLER_LOG: error
         run: pnpm exec opennextjs-cloudflare deploy -- --name "$DASHBOARD_WORKER" --keep-vars --var "DEPLOYING_REPO:$DEPLOYING_REPO" --var "DEPLOYED_COMMIT:$DEPLOYED_COMMIT"
 
       # A new address can take a minute to work.
