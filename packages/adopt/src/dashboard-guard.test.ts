@@ -54,7 +54,7 @@ const guard = async ({
 }) => {
   const asked = new Set<string>();
   const result = await runCli({
-    args: ['guard', 'dashboard', '--take-over-from', takeOverFrom],
+    args: ['guard', 'dashboard', `--take-over-from=${takeOverFrom}`],
     env: { ...env, ...changes },
     files: {
       read: path =>
