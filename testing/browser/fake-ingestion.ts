@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { json } from 'node:stream/consumers';
 
 type StoredEvent = {
   readonly payload?: Readonly<Record<string, unknown>>;
@@ -12,8 +13,7 @@ export const startFakeIngestion = async (
 }> => {
   const received = new Map<number, StoredEvent>();
   const server = createServer((request, response) => {
-    void new Response(request)
-      .json()
+    void json(request)
       .then((event: unknown) => {
         received.set(received.size, event as StoredEvent);
         response.writeHead(202).end('{}');
