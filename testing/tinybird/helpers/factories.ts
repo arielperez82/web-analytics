@@ -107,7 +107,7 @@ export const createRivalTenant = (scope: Scope): Scope => ({
 type PageHitOptions = {
   readonly tenantId: string;
   readonly domain: string;
-  readonly pathname: string;
+  readonly pathname?: string;
   readonly location?: string;
   readonly locale?: string;
   readonly userAgent?: string;
@@ -123,7 +123,7 @@ type PageHitOptions = {
 export const createPageHitEvent = ({
   tenantId,
   domain,
-  pathname,
+  pathname = '/',
   location,
   locale,
   userAgent,
