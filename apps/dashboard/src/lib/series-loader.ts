@@ -131,8 +131,9 @@ export const loadSeries = async ({ query, authenticated }: LoadRequest, deps: Se
   const comparing = choice !== null;
   const countTrends = pairedTrends({ source: COUNTS, body: counts.body, grain, comparing });
   if (countTrends === undefined) return MALFORMED;
-  if (countTrends.length === 0) return MISSING_METRIC;
-  const countSpan = span(countTrends[0][1]);
+  const [firstTrend] = countTrends;
+  if (firstTrend === undefined) return MISSING_METRIC;
+  const countSpan = span(firstTrend[1]);
   const engagementTrends = (
     (engaged.status === 200
       ? pairedTrends({ source: query.has("page") ? PAGE_ENGAGEMENT : ENGAGEMENT, body: engaged.body, grain, comparing })
