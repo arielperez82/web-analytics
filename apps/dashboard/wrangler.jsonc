@@ -6,5 +6,7 @@
   "compatibility_date": "2026-12-15",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // Cloudflare sets this header itself; the first x-forwarded-for entry is the visitor's to choose. See the README.
+  "vars": { "TRACKING_CLIENT_IP_HEADER": "cf-connecting-ip" }
 }

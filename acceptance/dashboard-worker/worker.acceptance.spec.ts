@@ -1,6 +1,16 @@
-import { type BrowserContext, expect, test } from '@playwright/test';
+import {
+  type APIRequestContext,
+  type BrowserContext,
+  expect,
+  test,
+} from '@playwright/test';
 
 import { sessionCookie } from '../../apps/dashboard/src/test/session-cookie';
+import { startFakeIngestion } from '../../testing/browser/fake-ingestion';
+import { startFakeUpstash } from '../../testing/browser/fake-upstash';
+
+const INGESTION_PORT = 3105;
+const UPSTASH_PORT = 3106;
 
 const signedIn = async (context: BrowserContext, baseURL = '') => {
   const value = await sessionCookie({
@@ -63,4 +73,40 @@ test('the Worker takes pasted projects for Tinybird itself only', async ({
 
   expect(answer.status()).toBe(400);
   expect(await answer.text()).toContain('API address');
+});
+
+const sendAnonymousHit = async (
+  request: APIRequestContext,
+  forwardedFor: string
+): Promise<number> => {
+  const answer = await request.post('/api/tracking', {
+    headers: {
+      origin: 'https://tracked.example',
+      'user-agent': 'worker-acceptance',
+      'x-forwarded-for': forwardedFor,
+    },
+    data: { action: 'page_hit', payload: { id_mode: 'anonymous' } },
+  });
+  return answer.status();
+};
+
+test('the Worker counts one visitor once, whatever address they claim in x-forwarded-for', async ({
+  request,
+}) => {
+  const ingestion = await startFakeIngestion(INGESTION_PORT);
+  const upstash = await startFakeUpstash(UPSTASH_PORT);
+  try {
+    expect(await sendAnonymousHit(request, '203.0.113.7')).toBe(202);
+    expect(await sendAnonymousHit(request, '198.51.100.9')).toBe(202);
+
+    const visitors = ingestion
+      .events()
+      .map(({ payload }) => payload?.['visitor_id']);
+    expect(visitors).toEqual([
+      expect.stringMatching(/^[0-9a-f]{16}$/),
+      visitors[0],
+    ]);
+  } finally {
+    await Promise.all([ingestion.stop(), upstash.stop()]);
+  }
 });
