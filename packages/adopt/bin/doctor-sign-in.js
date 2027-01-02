@@ -1,0 +1,33 @@
+import { fail, isRecord, ok } from './check.js';
+const pageFinding = (page, status) => {
+    if (status === 200)
+        return ok(`${page} opens.`);
+    return status === 0
+        ? fail(`${page} cannot be reached.`)
+        : fail(`${page} answered ${String(status)}.`);
+};
+const checkPage = async ({ address, visit }) => {
+    const page = `${address}/login`;
+    const { status } = await visit(page);
+    return { name: 'sign-in page', ...pageFinding(page, status) };
+};
+const checkGoogle = async ({ address, visit }) => {
+    const name = 'sign-in with Google';
+    const callback = `${address}/api/auth/callback/google`;
+    const { status, body } = await visit(`${address}/api/auth/providers`);
+    const providers = status === 200 && isRecord(body) ? body : {};
+    const google = providers['google'];
+    if (Object.keys(providers).join() !== 'google' || !isRecord(google)) {
+        return {
+            name,
+            ...fail(`${address} must offer Google, and no other way to sign in.`),
+        };
+    }
+    return {
+        name,
+        ...(google['callbackUrl'] === callback
+            ? ok(`Google sends people back to ${callback}.`)
+            : fail(`Google would send people back to ${String(google['callbackUrl'])}: NEXTAUTH_URL must be ${address}.`)),
+    };
+};
+export const checkSignIn = (signIn) => Promise.all([checkPage(signIn), checkGoogle(signIn)]);

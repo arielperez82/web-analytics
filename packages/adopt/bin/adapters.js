@@ -81,6 +81,18 @@ export const connectTo = ({ host, token }) => {
         }
     };
 };
+export const visit = async (url) => {
+    try {
+        const response = await fetch(url, {
+            redirect: 'manual',
+            signal: AbortSignal.timeout(30_000),
+        });
+        return { status: response.status, body: parsed(await response.text()) };
+    }
+    catch {
+        return { status: 0, body: '' };
+    }
+};
 const isNotFound = (error) => error instanceof Error &&
     'stderr' in error &&
     String(error.stderr).includes('HTTP 404');

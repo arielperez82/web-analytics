@@ -10,7 +10,12 @@ import {
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
-import { type AskGithub, type Files, type Ports } from './cli-ports.ts';
+import {
+  type AskGithub,
+  type Files,
+  type Ports,
+  type Visit,
+} from './cli-ports.ts';
 import { type ListRemoteTag } from './resolve-pin.ts';
 
 const run = promisify(execFile);
@@ -96,6 +101,18 @@ export const connectTo: Ports['connect'] = ({ host, token }) => {
       throw new Error(`Could not reach ${origin}.`, { cause });
     }
   };
+};
+
+export const visit: Visit = async url => {
+  try {
+    const response = await fetch(url, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(30_000),
+    });
+    return { status: response.status, body: parsed(await response.text()) };
+  } catch {
+    return { status: 0, body: '' };
+  }
 };
 
 const isNotFound = (error: unknown): boolean =>

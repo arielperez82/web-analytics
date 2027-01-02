@@ -6,6 +6,8 @@ import {
 } from '@playwright/test';
 
 import { sessionCookie } from '../../apps/dashboard/src/test/session-cookie';
+import { visit } from '../../packages/adopt/src/adapters';
+import { checkSignIn } from '../../packages/adopt/src/doctor-sign-in';
 import { startFakeIngestion } from '../../testing/browser/fake-ingestion';
 import { startFakeUpstash } from '../../testing/browser/fake-upstash';
 
@@ -109,4 +111,24 @@ test('the Worker counts one visitor once, whatever address they claim in x-forwa
   } finally {
     await Promise.all([ingestion.stop(), upstash.stop()]);
   }
+});
+
+test('the check that follows a deploy passes the real Worker, and not one whose address is another', async ({
+  baseURL,
+}) => {
+  const address = String(baseURL);
+  const statuses = async (at: string) =>
+    (await checkSignIn({ address: at, visit })).map(({ name, status }) => [
+      name,
+      status,
+    ]);
+
+  expect(await statuses(address)).toEqual([
+    ['sign-in page', 'ok'],
+    ['sign-in with Google', 'ok'],
+  ]);
+  expect(await statuses(address.replace('localhost', '127.0.0.1'))).toEqual([
+    ['sign-in page', 'ok'],
+    ['sign-in with Google', 'fail'],
+  ]);
 });
