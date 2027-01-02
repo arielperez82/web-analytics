@@ -277,7 +277,7 @@ describe('guard', () => {
     const workspace = { datasources: 1, live: marker('other/site', COMMIT) };
 
     const { exitCode } = await run({
-      args: ['guard', 'stage', '--take-over-from', 'other/site'],
+      args: ['guard', 'stage', '--take-over-from=other/site'],
       repo,
       env,
       workspace,
@@ -288,7 +288,7 @@ describe('guard', () => {
 
   it('reads an empty take-over, which is what an unset workflow input gives, as none', async () => {
     const { exitCode } = await run({
-      args: ['guard', 'stage', '--take-over-from', ''],
+      args: ['guard', 'stage', '--take-over-from='],
       repo,
       env,
       workspace: { datasources: 1 },
