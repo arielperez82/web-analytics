@@ -5,6 +5,7 @@ fake Tinybird of the dashboard acceptance tests (port 3103). Cloudflare's runtim
 sees, so this covers what depends on it: being signed in, reading a workspace, the production settings, and that the
 identity proxy (`/api/tracking`) is not misled by a made-up `x-forwarded-for`. That test has its own small stand-ins for
 Tinybird's event store and Upstash (ports 3105 and 3106). What the pages show is covered in `acceptance/dashboard`.
+The sign-in check that follows every deploy (`doctor live-dashboard` in `packages/adopt`) also runs against this Worker.
 
 Three things are not covered here. Signing in with Google needs a real account, so the tests make the cookie it would
 leave. Adding a project that is accepted needs a real workspace, because this build takes Tinybird's own addresses only.
