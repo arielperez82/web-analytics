@@ -68,22 +68,22 @@ describe("loadProjects with a list", () => {
   });
 
   it("drops the slash at the end of a host", () => {
-    expect(projectsOf(envWith([entry({ host: "https://api.tinybird.test/" })]))[0].tinybird.host).toBe("https://api.tinybird.test");
+    expect(projectsOf(envWith([entry({ host: "https://api.tinybird.test/" })]))[0]?.tinybird.host).toBe("https://api.tinybird.test");
   });
 
   it.each(["http://localhost:7181", "http://127.0.0.1:7181"])("accepts a local host without https: %s", (host) => {
-    expect(projectsOf(envWith([entry({ host })]))[0].tinybird.host).toBe(host);
+    expect(projectsOf(envWith([entry({ host })]))[0]?.tinybird.host).toBe(host);
   });
 
   it("keeps a project whose goal is malformed, and says what is wrong with the goal", () => {
     const [project] = projectsOf(envWith([entry({ goals: [{ name: "Bad", path: "no-slash" }] })]));
 
-    expect(project.goals).toEqual([]);
-    expect(project.goalErrors).toEqual(["Bad needs a path starting with / and without %, ? or #, or an event"]);
+    expect(project?.goals).toEqual([]);
+    expect(project?.goalErrors).toEqual(["Bad needs a path starting with / and without %, ? or #, or an event"]);
   });
 
   it("says which project's goals are not a list", () => {
-    expect(projectsOf(envWith([entry({ goals: "nope" })]))[0].goalErrors).toEqual(["The goals of project acme must be a JSON array"]);
+    expect(projectsOf(envWith([entry({ goals: "nope" })]))[0]?.goalErrors).toEqual(["The goals of project acme must be a JSON array"]);
   });
 
   it.each([
@@ -140,7 +140,7 @@ describe("loadProjects with a list", () => {
   );
 
   it("lets a project name TINYBIRD_TOKEN as its variable", () => {
-    expect(projectsOf(envWith([entry({ tokenEnv: "TINYBIRD_TOKEN" })], { TINYBIRD_TOKEN: "one" }))[0].tinybird.token).toBe("one");
+    expect(projectsOf(envWith([entry({ tokenEnv: "TINYBIRD_TOKEN" })], { TINYBIRD_TOKEN: "one" }))[0]?.tinybird.token).toBe("one");
   });
 
   it("allows TINYBIRD_HOST beside the list, since the tracking proxy uses it", () => {
@@ -170,8 +170,8 @@ describe("loadProjects without a list", () => {
   });
 
   it("leaves the tenant open when none is pinned, and hands on a blank one to be refused", () => {
-    expect(projectsOf({ TINYBIRD_TOKEN: "one" })[0].tenantId).toBeUndefined();
-    expect(projectsOf({ TINYBIRD_TOKEN: "one", DASHBOARD_TENANT_ID: "" })[0].tenantId).toBe("");
+    expect(projectsOf({ TINYBIRD_TOKEN: "one" }).map(({ tenantId }) => tenantId)).toEqual([undefined]);
+    expect(projectsOf({ TINYBIRD_TOKEN: "one", DASHBOARD_TENANT_ID: "" })[0]?.tenantId).toBe("");
   });
 
   it.each([{}, { TINYBIRD_TOKEN: "" }, { TINYBIRD_HOST: "https://tracking.test" }])(

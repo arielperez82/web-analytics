@@ -18,6 +18,7 @@ const createServer = (answers: readonly (() => Promise<Response>)[]) => {
     fetch: async (url: string, init?: RequestInit) => {
       asked.push({ url, authorization: new Headers(init?.headers).get("authorization"), redirect: init?.redirect });
       const answer = answers[Math.min(asked.length, answers.length) - 1];
+      if (answer === undefined) throw new Error("the server was given no answers");
       return answer();
     },
   };

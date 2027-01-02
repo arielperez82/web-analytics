@@ -85,7 +85,7 @@ describe("proxyEndpoint", () => {
       request("visitor_counts", "date_from=2026-01-01&date_to=2026-01-31&token=evil&like_filter=%25x"),
       deps,
     );
-    expect(calls[0].url).toBe(
+    expect(calls[0]?.url).toBe(
       "http://tb.test/v0/pipes/visitor_counts.json?date_from=2026-01-01&date_to=2026-01-31&tenant_id=acme",
     );
   });
@@ -93,13 +93,13 @@ describe("proxyEndpoint", () => {
   it("does not forward a single-metric choice to the series pipes", async () => {
     const { deps, calls } = createFakeDeps();
     await proxyEndpoint(request("daily_series", "metric=known&include_bots=1"), deps);
-    expect(calls[0].url).toBe("http://tb.test/v0/pipes/daily_series.json?tenant_id=acme&include_bots=1");
+    expect(calls[0]?.url).toBe("http://tb.test/v0/pipes/daily_series.json?tenant_id=acme&include_bots=1");
   });
 
   it("forwards the include-bots switch", async () => {
     const { deps, calls } = createFakeDeps();
     await proxyEndpoint(request("daily_series", "include_bots=1"), deps);
-    expect(calls[0].url).toBe(
+    expect(calls[0]?.url).toBe(
       "http://tb.test/v0/pipes/daily_series.json?tenant_id=acme&include_bots=1",
     );
   });
@@ -118,7 +118,7 @@ describe("proxyEndpoint", () => {
       request("top_pages", "date_from=2026-11-10&date_to=2026-11-16&include_previous_period=true&compare=previous_period"),
       deps,
     );
-    expect(calls[0].url).toBe(
+    expect(calls[0]?.url).toBe(
       "http://tb.test/v0/pipes/top_pages.json?date_from=2026-11-10&date_to=2026-11-16&tenant_id=acme&include_previous_period=true&compare=previous_period",
     );
   });
@@ -166,7 +166,7 @@ describe("proxyEndpoint", () => {
   });
 
   describe("the compare choice", () => {
-    const sentQuery = (calls: readonly Call[]) => new URL(calls[0].url).searchParams;
+    const sentQuery = (calls: readonly Call[]) => new URL(calls[0]?.url ?? "").searchParams;
 
     it.each(["previous_period", "previous_week", "previous_month", "previous_year"])(
       "forwards %s as sent, for the pipe to work out the window it names",
@@ -310,10 +310,10 @@ describe("proxyEndpoint", () => {
     });
     await proxyEndpoint(request("domains", "tenant_id=someone-else"), deps);
     await proxyEndpoint(request("top_pages", "domain=a.com"), deps);
-    expect(calls[0].url).toBe(
+    expect(calls[0]?.url).toBe(
       "http://tb.test/v0/pipes/domains.json?tenant_id=my-tenant",
     );
-    expect(calls[1].url).toBe(
+    expect(calls[1]?.url).toBe(
       "http://tb.test/v0/pipes/top_pages.json?tenant_id=my-tenant&domain=a.com",
     );
   });
@@ -356,7 +356,7 @@ describe("proxyEndpoint", () => {
       request("top_pages", "location=US&device=mobile-ios&browser=safari"),
       deps,
     );
-    expect(calls[0].url).toBe(
+    expect(calls[0]?.url).toBe(
       "http://tb.test/v0/pipes/top_pages.json?tenant_id=acme&location=US&device=mobile-ios&browser=safari",
     );
   });
