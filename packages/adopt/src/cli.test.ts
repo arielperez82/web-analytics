@@ -466,3 +466,19 @@ describe('help', () => {
     expect(output).toContain('Usage:');
   });
 });
+
+describe('an option that is given a flag for its value', () => {
+  it.each(
+    ['-h', '--help'].flatMap(flag =>
+      ['stage', 'promote', 'dashboard'].flatMap(subject => [
+        ['guard', subject, '--take-over-from', flag],
+        ['guard', subject, `--take-over-from=${flag}`],
+        ['guard', subject, flag],
+      ])
+    )
+  )('never lets %s %s %s pass for a guard that ran', async (...args) => {
+    const { exitCode } = await run({ args });
+
+    expect(exitCode).not.toBe(0);
+  });
+});

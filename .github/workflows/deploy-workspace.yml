@@ -103,7 +103,7 @@ jobs:
           TAKE_OVER_FROM: ${{ inputs.take_over_from }}
           TINYBIRD_HOST: ${{ vars.TINYBIRD_HOST }}
           TINYBIRD_TOKEN: ${{ secrets.TINYBIRD_TOKEN }}
-        run: node web-analytics/packages/adopt/bin/main.js guard stage --take-over-from "$TAKE_OVER_FROM"
+        run: node web-analytics/packages/adopt/bin/main.js guard stage --take-over-from="$TAKE_OVER_FROM"
 
       - name: Check
         if: inputs.action == 'check'
@@ -131,7 +131,7 @@ jobs:
           TAKE_OVER_FROM: ${{ inputs.take_over_from }}
           TINYBIRD_HOST: ${{ vars.TINYBIRD_HOST }}
           TINYBIRD_TOKEN: ${{ secrets.TINYBIRD_TOKEN }}
-        run: node web-analytics/packages/adopt/bin/main.js guard promote --take-over-from "$TAKE_OVER_FROM"
+        run: node web-analytics/packages/adopt/bin/main.js guard promote --take-over-from="$TAKE_OVER_FROM"
 
       - name: Promote
         if: inputs.action == 'promote'
