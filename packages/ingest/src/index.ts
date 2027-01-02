@@ -14,5 +14,6 @@ export {
   type SessionStore,
   type StoredSession,
 } from "./proxy-identity";
+export { parseClientIpHeader, type ClientIpHeader } from "./client-ip";
 export { parseSites, type Site } from "./sites";
 export { createUpstashSessionStore } from "./upstash-session-store";
