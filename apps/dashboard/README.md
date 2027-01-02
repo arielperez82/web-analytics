@@ -248,8 +248,14 @@ With `cf-connecting-ip` set, an event that needs an id and arrives without that 
 never falls back to `x-forwarded-for`. So do not turn on Cloudflare's "Remove visitor IP headers". A name other
 than these two is a configuration error: every request gets a 500.
 
-After the first deployment to Cloudflare, check it once: send two anonymous events that differ only in a made-up
-`cf-connecting-ip` and `x-forwarded-for`, and see that both get the same `visitor_id` or are refused.
+After the first deployment to Cloudflare, check it once. Send three anonymous events from the same machine, with the same
+user agent:
+
+1. An ordinary one, with no made-up headers: 202. A 502 means `cf-connecting-ip` does not reach the Worker, and every
+   anonymous event is being dropped.
+2. The same with a made-up `x-forwarded-for`: 202, and the same `visitor_id` as the first.
+3. The same with a made-up `cf-connecting-ip` instead: the same `visitor_id` again, or refused by Cloudflare itself with
+   a 403. A 502 is not a pass.
 
 ## Local development
 
