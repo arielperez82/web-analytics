@@ -5,6 +5,7 @@ import { type Files } from './cli-ports.ts';
 import { fakeWorkspace, marker } from './fake-workspace.ts';
 
 const COMMIT = 'c'.repeat(40);
+const OLDER = 'd'.repeat(40);
 
 type Repo = Readonly<Record<string, string>>;
 
@@ -100,6 +101,44 @@ describe('pin', () => {
       'tinybird/.gitignore': '.tinyb\n',
       [path]: caller(COMMIT),
     });
+  });
+
+  it('pins the dashboard on its own, and leaves the workspace where it is', async () => {
+    const tinybird = '.github/workflows/deploy-tinybird.yml';
+    const dashboard = '.github/workflows/deploy-dashboard.yml';
+    const caller = (workflow: string, commit: string): string =>
+      `    uses: arielperez82/web-analytics/.github/workflows/${workflow}@${commit}\n`;
+    const before = {
+      'tinybird/web-analytics.pin': `${OLDER}\n`,
+      [tinybird]: caller('deploy-workspace.yml', OLDER),
+      [dashboard]: caller('deploy-dashboard.yml', OLDER),
+    };
+
+    const { exitCode, repo } = await run({
+      args: ['pin', 'analytics-v1', '--dashboard'],
+      repo: before,
+    });
+
+    expect(exitCode).toBe(0);
+    expect(repo).toEqual({
+      ...before,
+      'dashboard/web-analytics.pin': `${COMMIT}\n`,
+      [dashboard]: caller('deploy-dashboard.yml', COMMIT),
+    });
+  });
+
+  it('leaves the dashboard where it is when it pins the workspace', async () => {
+    const dashboard = {
+      'dashboard/web-analytics.pin': `${OLDER}\n`,
+      '.github/workflows/deploy-dashboard.yml': `uses: arielperez82/web-analytics/.github/workflows/deploy-dashboard.yml@${OLDER}\n`,
+    };
+
+    const { repo } = await run({
+      args: ['pin', 'analytics-v1', '--deployer'],
+      repo: dashboard,
+    });
+
+    expect(repo).toMatchObject(dashboard);
   });
 
   it.each([
@@ -365,10 +404,34 @@ describe('doctor', () => {
 
       expect(exitCode).toBe(2);
       expect(output).toContain(
-        'web-analytics-adopt doctor <client | deployer | workspace>'
+        'web-analytics-adopt doctor <client | deployer | dashboard | workspace>'
       );
     }
   );
+});
+
+describe('doctor dashboard', () => {
+  it('checks the pin, the workflow and the settings of the dashboard, not those of the workspace', async () => {
+    const { exitCode, output } = await run({
+      args: ['doctor', 'dashboard', '--environment', 'dashboard'],
+      repo: { 'dashboard/web-analytics.pin': `${COMMIT}\n` },
+    });
+
+    expect(exitCode).toBe(1);
+    expect(output).toContain(
+      `ok    deploy pin: dashboard/web-analytics.pin holds ${COMMIT}.`
+    );
+    expect(output).toContain(
+      "FAIL  deploy workflow: .github/workflows/deploy-dashboard.yml must call web-analytics' deploy-dashboard.yml at the commit in dashboard/web-analytics.pin."
+    );
+    expect(output).not.toContain('tinybird');
+  });
+
+  it('needs to know the environment', async () => {
+    const { exitCode } = await run({ args: ['doctor', 'dashboard'] });
+
+    expect(exitCode).toBe(2);
+  });
 });
 
 describe('guard promote', () => {

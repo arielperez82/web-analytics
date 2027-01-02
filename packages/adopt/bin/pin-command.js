@@ -1,6 +1,6 @@
 import { ignoreLogin, LOGIN_IGNORE } from './deploy-directory.js';
 import { pinDeployWorkflow } from './deploy-workflow.js';
-import { WORKSPACE } from './deployable.js';
+import { DASHBOARD, WORKSPACE } from './deployable.js';
 import { requireInstallable } from './package-manager.js';
 import { pinClientBuild, pinClientDependency } from './pin-client.js';
 import { resolvePin } from './resolve-pin.js';
@@ -42,11 +42,12 @@ const deployerChanges = (files, commit) => [
     ...deployableChanges(files, { ...WORKSPACE, commit }),
     { path: LOGIN_IGNORE, content: ignoreLogin(files.read(LOGIN_IGNORE) ?? '') },
 ];
-export const pin = async ({ ref, client, deployer }, { files, listRemoteTag }) => {
+export const pin = async ({ ref, client, deployer, dashboard }, { files, listRemoteTag }) => {
     const commit = await resolvePin({ ref, listRemoteTag });
     const changes = [
         ...(client ? clientChanges(files, commit) : []),
         ...(deployer ? deployerChanges(files, commit) : []),
+        ...(dashboard ? deployableChanges(files, { ...DASHBOARD, commit }) : []),
     ];
     changes.forEach(({ path, content }) => files.write(path, content));
     const paths = changes.map(({ path }) => path).join(', ');

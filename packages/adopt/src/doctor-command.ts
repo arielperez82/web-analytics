@@ -2,11 +2,12 @@ import { type Check } from './check.ts';
 import { type CliResult, type Ports } from './cli-ports.ts';
 import { pinnedCommit, WORKSPACE } from './deployable.ts';
 import { checkClient } from './doctor-client.ts';
+import { checkDashboard } from './doctor-dashboard.ts';
 import { checkDeployer } from './doctor-deployer.ts';
 import { checkWorkspace } from './doctor-workspace.ts';
 import { required } from './settings.ts';
 
-export type DoctorSubject = 'client' | 'deployer' | 'workspace';
+export type DoctorSubject = 'client' | 'dashboard' | 'deployer' | 'workspace';
 
 const LABELS = {
   ok: 'ok  ',
@@ -24,6 +25,9 @@ const checksOf = (
   const trackerToken = env['TINYBIRD_TRACKER_TOKEN'];
   if (subject === 'deployer') {
     return checkDeployer({ files, github, environment });
+  }
+  if (subject === 'dashboard') {
+    return checkDashboard({ files, github, environment });
   }
   if (subject === 'workspace') {
     return checkWorkspace({
