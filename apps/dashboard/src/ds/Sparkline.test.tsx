@@ -13,10 +13,10 @@ describe("Sparkline", () => {
     const { container } = render(<Sparkline points={[point("a", 0), point("b", 10), point("c", 5)]} />);
 
     const d = container.querySelector("path.spark-line")?.getAttribute("d") ?? "";
-    const coordinates = [...d.matchAll(/[ML]([\d.]+),([\d.]+)/g)].map(([, x, y]) => [Number(x), Number(y)]);
+    const coordinates = [...d.matchAll(/[ML]([\d.]+),([\d.]+)/g)].map(([, x, y]) => ({ x: Number(x), y: Number(y) }));
 
-    expect(coordinates.map(([, y]) => y)).toEqual([100, 0, 50]);
-    expect(coordinates.map(([x]) => x)).toEqual([...coordinates.map(([x]) => x)].sort((a, b) => a - b));
+    expect(coordinates.map(({ y }) => y)).toEqual([100, 0, 50]);
+    expect(coordinates.map(({ x }) => x)).toEqual(coordinates.map(({ x }) => x).sort((a, b) => a - b));
   });
 
   it("joins the points evenly with one move and straight lines", () => {

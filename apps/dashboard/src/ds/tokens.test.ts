@@ -17,7 +17,7 @@ const declarationsOf = (selector: string): Theme => {
       .map((entry) => entry.trim())
       .filter((entry) => entry.startsWith("--"))
       .map((entry) => {
-        const [name, ...value] = entry.split(":");
+        const [name = "", ...value] = entry.split(":");
         return [name.slice(2), value.join(":").trim()];
       }),
   );
@@ -50,8 +50,14 @@ const luminance = (hex: string): number =>
   0.2126 * channel(hex, 1) + 0.7152 * channel(hex, 3) + 0.0722 * channel(hex, 5);
 
 const ratio = (a: string, b: string): number => {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
+  const lights = [luminance(a), luminance(b)];
+  return (Math.max(...lights) + 0.05) / (Math.min(...lights) + 0.05);
+};
+
+const colourOf = (theme: Theme, token: string): string => {
+  const colour = theme[token];
+  if (colour === undefined) throw new Error(`the theme has no --${token}`);
+  return colour;
 };
 
 const TOKENS = [
@@ -85,13 +91,13 @@ describe("design tokens", () => {
   it.each(Object.entries(themes))("%s theme keeps text at 4.5:1 or better", (name, theme) => {
     const floor = name === "contrast" ? 7 : 4.5;
     TEXT_PAIRS.forEach(([fg, bg]) => {
-      expect(ratio(theme[fg], theme[bg]), `${fg} on ${bg}`).toBeGreaterThanOrEqual(floor);
+      expect(ratio(colourOf(theme, fg), colourOf(theme, bg)), `${fg} on ${bg}`).toBeGreaterThanOrEqual(floor);
     });
   });
 
   it.each(Object.entries(themes))("%s theme keeps borders, focus ring and chart lines at 3:1", (_name, theme) => {
     GRAPHIC_PAIRS.forEach(([fg, bg]) => {
-      expect(ratio(theme[fg], theme[bg]), `${fg} on ${bg}`).toBeGreaterThanOrEqual(3);
+      expect(ratio(colourOf(theme, fg), colourOf(theme, bg)), `${fg} on ${bg}`).toBeGreaterThanOrEqual(3);
     });
   });
 
