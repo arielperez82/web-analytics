@@ -283,11 +283,15 @@ it names another repo or says `unmarked`, the name was in use: stop.
 
 On the user's go, run it again with `action=deploy`. It replaces the Worker, then tries for about two minutes until
 the pinned commit is live, `<address>/login` opens, and Google sends people back to `<address>`. If it says that
-Google `would send people back to` another address, `NEXTAUTH_URL` on the Worker is not `<address>`. The log does not show
-what it is, because it may be a secret that was set there by mistake, and everyone can read it at
-`<address>/api/auth/providers`. The user sets it again as in step 4 first, which takes it off the site. If it was a
-secret, they also replace that secret where it was made, and set the new one on the Worker. Then you run `deploy`
+Google `would send people back to` another address, `NEXTAUTH_URL` on the Worker is not `<address>`. The log does not
+show what it is, because it may be a secret that was set there by mistake. Everyone can read it at
+`<address>/api/auth/providers`. The user sets it again as in step 4, which takes it off the site, and you run `deploy`
 again.
+
+If a secret was set as `NEXTAUTH_URL` or `GOOGLE_CLIENT_ID`, it was public, and correcting the setting is not enough.
+The user makes a new secret where the old one came from, sets it on the Worker, and must then delete the old one
+there. Until they do, the old one still works. Versions before `analytics-v3` also print a wrong `NEXTAUTH_URL` in the log
+of the run: if one did, ask the user whether to delete that log.
 
 For a takeover the user approved, add `-f take_over_from=<owner/repo>` to both runs.
 

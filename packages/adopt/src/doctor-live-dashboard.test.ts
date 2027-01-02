@@ -170,20 +170,24 @@ describe('doctor live-dashboard', () => {
     }
   );
 
-  it('does not print a wrong address, which may be a secret that was pasted in its place', async () => {
-    const { output } = await doctor({
-      pages: {
-        [`${ADDRESS}/api/auth/providers`]: {
-          status: 200,
-          body: { google: google('https://gocspx-pasted\n::error::made up') },
-        },
-      },
-    });
+  const PASTED = 'https://gocspx-pasted\n::error::made up';
 
-    expect(failed(output)).toEqual(['sign-in with Google']);
-    expect(output).not.toContain('gocspx-pasted');
-    expect(output).not.toContain('made up');
-  });
+  it.each([
+    ['address', { google: { ...google(PASTED), signinUrl: PASTED } }],
+    ['list without Google', { other: google(PASTED) }],
+    ['page', PASTED],
+  ])(
+    'does not print a wrong %s, which may hold a secret that was set by mistake',
+    async (_, body) => {
+      const { output } = await doctor({
+        pages: { [`${ADDRESS}/api/auth/providers`]: { status: 200, body } },
+      });
+
+      expect(failed(output)).toEqual(['sign-in with Google']);
+      expect(output).not.toContain('gocspx-pasted');
+      expect(output).not.toContain('made up');
+    }
+  );
 
   it('says which address to register with Google and to set', async () => {
     const { output } = await doctor({
