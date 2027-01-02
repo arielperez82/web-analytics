@@ -29,6 +29,9 @@ overview says so. One panel is shown per goal; a malformed goal is dropped and i
 above in `apps/dashboard/.dev.vars` and run `pnpm exec wrangler dev` there. Build without a `.env.local`: the build
 copies the values of env files into the Worker. There is no deploy workflow for it yet.
 
+`wrangler.jsonc` sets `TRACKING_CLIENT_IP_HEADER` for the identity proxy. Keep it, and after the first deployment do the
+check under [Which address header to trust](#which-address-header-to-trust).
+
 ## Several projects
 
 One dashboard can show several projects, each from its own Tinybird workspace or its own tenant of a shared one. A
@@ -237,12 +240,12 @@ Point the client at it with `proxy: 'https://<dashboard-host>'` (the client appe
 The visitor's address decides who counts as the same visitor, so it has to come from a header the visitor cannot write.
 Only you know what stands in front of the dashboard, so the proxy does not guess it from the request.
 
-| Where it runs                                   | `TRACKING_CLIENT_IP_HEADER`                                                                                                                                                                                                                        |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Vercel                                          | Leave it unset. Vercel sets `x-forwarded-for` itself; a `cf-connecting-ip` there can be sent by anyone, and is ignored.                                                                                                                            |
-| Cloudflare (a Worker)                           | `cf-connecting-ip`. Cloudflare [adds the real address after](https://developers.cloudflare.com/fundamentals/reference/http-headers/) any `x-forwarded-for` the visitor sent, so the first entry, which the proxy reads, would be theirs to choose. |
-| Your own server behind Cloudflare               | `cf-connecting-ip`, once the server refuses connections that do not come through Cloudflare. Until then anyone can send that header to it directly.                                                                                                |
-| Your own server (Node), with or without a proxy | Leave it unset, and have the proxy in front replace `x-forwarded-for` rather than add to it. With no proxy in front, visitors can choose their address.                                                                                            |
+| Where it runs                                   | `TRACKING_CLIENT_IP_HEADER`                                                                                                                                                                                                                                                             |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vercel                                          | Leave it unset. Vercel sets `x-forwarded-for` itself; a `cf-connecting-ip` there can be sent by anyone, and is ignored.                                                                                                                                                                 |
+| Cloudflare (a Worker)                           | `cf-connecting-ip`, which `wrangler.jsonc` already sets. Cloudflare [adds the real address after](https://developers.cloudflare.com/fundamentals/reference/http-headers/) any `x-forwarded-for` the visitor sent, so the first entry, which the proxy reads, would be theirs to choose. |
+| Your own server behind Cloudflare               | `cf-connecting-ip`, once the server refuses connections that do not come through Cloudflare. Until then anyone can send that header to it directly.                                                                                                                                     |
+| Your own server (Node), with or without a proxy | Leave it unset, and have the proxy in front replace `x-forwarded-for` rather than add to it. With no proxy in front, visitors can choose their address.                                                                                                                                 |
 
 With `cf-connecting-ip` set, an event that needs an id and arrives without that header is dropped with a 502; the proxy
 never falls back to `x-forwarded-for`. So do not turn on Cloudflare's "Remove visitor IP headers". A name other
