@@ -43,6 +43,13 @@ const workflow = parse(
   readFileSync(join(root, '.github/workflows/deploy-dashboard.yml'), 'utf8')
 ) as Workflow;
 
+const workerConfiguration = JSON.parse(
+  readFileSync(join(root, 'apps/dashboard/wrangler.jsonc'), 'utf8')
+    .split('\n')
+    .filter(line => !line.trimStart().startsWith('//'))
+    .join('\n')
+) as Readonly<Record<string, unknown>>;
+
 const jobs = Object.values(workflow.jobs);
 const steps = jobs.flatMap(job => job.steps);
 
@@ -158,26 +165,36 @@ describe('the reusable dashboard workflow', () => {
   });
 
   it('never attaches an address, because wrangler takes one over unasked when nobody can answer it', () => {
-    const configuration = readFileSync(
-      join(root, 'apps/dashboard/wrangler.jsonc'),
-      'utf8'
-    );
-
     expect(
       steps.filter(({ run }) => /--(domain|route|zone)/.test(run ?? ''))
     ).toEqual([]);
-    expect(configuration).not.toMatch(/"(route|routes|custom_domain)"/);
+    expect(Object.keys(workerConfiguration)).not.toEqual(
+      expect.arrayContaining([expect.stringMatching(/^(route|routes|env)$/)])
+    );
   });
 
   it('leaves no address open to an older version', () => {
-    const configuration = readFileSync(
-      join(root, 'apps/dashboard/wrangler.jsonc'),
-      'utf8'
-    );
-
-    expect(configuration).toContain('"workers_dev": true');
-    expect(configuration).toContain('"preview_urls": false');
+    expect(workerConfiguration).toMatchObject({
+      workers_dev: true,
+      preview_urls: false,
+    });
   });
+
+  it.each([
+    'Check the inputs',
+    'Guard the Worker',
+    'Deploy',
+    'Check what is live',
+  ])(
+    'takes the Worker and the account from the same settings in the step "%s"',
+    name => {
+      expect(steps.find(step => step.name === name)?.env).toMatchObject({
+        CLOUDFLARE_ACCOUNT_ID: '${{ vars.CLOUDFLARE_ACCOUNT_ID }}',
+        CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}',
+        DASHBOARD_WORKER: '${{ vars.DASHBOARD_WORKER }}',
+      });
+    }
+  );
 
   it('puts no expression inside a script, where an input could run as code', () => {
     expect(steps.filter(({ run }) => run?.includes('${{'))).toEqual([]);
@@ -203,6 +220,17 @@ describe('the reusable dashboard workflow', () => {
 
       expect(status).toBe(1);
       expect(stderr).toContain(name);
+    }
+  );
+
+  it.each(['x; echo taken', '-h', 'Site', ''])(
+    'refuses the Worker name %j, which a shell would get',
+    DASHBOARD_WORKER => {
+      const { status } = runStep('Check the inputs', {
+        env: { ...SETTINGS, ACTION: 'deploy', DASHBOARD_WORKER },
+      });
+
+      expect(status).toBe(1);
     }
   );
 
@@ -257,7 +285,7 @@ describe('the reusable dashboard workflow', () => {
     const guards = steps.filter(({ run }) => run?.includes('guard dashboard'));
 
     expect(guards.map(({ run }) => run)).toEqual([
-      'node ../web-analytics/packages/adopt/bin/main.js guard dashboard --take-over-from "$TAKE_OVER_FROM"',
+      'node ../web-analytics/packages/adopt/bin/main.js guard dashboard --take-over-from="$TAKE_OVER_FROM"',
     ]);
     expect(guards[0]).toMatchObject({
       'working-directory': 'caller',

@@ -86,7 +86,8 @@ export const runCli = async ({
   args,
   ...ports
 }: Ports & { readonly args: readonly string[] }): Promise<CliResult> => {
-  if (args.some(arg => arg === '--help' || arg === '-h')) {
+  // Only as the first word. Anywhere else it can be a value from a workflow input, and a guard that prints help has guarded nothing.
+  if (args[0] === '--help' || args[0] === '-h') {
     return { exitCode: 0, output: USAGE };
   }
   const command = commandOf(args);

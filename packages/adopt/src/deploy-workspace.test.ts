@@ -216,7 +216,7 @@ describe('the reusable deploy workflow', () => {
       const guards = steps.filter(({ run }) => run?.includes(`guard ${stage}`));
 
       expect(guards.map(({ run }) => run)).toEqual([
-        `node web-analytics/packages/adopt/bin/main.js guard ${stage} --take-over-from "$TAKE_OVER_FROM"`,
+        `node web-analytics/packages/adopt/bin/main.js guard ${stage} --take-over-from="$TAKE_OVER_FROM"`,
       ]);
       expect(guards[0]?.env).toMatchObject({
         TAKE_OVER_FROM: '${{ inputs.take_over_from }}',
