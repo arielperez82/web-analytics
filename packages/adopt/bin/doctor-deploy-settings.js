@@ -31,7 +31,7 @@ const checkProtection = async (github, branch) => {
 };
 const repoTokenFinding = async (github, places, { token, tokenIs }) => {
     if (places.includes('environment')) {
-        return fail(`The repo has a ${token} secret besides the one on the environment, and any branch can use it: delete it.`);
+        return fail(`The repo has a ${token} secret besides the one on the environment, and any branch can use it: delete it, unless another workflow needs it.`);
     }
     const repo = await github('');
     return isRecord(repo) && repo['private'] === true

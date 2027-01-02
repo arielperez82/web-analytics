@@ -101,6 +101,9 @@ export type DashboardOwner =
   | { readonly kind: 'owned'; readonly repo: string; readonly commit: string }
   | { readonly kind: 'unmarked' };
 
+const REPO_NAME = /^[\w.-]+\/[\w.-]+$/;
+const COMMIT_HASH = /^[0-9a-f]{40}$/;
+
 const SETTING_TYPES = ['plain_text', 'secret_text'];
 
 const plainText = (bindings: readonly Binding[], name: string): string =>
@@ -110,12 +113,11 @@ const plainText = (bindings: readonly Binding[], name: string): string =>
 
 export const ownerOf = (bindings: readonly Binding[]): DashboardOwner => {
   const repo = plainText(bindings, 'DEPLOYING_REPO');
-  if (repo !== '') {
-    return {
-      kind: 'owned',
-      repo,
-      commit: plainText(bindings, 'DEPLOYED_COMMIT'),
-    };
+  const commit = plainText(bindings, 'DEPLOYED_COMMIT');
+  if (repo !== '' || commit !== '') {
+    return REPO_NAME.test(repo) && COMMIT_HASH.test(commit)
+      ? { kind: 'owned', repo, commit }
+      : { kind: 'unmarked' };
   }
   // Setting a secret on a Worker that does not exist makes an empty one, which holds settings and nothing else.
   return bindings.every(({ type }) => SETTING_TYPES.includes(type))

@@ -39,7 +39,7 @@ const refusalOf = (
   if (bindings === undefined) {
     return (
       'There is no Worker of that name in the account. ' +
-      'Set its settings first, with wrangler secret put, which makes it.'
+      'First check DASHBOARD_WORKER and CLOUDFLARE_ACCOUNT_ID. If they are right, set its settings with wrangler secret put, which makes it.'
     );
   }
   const owner = ownerOf(bindings);
@@ -55,7 +55,9 @@ const refusalOf = (
 };
 
 const describe = (owner: DashboardOwner): string => {
-  if (owner.kind === 'none') return 'as its first deploy';
+  if (owner.kind === 'none') {
+    return 'as its first deploy (it only holds settings; this cannot see whether code already runs there)';
+  }
   return owner.kind === 'unmarked'
     ? 'over an unmarked Worker'
     : `over what ${owner.repo} deployed at ${owner.commit}`;
