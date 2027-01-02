@@ -92,7 +92,8 @@ describe('guard dashboard', () => {
     const { exitCode, output } = await guard({ bindings: settings });
 
     expect(exitCode).toBe(0);
-    expect(output).toContain('first deploy');
+    expect(output).toContain('as its first deploy');
+    expect(output).toContain('cannot see whether code already runs there');
   });
 
   it('counts settings kept as plain text, as the Cloudflare dashboard can, as settings', async () => {
@@ -116,7 +117,9 @@ describe('guard dashboard', () => {
     const { exitCode, output } = await guard({ status: 404 });
 
     expect(exitCode).toBe(1);
-    expect(output).toMatch(/no Worker.*wrangler secret put/);
+    expect(output).toMatch(
+      /no Worker.*check DASHBOARD_WORKER.*wrangler secret put/
+    );
   });
 
   it('stops at a Worker that another repo deployed', async () => {
@@ -126,6 +129,14 @@ describe('guard dashboard', () => {
 
     expect(exitCode).toBe(1);
     expect(output).toContain('other/site deployed this Worker');
+  });
+
+  it('keeps a made-up owner on one line, where GitHub cannot take it for a command', async () => {
+    const { output } = await guard({
+      bindings: markedBy('x\n::error::made up'),
+    });
+
+    expect(output).not.toMatch(/^::error::/m);
   });
 
   it('stops at a Worker that is in use and does not say who deployed it', async () => {

@@ -153,6 +153,36 @@ describe('doctor live-dashboard', () => {
     expect(failed(output)).toEqual(['sign-in with Google']);
   });
 
+  it.each([
+    [0, 'cannot be reached'],
+    [403, 'answered 403'],
+    [500, 'answered 500'],
+  ])(
+    'when the list of sign-ins answers %i, says so and blames no setting',
+    async (status, finding) => {
+      const { output } = await doctor({
+        pages: { [`${ADDRESS}/api/auth/providers`]: { status, body: '' } },
+      });
+
+      expect(failed(output)).toEqual(['sign-in with Google']);
+      expect(output).toContain(`${ADDRESS}/api/auth/providers ${finding}.`);
+      expect(output).not.toContain('must offer Google');
+    }
+  );
+
+  it('keeps what the address answers on one line, where GitHub cannot take it for a command', async () => {
+    const { output } = await doctor({
+      pages: {
+        [`${ADDRESS}/api/auth/providers`]: {
+          status: 200,
+          body: { google: google('x\n::error::made up') },
+        },
+      },
+    });
+
+    expect(output).not.toMatch(/^::error::/m);
+  });
+
   it('says which address to register with Google and to set', async () => {
     const { output } = await doctor({
       pages: {

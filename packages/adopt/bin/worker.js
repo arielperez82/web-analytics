@@ -62,16 +62,17 @@ export const readWorkerOf = (env, connect) => {
         return bindingsIn(body);
     };
 };
+const REPO_NAME = /^[\w.-]+\/[\w.-]+$/;
+const COMMIT_HASH = /^[0-9a-f]{40}$/;
 const SETTING_TYPES = ['plain_text', 'secret_text'];
 const plainText = (bindings, name) => bindings.find(binding => binding.name === name && binding.type === 'plain_text')?.text ?? '';
 export const ownerOf = (bindings) => {
     const repo = plainText(bindings, 'DEPLOYING_REPO');
-    if (repo !== '') {
-        return {
-            kind: 'owned',
-            repo,
-            commit: plainText(bindings, 'DEPLOYED_COMMIT'),
-        };
+    const commit = plainText(bindings, 'DEPLOYED_COMMIT');
+    if (repo !== '' || commit !== '') {
+        return REPO_NAME.test(repo) && COMMIT_HASH.test(commit)
+            ? { kind: 'owned', repo, commit }
+            : { kind: 'unmarked' };
     }
     // Setting a secret on a Worker that does not exist makes an empty one, which holds settings and nothing else.
     return bindings.every(({ type }) => SETTING_TYPES.includes(type))

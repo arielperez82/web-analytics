@@ -14,8 +14,11 @@ const checkPage = async ({ address, visit }) => {
 const checkGoogle = async ({ address, visit }) => {
     const name = 'sign-in with Google';
     const callback = `${address}/api/auth/callback/google`;
-    const { status, body } = await visit(`${address}/api/auth/providers`);
-    const providers = status === 200 && isRecord(body) ? body : {};
+    const list = `${address}/api/auth/providers`;
+    const { status, body } = await visit(list);
+    if (status !== 200)
+        return { name, ...pageFinding(list, status) };
+    const providers = isRecord(body) ? body : {};
     const google = providers['google'];
     if (Object.keys(providers).join() !== 'google' || !isRecord(google)) {
         return {
@@ -27,7 +30,7 @@ const checkGoogle = async ({ address, visit }) => {
         name,
         ...(google['callbackUrl'] === callback
             ? ok(`Google sends people back to ${callback}.`)
-            : fail(`Google would send people back to ${String(google['callbackUrl'])}: NEXTAUTH_URL must be ${address}.`)),
+            : fail(`Google would send people back to ${JSON.stringify(google['callbackUrl'])}: NEXTAUTH_URL must be ${address}.`)),
     };
 };
 export const checkSignIn = (signIn) => Promise.all([checkPage(signIn), checkGoogle(signIn)]);

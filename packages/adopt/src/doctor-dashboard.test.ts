@@ -110,6 +110,16 @@ describe('checkDashboard', () => {
     );
   });
 
+  it('does not have someone delete a second token that another deploy may need', async () => {
+    const checks = await check({
+      '/actions/secrets/CLOUDFLARE_API_TOKEN': {},
+    });
+
+    expect(
+      checks.find(({ name }) => name === 'deploy branch rule')?.detail
+    ).toContain('delete it, unless another workflow needs it');
+  });
+
   it('names everything a private repo on GitHub Free has to set', async () => {
     const checks = await check({
       '': { default_branch: 'main', private: true },

@@ -58,7 +58,7 @@ const repoTokenFinding = async (
 ): Promise<Omit<Check, 'name'>> => {
   if (places.includes('environment')) {
     return fail(
-      `The repo has a ${token} secret besides the one on the environment, and any branch can use it: delete it.`
+      `The repo has a ${token} secret besides the one on the environment, and any branch can use it: delete it, unless another workflow needs it.`
     );
   }
   const repo = await github('');

@@ -176,6 +176,28 @@ describe('the first setup in deploy-dashboard', () => {
     expect(positionIn('action=deploy')).toBeGreaterThan(confirm);
   });
 
+  it('makes sure the chosen version has the deploy workflow', () => {
+    const check = positionIn(
+      `contents/.github/workflows/${DASHBOARD.reusableWorkflow}?ref=<commit>`
+    );
+
+    expect(check).toBeGreaterThan(0);
+    expect(positionIn('pin <commit> --dashboard')).toBeGreaterThan(check);
+  });
+
+  it('looks for settings another deploy may use before it writes any on GitHub', () => {
+    const list = positionIn('gh secret list');
+
+    expect(list).toBeGreaterThan(0);
+    expect(positionIn('gh variable list')).toBeGreaterThan(0);
+    expect(positionIn('gh variable set')).toBeGreaterThan(list);
+    expect(positionIn('gh secret set')).toBeGreaterThan(list);
+  });
+
+  it('keeps a public mail provider from letting everyone in', () => {
+    expect(skill).toMatch(/never.*gmail\.com/is);
+  });
+
   it('puts no value of a secret in a command', () => {
     expect(
       commands.filter(
