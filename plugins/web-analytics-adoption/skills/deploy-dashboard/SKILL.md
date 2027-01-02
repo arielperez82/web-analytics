@@ -170,18 +170,21 @@ pnpm dlx wrangler@4 secret list --name <worker>
 `guard` cannot make up for this check: a Worker with only settings looks the same to it whether or not code runs
 there.
 
-Now the settings. Each command asks for its value, except the one that makes up a signing secret nobody needs to know.
-The first asks whether to create the Worker: yes.
+Now the settings. The first command makes the Worker and sets its address, and the second makes up a signing secret
+nobody needs to know. The other three ask for their value. The user runs those one at a time, and checks which name
+the command has before they paste:
 
 ```bash
-pnpm dlx wrangler@4 secret put NEXTAUTH_URL --name <worker>
+echo "<address>" | pnpm dlx wrangler@4 secret put NEXTAUTH_URL --name <worker>
 openssl rand -base64 32 | pnpm dlx wrangler@4 secret put NEXTAUTH_SECRET --name <worker>
 pnpm dlx wrangler@4 secret put GOOGLE_CLIENT_ID --name <worker>
 pnpm dlx wrangler@4 secret put GOOGLE_CLIENT_SECRET --name <worker>
 pnpm dlx wrangler@4 secret put ALLOWED_EMAILS --name <worker>
 ```
 
-- `NEXTAUTH_URL` is `<address>`.
+- `NEXTAUTH_URL` is no secret: the dashboard shows it to everyone who asks. Never paste anything for it.
+- `GOOGLE_CLIENT_ID` is public too, because it is in the link to Google. It ends in `.apps.googleusercontent.com`. The
+  client secret starts with `GOCSPX-` and only goes into `GOOGLE_CLIENT_SECRET`.
 - `ALLOWED_EMAILS` is a list of addresses, separated by commas. To allow everyone at a domain, set
   `ALLOWED_EMAIL_DOMAINS` in its place, such as `example.com`. With neither, nobody can sign in. Never list a public
   mail provider there, such as `gmail.com` or `outlook.com`: everyone with an account at it could sign in. List the
@@ -280,8 +283,11 @@ it names another repo or says `unmarked`, the name was in use: stop.
 
 On the user's go, run it again with `action=deploy`. It replaces the Worker, then tries for about two minutes until
 the pinned commit is live, `<address>/login` opens, and Google sends people back to `<address>`. If it says that
-Google `would send people back to` another address, `NEXTAUTH_URL` on the Worker is not `<address>`: the user sets it
-again as in step 4, and you run `deploy` again.
+Google `would send people back to` another address, `NEXTAUTH_URL` on the Worker is not `<address>`. The log does not show
+what it is, because it may be a secret that was set there by mistake, and everyone can read it at
+`<address>/api/auth/providers`. The user sets it again as in step 4 first, which takes it off the site. If it was a
+secret, they also replace that secret where it was made, and set the new one on the Worker. Then you run `deploy`
+again.
 
 For a takeover the user approved, add `-f take_over_from=<owner/repo>` to both runs.
 
