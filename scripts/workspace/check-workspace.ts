@@ -2,8 +2,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-import { ratchet } from './ratchet.ts';
-import { workspaceGaps, type WorkspacePackage } from './workspace-gaps.ts';
+import { ratchet } from './ratchet';
+import { workspaceGaps, type WorkspacePackage } from './workspace-gaps';
 
 const repoRoot = process.cwd();
 
