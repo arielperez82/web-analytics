@@ -5,6 +5,10 @@
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-15",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // No address is listed here: the owner attaches one in Cloudflare. A deploy from CI would take over one that is in use.
+  "workers_dev": true,
+  // Otherwise every version ever deployed keeps an address of its own, with the live settings.
+  "preview_urls": false,
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "observability": { "enabled": true },
   // Cloudflare sets this header itself; the first x-forwarded-for entry is the visitor's to choose. See the README.
