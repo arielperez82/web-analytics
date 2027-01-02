@@ -9,12 +9,40 @@ import { parse } from 'yaml';
 import { runCli } from './cli.ts';
 import { LOGIN_IGNORE } from './deploy-directory.ts';
 import { deployWorkflowCommits } from './deploy-workflow.ts';
-import { WORKSPACE } from './deployable.ts';
+import { DASHBOARD, WORKSPACE } from './deployable.ts';
 import { fakeWorkspace } from './fake-workspace.ts';
+import { settingProblems } from './worker.ts';
 
 const root = join(import.meta.dirname, '../../..');
 const plugin = 'plugins/web-analytics-adoption';
 const COMMIT = 'a'.repeat(40);
+
+type CallingWorkflow = {
+  readonly 'run-name': string;
+  readonly on: {
+    readonly workflow_dispatch: {
+      readonly inputs: Readonly<Record<string, unknown>>;
+    };
+  };
+  readonly jobs: Readonly<
+    Record<
+      string,
+      {
+        readonly with: Readonly<Record<string, string>>;
+        readonly secrets: unknown;
+      }
+    >
+  >;
+};
+
+type ReusableWorkflow = {
+  readonly on: {
+    readonly workflow_call: {
+      readonly inputs: Readonly<Record<string, unknown>>;
+      readonly secrets: Readonly<Record<string, unknown>>;
+    };
+  };
+};
 
 const read = (path: string): string => readFileSync(join(root, path), 'utf8');
 
@@ -37,8 +65,12 @@ const templates = (markdown: string): readonly unknown[] =>
   );
 
 describe('the adoption skills', () => {
-  it('are one for a client and one for a deployer', () => {
-    expect(skillNames).toEqual(['adopt-client', 'deploy-workspace']);
+  it('are one for a client, one for a dashboard and one for a workspace', () => {
+    expect(skillNames).toEqual([
+      'adopt-client',
+      'deploy-dashboard',
+      'deploy-workspace',
+    ]);
   });
 
   it.each(skillNames)('%s only gives commands the CLI knows', async name => {
@@ -66,46 +98,90 @@ describe('the adoption skills', () => {
     expect(results.filter(({ exitCode }) => exitCode === 2)).toEqual([]);
   });
 
-  it('give a deploy workflow that passes what the reusable one asks for, by name', () => {
-    const skill = skillOf('deploy-workspace');
-    const [caller] = templates(skill) as [
-      {
-        readonly 'run-name': string;
-        readonly on: {
-          readonly workflow_dispatch: {
-            readonly inputs: Readonly<Record<string, unknown>>;
-          };
-        };
-        readonly jobs: Readonly<
-          Record<
-            string,
-            {
-              readonly with: Readonly<Record<string, string>>;
-              readonly secrets: unknown;
-            }
-          >
-        >;
-      },
-    ];
-    const reusable = parse(read('.github/workflows/deploy-workspace.yml')) as {
-      readonly on: {
-        readonly workflow_call: {
-          readonly inputs: Readonly<Record<string, unknown>>;
-        };
-      };
-    };
-    const [job] = Object.values(caller.jobs);
+  it.each([
+    {
+      name: 'deploy-workspace',
+      title: 'Tinybird ${{ inputs.action }}',
+      deployable: WORKSPACE,
+    },
+    {
+      name: 'deploy-dashboard',
+      title: 'Dashboard ${{ inputs.action }}',
+      deployable: DASHBOARD,
+    },
+  ])(
+    '$name gives a workflow that passes what the reusable one asks for, by name',
+    ({ name, title, deployable }) => {
+      const skill = skillOf(name);
+      const [caller] = templates(skill) as [CallingWorkflow];
+      const reusable = parse(
+        read(`.github/workflows/${deployable.reusableWorkflow}`)
+      ) as ReusableWorkflow;
+      const [job] = Object.values(caller.jobs);
+      const { token } = deployable.settings;
 
-    expect(caller['run-name']).toBe('Tinybird ${{ inputs.action }}');
-    expect(Object.keys(caller.on)).toEqual(['workflow_dispatch']);
-    expect(Object.keys(job?.with ?? {})).toEqual(
-      Object.keys(reusable.on.workflow_call.inputs)
+      expect(caller['run-name']).toBe(title);
+      expect(Object.keys(caller.on)).toEqual(['workflow_dispatch']);
+      expect(Object.keys(job?.with ?? {})).toEqual(
+        Object.keys(reusable.on.workflow_call.inputs)
+      );
+      expect(Object.keys(reusable.on.workflow_call.secrets)).toEqual([token]);
+      expect(job?.secrets).toEqual({ [token]: `\${{ secrets.${token} }}` });
+      expect(deployWorkflowCommits(skill, deployable)).toEqual(['<commit>']);
+      expect(skill).toContain(deployable.workflow);
+      expect(skill).toContain(deployable.pin);
+    }
+  );
+});
+
+describe('the first setup in deploy-dashboard', () => {
+  const skill = skillOf('deploy-dashboard');
+  const positionIn = (text: string): number => skill.indexOf(text);
+  const commands = skill
+    .split('\n')
+    .filter(line => /^(pnpm|npx|openssl|gh|wrangler) /.test(line));
+
+  it('sets every setting the guard asks for', () => {
+    const set = commands.flatMap(
+      line => /secret put (\w+)/.exec(line)?.[1] ?? []
     );
-    expect(job?.secrets).toEqual({
-      TINYBIRD_TOKEN: '${{ secrets.TINYBIRD_TOKEN }}',
+
+    expect(
+      settingProblems(set.map(name => ({ name, type: '', text: '' })))
+    ).toEqual([]);
+  });
+
+  it('looks whether the name is free before it sets anything there', () => {
+    expect(positionIn('secret list --name')).toBeGreaterThan(0);
+    expect(positionIn('secret put')).toBeGreaterThan(
+      positionIn('secret list --name')
+    );
+  });
+
+  it('names every GitHub setting the deploy reads', () => {
+    Object.values(DASHBOARD.settings.variables).forEach(name => {
+      expect(skill).toContain(`gh variable set ${name} `);
     });
-    expect(deployWorkflowCommits(skill, WORKSPACE)).toEqual(['<commit>']);
-    expect(skill).toContain(WORKSPACE.workflow);
+    expect(skill).toContain(`gh secret set ${DASHBOARD.settings.token}`);
+  });
+
+  it('registers the address that the live check looks for', () => {
+    expect(skill).toContain('<address>/api/auth/callback/google');
+  });
+
+  it('has the user confirm the Worker between check and deploy', () => {
+    const confirm = positionIn('Worker "<name>"');
+
+    expect(confirm).toBeGreaterThan(positionIn('action=check'));
+    expect(positionIn('action=deploy')).toBeGreaterThan(confirm);
+  });
+
+  it('puts no value of a secret in a command', () => {
+    expect(
+      commands.filter(
+        line => /secret (put|set)/.test(line) && /--body|echo/.test(line)
+      )
+    ).toEqual([]);
   });
 });
 
@@ -211,5 +287,14 @@ describe('the plugin', () => {
         JSON.parse(read(`${plugin}/.claude-plugin/plugin.json`))
       ).toMatchObject({ name });
     });
+  });
+});
+
+describe('docs/adoption.md', () => {
+  it.each(skillNames)('says what %s is for, and where to read it', name => {
+    const docs = read('docs/adoption.md');
+
+    expect(docs).toContain(`\`${name}\``);
+    expect(docs).toContain(`/skills/${name}/SKILL.md`);
   });
 });
