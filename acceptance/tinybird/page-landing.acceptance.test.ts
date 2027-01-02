@@ -127,7 +127,7 @@ describe.concurrent('where a page’s sessions landed', () => {
   const sessionsOf = async (
     scope: Scope,
     params: Readonly<Record<string, string>> = {}
-  ) => {
+  ): Promise<readonly [number, number]> => {
     const [row] = await rows('visitor_counts', scope, {
       ...compared,
       ...params,

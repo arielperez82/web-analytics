@@ -1436,11 +1436,12 @@ describe.concurrent('conversions pipe', () => {
 
     it('refuses a goal that also names a page or an event', async () => {
       const scope = createScope();
-
-      for (const other of [
+      const otherGoals: readonly Readonly<Record<string, string>>[] = [
         { goal_path: GOAL },
         { goal_event: GOAL_EVENT_NAME },
-      ]) {
+      ];
+
+      for (const other of otherGoals) {
         await expect(
           pipeRows<ConversionRow>(env, 'conversions', {
             tenant_id: scope.tenantId,

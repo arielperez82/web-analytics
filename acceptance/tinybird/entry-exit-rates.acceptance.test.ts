@@ -17,6 +17,7 @@ type EdgeRow = {
   status?: string;
   previous_sessions?: number | string;
   sessions_change?: number | string;
+  sessions_growth_percentage?: number | string;
   bar_percent: number | string;
   previous_bar_percent?: number | string;
   bounce_rate_percent?: number | string | null;
