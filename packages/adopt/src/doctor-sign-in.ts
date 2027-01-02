@@ -35,7 +35,7 @@ const checkGoogle = async ({ address, visit }: SignIn): Promise<Check> => {
     ...(google['callbackUrl'] === callback
       ? ok(`Google sends people back to ${callback}.`)
       : fail(
-          `Google would send people back to ${JSON.stringify(google['callbackUrl'])}: NEXTAUTH_URL must be ${address}.`
+          `Google would send people back to another address, which is not shown because it may be a secret set by mistake: NEXTAUTH_URL must be ${address}.`
         )),
   };
 };

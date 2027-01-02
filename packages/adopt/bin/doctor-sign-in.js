@@ -30,7 +30,7 @@ const checkGoogle = async ({ address, visit }) => {
         name,
         ...(google['callbackUrl'] === callback
             ? ok(`Google sends people back to ${callback}.`)
-            : fail(`Google would send people back to ${JSON.stringify(google['callbackUrl'])}: NEXTAUTH_URL must be ${address}.`)),
+            : fail(`Google would send people back to another address, which is not shown because it may be a secret set by mistake: NEXTAUTH_URL must be ${address}.`)),
     };
 };
 export const checkSignIn = (signIn) => Promise.all([checkPage(signIn), checkGoogle(signIn)]);
