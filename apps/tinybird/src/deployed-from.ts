@@ -33,7 +33,10 @@ export const deployedFrom = defineEndpoint("deployed_from", {
   nodes: [
     node({
       name: "deployed_from_marker",
-      sql: deployedFromSql(process.env),
+      sql: deployedFromSql({
+        DEPLOYING_REPO: process.env.DEPLOYING_REPO,
+        DEPLOYED_COMMIT: process.env.DEPLOYED_COMMIT,
+      }),
     }),
   ],
   output: {
