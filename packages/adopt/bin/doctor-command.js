@@ -1,7 +1,8 @@
+import { pinnedCommit, WORKSPACE } from './deployable.js';
 import { checkClient } from './doctor-client.js';
 import { checkDeployer } from './doctor-deployer.js';
 import { checkWorkspace } from './doctor-workspace.js';
-import { pinnedCommit, required } from './settings.js';
+import { required } from './settings.js';
 const LABELS = {
     ok: 'ok  ',
     fail: 'FAIL',
@@ -17,7 +18,7 @@ const checksOf = (subject, environment, { env, files, github, connect }) => {
     if (subject === 'workspace') {
         return checkWorkspace({
             repo: required(env, 'GITHUB_REPOSITORY'),
-            commit: pinnedCommit(files),
+            commit: pinnedCommit(files, WORKSPACE),
             tinybird: connect({
                 host: required(env, 'TINYBIRD_HOST'),
                 token: required(env, 'TINYBIRD_TOKEN'),

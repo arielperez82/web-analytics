@@ -1,5 +1,6 @@
-import { DEPLOY_PIN, ignoreLogin, LOGIN_IGNORE } from './deploy-directory.js';
-import { DEPLOY_WORKFLOW, pinDeployWorkflow } from './deploy-workflow.js';
+import { ignoreLogin, LOGIN_IGNORE } from './deploy-directory.js';
+import { pinDeployWorkflow } from './deploy-workflow.js';
+import { WORKSPACE } from './deployable.js';
 import { requireInstallable } from './package-manager.js';
 import { pinClientBuild, pinClientDependency } from './pin-client.js';
 import { resolvePin } from './resolve-pin.js';
@@ -23,24 +24,24 @@ const clientChanges = (files, commit) => {
         },
     ];
 };
-const deployerChanges = (files, commit) => {
-    const workflow = files.read(DEPLOY_WORKFLOW);
+const deployableChanges = (files, { commit, ...deployable }) => {
+    const workflow = files.read(deployable.workflow);
     return [
-        { path: DEPLOY_PIN, content: `${commit}\n` },
-        {
-            path: LOGIN_IGNORE,
-            content: ignoreLogin(files.read(LOGIN_IGNORE) ?? ''),
-        },
+        { path: deployable.pin, content: `${commit}\n` },
         ...(workflow === undefined
             ? []
             : [
                 {
-                    path: DEPLOY_WORKFLOW,
-                    content: pinDeployWorkflow(workflow, commit),
+                    path: deployable.workflow,
+                    content: pinDeployWorkflow(workflow, { ...deployable, commit }),
                 },
             ]),
     ];
 };
+const deployerChanges = (files, commit) => [
+    ...deployableChanges(files, { ...WORKSPACE, commit }),
+    { path: LOGIN_IGNORE, content: ignoreLogin(files.read(LOGIN_IGNORE) ?? '') },
+];
 export const pin = async ({ ref, client, deployer }, { files, listRemoteTag }) => {
     const commit = await resolvePin({ ref, listRemoteTag });
     const changes = [

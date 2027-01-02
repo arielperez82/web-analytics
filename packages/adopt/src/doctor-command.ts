@@ -1,9 +1,10 @@
 import { type Check } from './check.ts';
 import { type CliResult, type Ports } from './cli-ports.ts';
+import { pinnedCommit, WORKSPACE } from './deployable.ts';
 import { checkClient } from './doctor-client.ts';
 import { checkDeployer } from './doctor-deployer.ts';
 import { checkWorkspace } from './doctor-workspace.ts';
-import { pinnedCommit, required } from './settings.ts';
+import { required } from './settings.ts';
 
 export type DoctorSubject = 'client' | 'deployer' | 'workspace';
 
@@ -27,7 +28,7 @@ const checksOf = (
   if (subject === 'workspace') {
     return checkWorkspace({
       repo: required(env, 'GITHUB_REPOSITORY'),
-      commit: pinnedCommit(files),
+      commit: pinnedCommit(files, WORKSPACE),
       tinybird: connect({
         host: required(env, 'TINYBIRD_HOST'),
         token: required(env, 'TINYBIRD_TOKEN'),

@@ -1,6 +1,7 @@
 import { type CliResult, type Files, type Ports } from './cli-ports.ts';
-import { DEPLOY_PIN, ignoreLogin, LOGIN_IGNORE } from './deploy-directory.ts';
-import { DEPLOY_WORKFLOW, pinDeployWorkflow } from './deploy-workflow.ts';
+import { ignoreLogin, LOGIN_IGNORE } from './deploy-directory.ts';
+import { pinDeployWorkflow } from './deploy-workflow.ts';
+import { type Deployable, WORKSPACE } from './deployable.ts';
 import { requireInstallable } from './package-manager.ts';
 import { pinClientBuild, pinClientDependency } from './pin-client.ts';
 import { resolvePin } from './resolve-pin.ts';
@@ -37,27 +38,31 @@ const clientChanges = (files: Files, commit: string): readonly FileChange[] => {
   ];
 };
 
-const deployerChanges = (
+const deployableChanges = (
   files: Files,
-  commit: string
+  { commit, ...deployable }: Deployable & { readonly commit: string }
 ): readonly FileChange[] => {
-  const workflow = files.read(DEPLOY_WORKFLOW);
+  const workflow = files.read(deployable.workflow);
   return [
-    { path: DEPLOY_PIN, content: `${commit}\n` },
-    {
-      path: LOGIN_IGNORE,
-      content: ignoreLogin(files.read(LOGIN_IGNORE) ?? ''),
-    },
+    { path: deployable.pin, content: `${commit}\n` },
     ...(workflow === undefined
       ? []
       : [
           {
-            path: DEPLOY_WORKFLOW,
-            content: pinDeployWorkflow(workflow, commit),
+            path: deployable.workflow,
+            content: pinDeployWorkflow(workflow, { ...deployable, commit }),
           },
         ]),
   ];
 };
+
+const deployerChanges = (
+  files: Files,
+  commit: string
+): readonly FileChange[] => [
+  ...deployableChanges(files, { ...WORKSPACE, commit }),
+  { path: LOGIN_IGNORE, content: ignoreLogin(files.read(LOGIN_IGNORE) ?? '') },
+];
 
 export const pin = async (
   { ref, client, deployer }: PinTargets,

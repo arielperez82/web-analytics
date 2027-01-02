@@ -7,8 +7,9 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 import { runCli } from './cli.ts';
-import { DEPLOY_PIN, LOGIN_IGNORE } from './deploy-directory.ts';
-import { DEPLOY_WORKFLOW, deployWorkflowCommits } from './deploy-workflow.ts';
+import { LOGIN_IGNORE } from './deploy-directory.ts';
+import { deployWorkflowCommits } from './deploy-workflow.ts';
+import { WORKSPACE } from './deployable.ts';
 import { fakeWorkspace } from './fake-workspace.ts';
 
 const root = join(import.meta.dirname, '../../..');
@@ -102,8 +103,8 @@ describe('the adoption skills', () => {
     expect(job?.secrets).toEqual({
       TINYBIRD_TOKEN: '${{ secrets.TINYBIRD_TOKEN }}',
     });
-    expect(deployWorkflowCommits(skill)).toEqual(['<commit>']);
-    expect(skill).toContain(DEPLOY_WORKFLOW);
+    expect(deployWorkflowCommits(skill, WORKSPACE)).toEqual(['<commit>']);
+    expect(skill).toContain(WORKSPACE.workflow);
   });
 });
 
@@ -112,7 +113,7 @@ describe('the first setup in deploy-workspace', () => {
   const positionIn = (text: string): number => skill.indexOf(text);
 
   it('names the files the CLI writes', () => {
-    expect(skill).toContain(DEPLOY_PIN);
+    expect(skill).toContain(WORKSPACE.pin);
     expect(skill).toContain(LOGIN_IGNORE);
   });
 
