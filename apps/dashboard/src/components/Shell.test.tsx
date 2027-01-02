@@ -268,7 +268,7 @@ describe("Shell with several projects", () => {
     expect(api.requestsTo("domains")).toHaveLength(0);
     expect(screen.queryByText("page")).toBeNull();
     const select = await picker();
-    expect(select.selectedOptions[0].textContent).toBe("Choose a project");
+    expect(select.selectedOptions[0]?.textContent).toBe("Choose a project");
     fireEvent.change(select, { target: { value: "acme" } });
     expect(new URLSearchParams(window.location.search).get("project")).toBe("acme");
   });
@@ -277,7 +277,7 @@ describe("Shell with several projects", () => {
     location.search = "tenant=t";
     const api = renderShell({ projects: [{ ...project("pasted-1a2b3c4d", "Northwind"), pasted: true }] });
 
-    expect((await picker()).selectedOptions[0].textContent).toBe("Northwind");
+    expect((await picker()).selectedOptions[0]?.textContent).toBe("Northwind");
     await waitFor(() => expect(namedBy(api, "domains")).toEqual(["pasted-1a2b3c4d"]));
     expect(namedBy(api, "tenants")).toEqual(["pasted-1a2b3c4d"]);
   });

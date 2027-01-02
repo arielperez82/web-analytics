@@ -435,7 +435,7 @@ describe("Kpis", () => {
       visitor_counts: [counts],
       engagement: [engagement],
       web_vitals_score: [scoreRow],
-      series: { ...Object.fromEntries(["sessions", "anonymous", "pageviews"].map((m) => [m, days])), known: [days[0]] },
+      series: { ...Object.fromEntries(["sessions", "anonymous", "pageviews"].map((m) => [m, days])), known: days.slice(0, 1) },
     });
     render(<Kpis state={state} params={params} comparison={comparison} onChange={() => undefined} />);
     const chart = await screen.findByRole("group", { name: "Sessions chart" });
@@ -651,10 +651,10 @@ describe("Kpis", () => {
       await screen.findByText("Speed score", { selector: "span" });
       await waitFor(() => expect(api.requestsTo("web_vitals_score")).toHaveLength(1));
       const query = api.requestsTo("web_vitals_score")[0];
-      expect(query.get("page")).toBe("/pricing");
-      expect(query.get("location")).toBe("ES");
-      expect(query.get("include_previous_period")).toBe("true");
-      expect(query.get("compare")).toBe("previous_period");
+      expect(query?.get("page")).toBe("/pricing");
+      expect(query?.get("location")).toBe("ES");
+      expect(query?.get("include_previous_period")).toBe("true");
+      expect(query?.get("compare")).toBe("previous_period");
     });
 
     it("is not a card that picks the chart", async () => {

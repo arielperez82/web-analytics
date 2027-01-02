@@ -42,7 +42,10 @@ const pathItems = async () => {
   return [...list.children].filter((child): child is HTMLElement => child instanceof HTMLElement);
 };
 
-const stepsOf = (item: HTMLElement) => within(item).getByRole("list", { name: "Steps" });
+const stepsOf = (item: HTMLElement | undefined) => {
+  if (item === undefined) throw new Error("there is no such path in the list");
+  return within(item).getByRole("list", { name: "Steps" });
+};
 
 describe("ConversionPathsReport", () => {
   it("without goals explains where they come from and asks for nothing", () => {
@@ -66,9 +69,9 @@ describe("ConversionPathsReport", () => {
 
     const [first, second] = await pathItems();
     expect(within(stepsOf(first)).getAllByRole("listitem").map((step) => step.textContent)).toEqual(["Entry", "/home", "/pricing", "Signed up"]);
-    expect(first.textContent).toContain("40");
-    expect(first.textContent).toContain("50%");
-    expect(second.querySelector<HTMLElement>("[data-bar]")?.style.width).toBe("25%");
+    expect(first?.textContent).toContain("40");
+    expect(first?.textContent).toContain("50%");
+    expect(second?.querySelector<HTMLElement>("[data-bar]")?.style.width).toBe("25%");
     expect(screen.getByText(/80 converting sessions/)).toBeTruthy();
     const query = api.requestsTo("conversion_paths")[0];
     expect(query?.get("goal_path")).toBe("/welcome/done");
@@ -145,10 +148,10 @@ describe("ConversionPathsReport", () => {
     render(report({ comparison }));
 
     const [first, second, third] = await pathItems();
-    expect(first.textContent).toContain("-10 pp");
-    expect(second.textContent).toContain("New");
-    expect(third.textContent).toContain("Gone (was 20)");
-    expect(third.textContent).toContain("–");
+    expect(first?.textContent).toContain("-10 pp");
+    expect(second?.textContent).toContain("New");
+    expect(third?.textContent).toContain("Gone (was 20)");
+    expect(third?.textContent).toContain("–");
     expect(screen.getByText(/50 in the previous period/)).toBeTruthy();
     const query = api.requestsTo("conversion_paths")[0];
     expect(query?.get("include_previous_period")).toBe("true");
