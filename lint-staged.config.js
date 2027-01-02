@@ -37,7 +37,7 @@ export default {
       "pnpm run typecheck:adopt",
       "pnpm run test:adopt"
     ],
-    "{.github/workflows/deploy-workspace.yml,.claude-plugin/**,plugins/web-analytics-adoption/**,apps/tinybird/src/**/*.ts}": () => [
+    "{.github/workflows/deploy-workspace.yml,.github/workflows/deploy-dashboard.yml,apps/dashboard/wrangler.jsonc,.claude-plugin/**,plugins/web-analytics-adoption/**,apps/tinybird/src/**/*.ts}": () => [
       "pnpm run test:adopt"
     ],
     "packages/ingest/src/**/*.ts": () => [
