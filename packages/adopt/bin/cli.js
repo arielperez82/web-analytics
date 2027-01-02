@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util';
+import { guardDashboard } from './dashboard-guard.js';
 import { doctor } from './doctor-command.js';
 import { guard } from './guard-command.js';
 import { pin } from './pin-command.js';
@@ -11,6 +12,11 @@ const USAGE = `Usage:
   web-analytics-adopt guard <stage | promote> [--take-over-from <owner/repo | unmarked>]
     Stop a deploy that would replace another repo's workspace. Reads the pin in tinybird/,
     GITHUB_REPOSITORY, TINYBIRD_HOST and TINYBIRD_TOKEN.
+
+  web-analytics-adopt guard dashboard [--take-over-from <owner/repo | unmarked>]
+    Stop a deploy that would replace another Worker, or go live without its settings. Reads the
+    pin in dashboard/, GITHUB_REPOSITORY, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN,
+    DASHBOARD_WORKER and DASHBOARD_URL.
 
   web-analytics-adopt doctor <client | deployer | dashboard | workspace> [--environment <name>]
     client      the pin, and with --environment the GitHub variables the site reads;
@@ -48,6 +54,9 @@ const commandOf = (args) => {
     }
     if (name === 'guard' && (subject === 'stage' || subject === 'promote')) {
         return ports => guard({ stage: subject, takeOverFrom }, ports);
+    }
+    if (name === 'guard' && subject === 'dashboard') {
+        return ports => guardDashboard({ takeOverFrom }, ports);
     }
     const canExamine = subject === 'client' ||
         subject === 'workspace' ||
