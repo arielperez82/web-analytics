@@ -22,6 +22,13 @@ describe("isAllowedEmail with a domain policy", () => {
     }
   });
 
+  it.each(["splicelabs.xyz", "a@splicelabs.xyz@evil.com", "a@evil.com@splicelabs.xyz"])(
+    "rejects %s, which is not one name at one domain",
+    (email) => {
+      expect(isAllowedEmail({ email, emailVerified: true }, prod)).toBe(false);
+    },
+  );
+
   it("rejects unverified emails", () => {
     expect(
       isAllowedEmail({ email: "a@splicelabs.xyz", emailVerified: false }, prod),

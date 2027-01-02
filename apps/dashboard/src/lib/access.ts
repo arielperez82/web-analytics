@@ -26,9 +26,8 @@ export const isAllowedEmail = (
   policy: AccessPolicy,
 ): boolean => {
   if (emailVerified !== true || typeof email !== "string") return false;
-  const parts = email.toLowerCase().split("@");
-  if (parts.length !== 2) return false;
-  const [, domain] = parts;
+  const [, domain, ...rest] = email.toLowerCase().split("@");
+  if (domain === undefined || rest.length > 0) return false;
   return (
     policy.emails.includes(email.toLowerCase()) ||
     policy.domains.includes(domain)
