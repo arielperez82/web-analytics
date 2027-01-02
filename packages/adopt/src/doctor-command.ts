@@ -1,13 +1,16 @@
 import { type Check } from './check.ts';
 import { type CliResult, type Ports } from './cli-ports.ts';
-import { pinnedCommit, WORKSPACE } from './deployable.ts';
+import { DASHBOARD, pinnedCommit, WORKSPACE } from './deployable.ts';
 import { checkClient } from './doctor-client.ts';
 import { checkDashboard } from './doctor-dashboard.ts';
 import { checkDeployer } from './doctor-deployer.ts';
+import { checkLiveDashboard } from './doctor-live-dashboard.ts';
 import { checkWorkspace } from './doctor-workspace.ts';
 import { required } from './settings.ts';
+import { readWorkerOf, workerTarget } from './worker.ts';
 
-export type DoctorSubject = 'client' | 'dashboard' | 'deployer' | 'workspace';
+export type DoctorSubject =
+  'client' | 'dashboard' | 'deployer' | 'live-dashboard' | 'workspace';
 
 const LABELS = {
   ok: 'ok  ',
@@ -19,7 +22,7 @@ const LABELS = {
 const checksOf = (
   subject: DoctorSubject,
   environment: string,
-  { env, files, github, connect }: Ports
+  { env, files, github, connect, visit }: Ports
 ): Promise<readonly Check[]> => {
   const host = env['TINYBIRD_HOST'];
   const trackerToken = env['TINYBIRD_TRACKER_TOKEN'];
@@ -28,6 +31,15 @@ const checksOf = (
   }
   if (subject === 'dashboard') {
     return checkDashboard({ files, github, environment });
+  }
+  if (subject === 'live-dashboard') {
+    return checkLiveDashboard({
+      repo: required(env, 'GITHUB_REPOSITORY'),
+      commit: pinnedCommit(files, DASHBOARD),
+      address: workerTarget(env).address,
+      readWorker: readWorkerOf(env, connect),
+      visit,
+    });
   }
   if (subject === 'workspace') {
     return checkWorkspace({

@@ -38,6 +38,7 @@ const run = async ({
     env,
     files,
     connect: () => fakeWorkspace(workspace),
+    visit: () => Promise.resolve({ status: 404, body: '' }),
     github: path =>
       Promise.resolve(path === '' ? { default_branch: 'main' } : undefined),
     listRemoteTag: tag =>
@@ -404,7 +405,7 @@ describe('doctor', () => {
 
       expect(exitCode).toBe(2);
       expect(output).toContain(
-        'web-analytics-adopt doctor <client | deployer | dashboard | workspace>'
+        'web-analytics-adopt doctor <client | deployer | dashboard | workspace | live-dashboard>'
       );
     }
   );

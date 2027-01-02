@@ -56,6 +56,7 @@ describe('the adoption skills', () => {
           },
           github: () => Promise.resolve(undefined),
           connect: () => fakeWorkspace({}),
+          visit: () => Promise.resolve({ status: 404, body: '' }),
           listRemoteTag: () => Promise.resolve(''),
         })
       )

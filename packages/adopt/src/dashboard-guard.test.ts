@@ -64,6 +64,7 @@ const guard = async ({
     },
     github: () => Promise.resolve(undefined),
     listRemoteTag: () => Promise.resolve(''),
+    visit: () => Promise.resolve({ status: 404, body: '' }),
     connect: ({ host, token }) => {
       asked.add(`${host} ${token}`);
       return fakeCloudflare({

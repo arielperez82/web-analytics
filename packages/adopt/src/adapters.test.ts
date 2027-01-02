@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { connectTo, filesIn, tagsOf } from './adapters.ts';
+import { connectTo, filesIn, tagsOf, visit } from './adapters.ts';
 import { resolvePin } from './resolve-pin.ts';
 
 const scratchDir = (): string => mkdtempSync(join(tmpdir(), 'adopt-'));
@@ -92,29 +92,29 @@ describe('filesIn', () => {
   });
 });
 
-describe('connectTo', () => {
-  const withServer = async (
-    respond: { readonly status: number; readonly body: string },
-    check: (host: string, seen: () => readonly string[]) => Promise<void>
-  ) => {
-    const seen = new Set<string>();
-    const server = createServer((request, response) => {
-      seen.add(
-        `${request.method ?? ''} ${request.url ?? ''} ${request.headers.authorization ?? ''}`
-      );
-      response.writeHead(respond.status).end(respond.body);
-    });
-    await new Promise<void>(resolve => {
-      server.listen(0, '127.0.0.1', resolve);
-    });
-    const { port } = server.address() as AddressInfo;
-    try {
-      await check(`http://127.0.0.1:${String(port)}`, () => [...seen]);
-    } finally {
-      server.close();
-    }
-  };
+const withServer = async (
+  respond: { readonly status: number; readonly body: string },
+  check: (host: string, seen: () => readonly string[]) => Promise<void>
+) => {
+  const seen = new Set<string>();
+  const server = createServer((request, response) => {
+    seen.add(
+      `${request.method ?? ''} ${request.url ?? ''} ${request.headers.authorization ?? ''}`
+    );
+    response.writeHead(respond.status).end(respond.body);
+  });
+  await new Promise<void>(resolve => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const { port } = server.address() as AddressInfo;
+  try {
+    await check(`http://127.0.0.1:${String(port)}`, () => [...seen]);
+  } finally {
+    server.close();
+  }
+};
 
+describe('connectTo', () => {
   it('asks the host with the token and gives back the status and the body', async () => {
     await withServer(
       { status: 404, body: '{"error":"none"}' },
@@ -165,5 +165,23 @@ describe('connectTo', () => {
       'Could not reach http://127.0.0.1:1'
     );
     await expect(ask({ path: '/v0/x' })).rejects.not.toThrow('secret');
+  });
+});
+
+describe('visit', () => {
+  it('opens a page without a token, and does not follow where it points', async () => {
+    await withServer({ status: 302, body: '' }, async (host, seen) => {
+      const answer = await visit(`${host}/login`);
+
+      expect(answer).toEqual({ status: 302, body: '' });
+      expect(seen()).toEqual(['GET /login ']);
+    });
+  });
+
+  it('says a page it cannot reach is not there, as a new address takes a while to work', async () => {
+    await expect(visit('http://127.0.0.1:1/login')).resolves.toEqual({
+      status: 0,
+      body: '',
+    });
   });
 });

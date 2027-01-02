@@ -10,6 +10,11 @@ export type Files = {
 // Undefined means GitHub has nothing at that path of the current repo.
 export type AskGithub = (path: string) => Promise<unknown>;
 
+// Opens a page as anyone could. Status 0 means nothing answered.
+export type Visit = (
+  url: string
+) => Promise<{ readonly status: number; readonly body: unknown }>;
+
 export type Environment = Readonly<Record<string, string | undefined>>;
 
 export type Ports = {
@@ -17,6 +22,7 @@ export type Ports = {
   readonly files: Files;
   readonly github: AskGithub;
   readonly listRemoteTag: ListRemoteTag;
+  readonly visit: Visit;
   readonly connect: (workspace: {
     readonly host: string;
     readonly token: string;

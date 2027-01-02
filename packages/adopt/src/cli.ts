@@ -23,12 +23,14 @@ const USAGE = `Usage:
     pin in dashboard/, GITHUB_REPOSITORY, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN,
     DASHBOARD_WORKER and DASHBOARD_URL.
 
-  web-analytics-adopt doctor <client | deployer | dashboard | workspace> [--environment <name>]
+  web-analytics-adopt doctor <client | deployer | dashboard | workspace | live-dashboard> [--environment <name>]
     client      the pin, and with --environment the GitHub variables the site reads;
                 with TINYBIRD_HOST and TINYBIRD_TRACKER_TOKEN set, the tracker token
     deployer    the pin and the settings the deploy reads, on that environment or on the repo
     dashboard   the same for the dashboard and its deploy
     workspace   the tokens and the live commit, with the settings guard reads
+    live-dashboard
+                the live commit, the settings and the sign-in, with the settings guard reads
 `;
 
 const read = (args: readonly string[]) => {
@@ -72,6 +74,7 @@ const commandOf = (args: readonly string[]): Command | undefined => {
   const canExamine =
     subject === 'client' ||
     subject === 'workspace' ||
+    subject === 'live-dashboard' ||
     ((subject === 'deployer' || subject === 'dashboard') && environment !== '');
   if (name === 'doctor' && canExamine) {
     return ports => doctor({ subject, environment }, ports);
