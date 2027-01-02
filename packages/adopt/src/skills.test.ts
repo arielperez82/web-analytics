@@ -139,7 +139,7 @@ describe('the first setup in deploy-dashboard', () => {
   const positionIn = (text: string): number => skill.indexOf(text);
   const commands = skill
     .split('\n')
-    .filter(line => /^(pnpm|npx|openssl|gh|wrangler) /.test(line));
+    .filter(line => /^(pnpm|npx|openssl|echo|gh|wrangler) /.test(line));
 
   it('sets every setting the guard asks for', () => {
     const set = commands.flatMap(
@@ -207,10 +207,32 @@ describe('the first setup in deploy-dashboard', () => {
     expect(skill).toMatch(/never.*gmail\.com/is);
   });
 
+  it('gives the sign-in address itself, so that no secret is pasted in its place', () => {
+    expect(
+      commands.filter(line => line.includes('secret put NEXTAUTH_URL'))
+    ).toEqual([
+      'echo "<address>" | pnpm dlx wrangler@4 secret put NEXTAUTH_URL --name <worker>',
+    ]);
+  });
+
+  it('tells the client ID, which is public, from the client secret', () => {
+    expect(skill).toMatch(/GOOGLE_CLIENT_ID` is public.*GOCSPX-/s);
+  });
+
+  it('says what to do when a secret was set as the sign-in address', () => {
+    const wrongAddress = skill.slice(positionIn('would send people back to'));
+
+    expect(wrongAddress).toContain('<address>/api/auth/providers');
+    expect(wrongAddress).toMatch(/replace that secret/i);
+  });
+
   it('puts no value of a secret in a command', () => {
     expect(
       commands.filter(
-        line => /secret (put|set)/.test(line) && /--body|echo/.test(line)
+        line =>
+          /secret (put|set)/.test(line) &&
+          !line.includes('secret put NEXTAUTH_URL') &&
+          /--body|echo/.test(line)
       )
     ).toEqual([]);
   });
