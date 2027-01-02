@@ -305,6 +305,9 @@ address header to trust" in the dashboard's README. Until it passes, do not poin
 
 ## Upgrading and going back
 
+Choose the commit as in step 1, and run both checks of step 1 on it: that it has the deploy workflow, and that it was
+merged. Do the same for an earlier commit you go back to.
+
 Read what changed between the commit in `dashboard/web-analytics.pin` and the new one:
 
 ```bash
