@@ -1,3 +1,4 @@
+import { clientIp, type ClientIpHeader } from "./client-ip";
 import type { ProxyStamps } from "./forwarded-event";
 import type { Site } from "./sites";
 import { resolveProxyIdentity, type SessionStore } from "./proxy-identity";
@@ -9,11 +10,16 @@ export type TrackingDeps = {
     readonly datasource: string;
   };
   readonly secret: string;
+  readonly clientIpHeader: ClientIpHeader | undefined;
   readonly sites: readonly Site[];
   readonly store: SessionStore;
   readonly now: () => number;
   readonly newSessionId: () => string;
   readonly fetch: (url: string, init?: RequestInit) => Promise<Response>;
+};
+
+type ConfiguredDeps = TrackingDeps & {
+  readonly clientIpHeader: ClientIpHeader;
 };
 
 export type TrackingRequest = {
@@ -58,9 +64,6 @@ const parseEvent = (body: string): TrackingEvent | undefined => {
   }
 };
 
-const clientIp = (headers: Headers): string =>
-  (headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim() ?? "";
-
 const originHost = (headers: Headers): string => {
   try {
     return new URL(headers.get("origin") ?? headers.get("referer") ?? "")
@@ -76,12 +79,12 @@ const isAnonymous = (event: TrackingEvent): boolean =>
 const withProxyIdentity = async (
   event: TrackingEvent,
   request: TrackingRequest,
-  deps: TrackingDeps,
+  deps: ConfiguredDeps,
 ): Promise<TrackingEvent> => {
   const { time_zone: timeZone, ...payload } = event.payload ?? {};
   const identity = await resolveProxyIdentity({
     timeZone: typeof timeZone === "string" ? timeZone : undefined,
-    ip: clientIp(request.headers),
+    ip: clientIp(request.headers, deps.clientIpHeader),
     userAgent: request.headers.get("user-agent") ?? "",
     domain: originHost(request.headers),
     now: deps.now(),
@@ -119,8 +122,13 @@ const forward = async (
   return respond(response.ok ? 202 : 502, headers);
 };
 
-const isConfigured = (deps: TrackingDeps): boolean =>
-  Boolean(deps.secret && deps.tinybird.token && deps.tinybird.host);
+const isConfigured = (deps: TrackingDeps): deps is ConfiguredDeps =>
+  Boolean(
+    deps.secret &&
+      deps.tinybird.token &&
+      deps.tinybird.host &&
+      deps.clientIpHeader,
+  );
 
 export const handlePreflight = (
   headers: Headers,

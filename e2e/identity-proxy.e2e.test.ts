@@ -48,6 +48,7 @@ const createProxy = (scope: Scope, origin = `https://${scope.domain}`) => {
       datasource: 'analytics_events_landing',
     },
     secret: 'e2e-salt-secret',
+    clientIpHeader: 'x-forwarded-for',
     sites: [{ origin: `https://${scope.domain}`, tenantId: scope.tenantId }],
     store: createInMemorySessionStore(),
     now: () => clock.now,
