@@ -93,11 +93,11 @@ export const createFilterLookup = ({ fetch, now, held = new Map() }: LookupDeps)
   };
 };
 
-const chosenIn = (query: URLSearchParams): readonly string[] =>
-  Object.keys(CHOSEN_FILTERS).filter((key) => query.get(key)?.trim());
+const chosenIn = (query: URLSearchParams): readonly (readonly [string, string])[] =>
+  Object.entries(CHOSEN_FILTERS).filter(([key]) => query.get(key)?.trim());
 
 export const hasChosenFilters = (query: URLSearchParams): boolean => chosenIn(query).length > 0;
 
 export const unsupportedFilters = (query: URLSearchParams, accepted: ReadonlySet<string>): readonly string[] => [
-  ...new Set(chosenIn(query).filter((key) => !accepted.has(key)).map((key) => CHOSEN_FILTERS[key])),
+  ...new Set(chosenIn(query).filter(([key]) => !accepted.has(key)).map(([, label]) => label)),
 ];
