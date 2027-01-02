@@ -38,3 +38,6 @@ jobs:
 
       - name: Lint
         run: pnpm run lint:code:tests && pnpm run lint:format:tests
+
+      - name: Typecheck the acceptance, e2e and script tests
+        run: pnpm run typecheck:tests
