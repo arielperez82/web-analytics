@@ -1,4 +1,3 @@
-export const DEPLOY_PIN = 'tinybird/web-analytics.pin';
 export const LOGIN_IGNORE = 'tinybird/.gitignore';
 const LOGIN_FILE = '.tinyb';
 export const ignoresLogin = (source) => source

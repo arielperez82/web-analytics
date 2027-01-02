@@ -1,6 +1,7 @@
 import { type CliResult, type Ports } from './cli-ports.ts';
 import { type DeployStage, guardDeploy } from './deploy-guard.ts';
-import { pinnedCommit, required } from './settings.ts';
+import { pinnedCommit, WORKSPACE } from './deployable.ts';
+import { required } from './settings.ts';
 
 export const guard = async (
   {
@@ -12,7 +13,7 @@ export const guard = async (
   const output = await guardDeploy({
     stage,
     repo: required(env, 'GITHUB_REPOSITORY'),
-    commit: pinnedCommit(files),
+    commit: pinnedCommit(files, WORKSPACE),
     ...(takeOverFrom === '' ? {} : { takeOverFrom }),
     tinybird: connect({
       host: required(env, 'TINYBIRD_HOST'),
