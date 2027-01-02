@@ -1,7 +1,7 @@
 {
   "name": "web-analytics-adoption",
   "version": "0.1.0",
-  "description": "Add the tracking client to a site, or deploy a Tinybird workspace of your own, pinned to one commit",
+  "description": "Add the tracking client to a site, or deploy a Tinybird workspace or a dashboard of your own, pinned to one commit",
   "author": {
     "name": "Ariel Pérez"
   },

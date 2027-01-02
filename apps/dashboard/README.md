@@ -27,7 +27,10 @@ overview says so. One panel is shown per goal; a malformed goal is dropped and i
 `pnpm build:dashboard:cloudflare` builds a Cloudflare Worker in `.open-next`, set up by `wrangler.jsonc` and
 `open-next.config.ts`. Every page is rendered per request, so it needs no storage. To try it locally, put the variables
 above in `apps/dashboard/.dev.vars` and run `pnpm exec wrangler dev` there. Build without a `.env.local`: the build
-copies the values of env files into the Worker. There is no deploy workflow for it yet.
+copies the values of env files into the Worker.
+
+To deploy it from a repo of your own, at a commit you choose, use the `deploy-dashboard` skill: see
+[docs/adoption.md](../../docs/adoption.md).
 
 `wrangler.jsonc` sets `TRACKING_CLIENT_IP_HEADER` for the identity proxy. Keep it, and after the first deployment do the
 check under [Which address header to trust](#which-address-header-to-trust).
