@@ -407,6 +407,14 @@ describe.concurrent('visitor counts', () => {
         now,
       });
 
+    const AUDIENCES: readonly {
+      readonly path: string;
+      readonly filter: Readonly<Record<string, string>>;
+    }[] = [
+      { path: 'every visitor', filter: {} },
+      { path: 'one country', filter: { location: 'ES' } },
+    ];
+
     const compared = (
       scope: Scope,
       params: Readonly<Record<string, string>>,
@@ -422,10 +430,7 @@ describe.concurrent('visitor counts', () => {
         rows => ready(rows[0] ?? {})
       ).then(rows => rows[0] ?? {});
 
-    it.each([
-      { path: 'every visitor', filter: {} },
-      { path: 'one country', filter: { location: 'ES' } },
-    ])(
+    it.each(AUDIENCES)(
       'compares $path with the days it is given, not the days just before',
       async ({ filter }) => {
         const scope = createScope();
@@ -459,10 +464,7 @@ describe.concurrent('visitor counts', () => {
       }
     );
 
-    it.each([
-      { path: 'every visitor', filter: {} },
-      { path: 'one country', filter: { location: 'ES' } },
-    ])(
+    it.each(AUDIENCES)(
       'compares three days of $path with three other days, and nothing around them',
       async ({ filter }) => {
         const scope = createScope();
@@ -498,10 +500,7 @@ describe.concurrent('visitor counts', () => {
       }
     );
 
-    it.each([
-      { path: 'every visitor', filter: {} },
-      { path: 'one country', filter: { location: 'ES' } },
-    ])(
+    it.each(AUDIENCES)(
       'compares an exact window of $path with the same hours starting where it is told',
       async ({ filter }) => {
         const scope = createScope();
