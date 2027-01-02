@@ -185,6 +185,15 @@ describe('the first setup in deploy-dashboard', () => {
     expect(positionIn('pin <commit> --dashboard')).toBeGreaterThan(check);
   });
 
+  it('has the commit of an upgrade, and of a way back, checked like the first one', () => {
+    const later = skill.slice(positionIn('## Upgrading and going back'));
+    const check = later.indexOf('both checks of step 1');
+
+    expect(check).toBeGreaterThan(0);
+    expect(later.indexOf('pin the new commit')).toBeGreaterThan(check);
+    expect(later.indexOf('pin the earlier commit')).toBeGreaterThan(check);
+  });
+
   it('looks for settings another deploy may use before it writes any on GitHub', () => {
     const list = positionIn('gh secret list');
 
