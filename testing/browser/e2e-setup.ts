@@ -36,10 +36,9 @@ const waitForUrl = async (url: string, attempts = 120): Promise<void> => {
 
 const INHERITED_ENV = ['PATH', 'HOME', 'TMPDIR', 'LANG', 'CI', 'USER'] as const;
 
-const pick = (
-  source: NodeJS.ProcessEnv,
-  keys: readonly string[]
-): NodeJS.ProcessEnv =>
+type Environment = Readonly<Record<string, string | undefined>>;
+
+const pick = (source: Environment, keys: readonly string[]): Environment =>
   Object.fromEntries(
     keys.flatMap(key => (key in source ? [[key, source[key]]] : []))
   );
