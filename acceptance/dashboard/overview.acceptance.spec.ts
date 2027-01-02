@@ -58,6 +58,36 @@ const realExperienceScore = {
   measurements: 120,
 };
 
+const webVitals: readonly ApiRow[] = [
+  {
+    domain: 'a.example',
+    metric_name: 'LCP',
+    p75: 2100.5,
+    units: 'ms',
+    status: 'Good',
+    previous_p75: 2300,
+    p75_change: -199.5,
+    p75_change_percent: -8.67,
+  },
+  {
+    domain: 'a.example',
+    metric_name: 'INP',
+    p75: 320,
+    units: 'ms',
+    status: 'Needs Improvement',
+    previous_p75: 250,
+    p75_change: 70,
+    p75_change_percent: 28,
+  },
+  {
+    domain: 'a.example',
+    metric_name: 'TTFB',
+    p75: 400,
+    units: 'ms',
+    status: 'Good',
+  },
+];
+
 const routes = {
   visitor_counts: [counts],
   engagement: [engagement],
@@ -94,35 +124,7 @@ const routes = {
   channels: [],
   conversions: [],
   conversion_summary: [],
-  web_vitals_current: [
-    {
-      domain: 'a.example',
-      metric_name: 'LCP',
-      p75: 2100.5,
-      units: 'ms',
-      status: 'Good',
-      previous_p75: 2300,
-      p75_change: -199.5,
-      p75_change_percent: -8.67,
-    },
-    {
-      domain: 'a.example',
-      metric_name: 'INP',
-      p75: 320,
-      units: 'ms',
-      status: 'Needs Improvement',
-      previous_p75: 250,
-      p75_change: 70,
-      p75_change_percent: 28,
-    },
-    {
-      domain: 'a.example',
-      metric_name: 'TTFB',
-      p75: 400,
-      units: 'ms',
-      status: 'Good',
-    },
-  ],
+  web_vitals_current: webVitals,
 };
 
 test('the overview shows the figures the API computed', async ({ page }) => {
