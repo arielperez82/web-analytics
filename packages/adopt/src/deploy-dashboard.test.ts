@@ -164,6 +164,12 @@ describe('the reusable dashboard workflow', () => {
     });
   });
 
+  it('keeps wrangler from printing the settings of a Worker that was last changed in the Cloudflare dashboard', () => {
+    expect(steps.find(({ name }) => name === 'Deploy')?.env).toMatchObject({
+      WRANGLER_LOG: 'error',
+    });
+  });
+
   it('never attaches an address, because wrangler takes one over unasked when nobody can answer it', () => {
     expect(
       steps.filter(({ run }) => /--(domain|route|zone)/.test(run ?? ''))
