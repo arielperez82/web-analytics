@@ -139,7 +139,7 @@ describe('the first setup in deploy-dashboard', () => {
   const positionIn = (text: string): number => skill.indexOf(text);
   const commands = skill
     .split('\n')
-    .filter(line => /^(pnpm|npx|openssl|echo|gh|wrangler) /.test(line));
+    .filter(line => /^(pnpm|npx|openssl|echo|printf|gh|wrangler) /.test(line));
 
   it('sets every setting the guard asks for', () => {
     const set = commands.flatMap(
@@ -223,7 +223,8 @@ describe('the first setup in deploy-dashboard', () => {
     const wrongAddress = skill.slice(positionIn('would send people back to'));
 
     expect(wrongAddress).toContain('<address>/api/auth/providers');
-    expect(wrongAddress).toMatch(/replace that secret/i);
+    expect(wrongAddress).toMatch(/delete the old one/i);
+    expect(wrongAddress).toContain('analytics-v3');
   });
 
   it('puts no value of a secret in a command', () => {
@@ -232,7 +233,7 @@ describe('the first setup in deploy-dashboard', () => {
         line =>
           /secret (put|set)/.test(line) &&
           !line.includes('secret put NEXTAUTH_URL') &&
-          /--body|echo/.test(line)
+          /--body|echo|printf/.test(line)
       )
     ).toEqual([]);
   });
