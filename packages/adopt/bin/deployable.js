@@ -10,6 +10,21 @@ export const WORKSPACE = {
         variables: { 'deploy host': 'TINYBIRD_HOST' },
     },
 };
+export const DASHBOARD = {
+    pin: 'dashboard/web-analytics.pin',
+    pinFlag: '--dashboard',
+    workflow: '.github/workflows/deploy-dashboard.yml',
+    reusableWorkflow: 'deploy-dashboard.yml',
+    settings: {
+        token: 'CLOUDFLARE_API_TOKEN',
+        tokenIs: 'Cloudflare token',
+        variables: {
+            'Cloudflare account': 'CLOUDFLARE_ACCOUNT_ID',
+            'Worker name': 'DASHBOARD_WORKER',
+            'dashboard address': 'DASHBOARD_URL',
+        },
+    },
+};
 export const pinnedCommit = (files, { pin }) => {
     const commit = files.read(pin)?.trim() ?? '';
     if (!isCommit(commit)) {

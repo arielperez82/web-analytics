@@ -1,7 +1,7 @@
 import { type CliResult, type Files, type Ports } from './cli-ports.ts';
 import { ignoreLogin, LOGIN_IGNORE } from './deploy-directory.ts';
 import { pinDeployWorkflow } from './deploy-workflow.ts';
-import { type Deployable, WORKSPACE } from './deployable.ts';
+import { DASHBOARD, type Deployable, WORKSPACE } from './deployable.ts';
 import { requireInstallable } from './package-manager.ts';
 import { pinClientBuild, pinClientDependency } from './pin-client.ts';
 import { resolvePin } from './resolve-pin.ts';
@@ -10,6 +10,7 @@ type PinTargets = {
   readonly ref: string;
   readonly client: boolean;
   readonly deployer: boolean;
+  readonly dashboard: boolean;
 };
 
 type FileChange = {
@@ -65,13 +66,14 @@ const deployerChanges = (
 ];
 
 export const pin = async (
-  { ref, client, deployer }: PinTargets,
+  { ref, client, deployer, dashboard }: PinTargets,
   { files, listRemoteTag }: Pick<Ports, 'files' | 'listRemoteTag'>
 ): Promise<CliResult> => {
   const commit = await resolvePin({ ref, listRemoteTag });
   const changes = [
     ...(client ? clientChanges(files, commit) : []),
     ...(deployer ? deployerChanges(files, commit) : []),
+    ...(dashboard ? deployableChanges(files, { ...DASHBOARD, commit }) : []),
   ];
   changes.forEach(({ path, content }) => files.write(path, content));
   const paths = changes.map(({ path }) => path).join(', ');

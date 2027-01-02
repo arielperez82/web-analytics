@@ -1,5 +1,6 @@
 import { pinnedCommit, WORKSPACE } from './deployable.js';
 import { checkClient } from './doctor-client.js';
+import { checkDashboard } from './doctor-dashboard.js';
 import { checkDeployer } from './doctor-deployer.js';
 import { checkWorkspace } from './doctor-workspace.js';
 import { required } from './settings.js';
@@ -14,6 +15,9 @@ const checksOf = (subject, environment, { env, files, github, connect }) => {
     const trackerToken = env['TINYBIRD_TRACKER_TOKEN'];
     if (subject === 'deployer') {
         return checkDeployer({ files, github, environment });
+    }
+    if (subject === 'dashboard') {
+        return checkDashboard({ files, github, environment });
     }
     if (subject === 'workspace') {
         return checkWorkspace({
