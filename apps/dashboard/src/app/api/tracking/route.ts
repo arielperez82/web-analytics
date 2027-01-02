@@ -4,6 +4,7 @@ import {
   createUpstashSessionStore,
   handlePreflight,
   handleTracking,
+  parseClientIpHeader,
   parseSites,
   type TrackingDeps,
 } from "@web-analytics/ingest";
@@ -17,6 +18,7 @@ const buildDeps = (env: NodeJS.ProcessEnv): TrackingDeps => ({
     datasource: env.TRACKING_DATASOURCE ?? "analytics_events_landing",
   },
   secret: env.IDENTITY_SALT_SECRET ?? "",
+  clientIpHeader: parseClientIpHeader(env.TRACKING_CLIENT_IP_HEADER),
   sites: parseSites(env.TRACKING_ALLOWED_ORIGINS),
   store: createUpstashSessionStore({
     url: env.UPSTASH_REDIS_REST_URL ?? "",

@@ -24,6 +24,7 @@ const createFakeDeps = (
       datasource: "analytics_events",
     },
     secret: "salt-secret",
+    clientIpHeader: "x-forwarded-for",
     sites: [{ origin: "https://example.com", tenantId: "acme" }],
     store: createInMemorySessionStore(),
     now: () => Date.UTC(2026, 10, 10, 9, 0, 0),
@@ -153,6 +154,98 @@ describe("handleTracking anonymous events", () => {
   });
 });
 
+const visitorIdFor = async (
+  clientIpHeader: TrackingDeps["clientIpHeader"],
+  headers: Record<string, string>,
+): Promise<unknown> => {
+  const { deps, forwarded } = createFakeDeps({ clientIpHeader });
+  await handleTracking(post(anonymousEvent, headers), deps);
+  const payload = forwarded[0]?.body.payload as Record<string, unknown>;
+  return payload.visitor_id;
+};
+
+describe("handleTracking on a host that vouches for x-forwarded-for", () => {
+  it("gives a visitor the same id as before the header could be chosen", async () => {
+    expect(await visitorIdFor("x-forwarded-for", {})).toBe("4eee24eaefa02bb8");
+  });
+
+  it("tells visitors apart by the first address", async () => {
+    expect(
+      await visitorIdFor("x-forwarded-for", {
+        "x-forwarded-for": "198.51.100.9, 10.0.0.1",
+      }),
+    ).not.toBe(await visitorIdFor("x-forwarded-for", {}));
+  });
+
+  it("ignores a cf-connecting-ip, which anyone can send there", async () => {
+    expect(
+      await visitorIdFor("x-forwarded-for", {
+        "cf-connecting-ip": "198.51.100.9",
+      }),
+    ).toBe(await visitorIdFor("x-forwarded-for", {}));
+  });
+});
+
+describe("handleTracking on a host that vouches for cf-connecting-ip", () => {
+  const visitor = { "cf-connecting-ip": "203.0.113.7" };
+
+  it("cannot be made to split a visitor with a forged x-forwarded-for", async () => {
+    expect(
+      await visitorIdFor("cf-connecting-ip", {
+        ...visitor,
+        "x-forwarded-for": "198.51.100.9, 203.0.113.7",
+      }),
+    ).toBe(
+      await visitorIdFor("cf-connecting-ip", {
+        ...visitor,
+        "x-forwarded-for": "192.0.2.44, 203.0.113.7",
+      }),
+    );
+  });
+
+  it("cannot be made to merge two visitors with a forged x-forwarded-for", async () => {
+    const forged = { "x-forwarded-for": "198.51.100.9" };
+    expect(
+      await visitorIdFor("cf-connecting-ip", { ...visitor, ...forged }),
+    ).not.toBe(
+      await visitorIdFor("cf-connecting-ip", {
+        "cf-connecting-ip": "203.0.113.8",
+        ...forged,
+      }),
+    );
+  });
+
+  it.each([undefined, "", "  "])(
+    "drops an event without the address (%j), and never reads x-forwarded-for instead",
+    async (address) => {
+      const { deps, forwarded } = createFakeDeps({
+        clientIpHeader: "cf-connecting-ip",
+      });
+      const result = await handleTracking(
+        post(
+          anonymousEvent,
+          address === undefined ? {} : { "cf-connecting-ip": address },
+        ),
+        deps,
+      );
+      expect(result.status).toBe(502);
+      expect(forwarded).toHaveLength(0);
+    },
+  );
+
+  it("still passes on an event that carries its own ids, which needs no address", async () => {
+    const { deps, forwarded } = createFakeDeps({
+      clientIpHeader: "cf-connecting-ip",
+    });
+    const result = await handleTracking(
+      post({ ...anonymousEvent, payload: { id_mode: "persistent" } }),
+      deps,
+    );
+    expect(result.status).toBe(202);
+    expect(forwarded).toHaveLength(1);
+  });
+});
+
 describe("handleTracking client-identified events", () => {
   it("passes persistent events through without minting ids", async () => {
     const { deps, forwarded } = createFakeDeps();
@@ -188,6 +281,13 @@ describe("handleTracking fails closed", () => {
 
   it("returns 500 and never forwards when the salt secret is missing", async () => {
     const { deps, forwarded } = createFakeDeps({ secret: "" });
+    const result = await handleTracking(post(anonymousEvent), deps);
+    expect(result.status).toBe(500);
+    expect(forwarded).toHaveLength(0);
+  });
+
+  it("returns 500 and never forwards when the host names a header that is not known", async () => {
+    const { deps, forwarded } = createFakeDeps({ clientIpHeader: undefined });
     const result = await handleTracking(post(anonymousEvent), deps);
     expect(result.status).toBe(500);
     expect(forwarded).toHaveLength(0);
@@ -250,6 +350,7 @@ describe("handleTracking origin allowlist", () => {
 describe("handlePreflight", () => {
   it.each([
     ["the identity secret", { secret: "" }],
+    ["a known address header", { clientIpHeader: undefined }],
     [
       "the tinybird token",
       { tinybird: { host: "http://tb.test", token: "", datasource: "d" } },
