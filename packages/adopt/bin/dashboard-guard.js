@@ -1,0 +1,51 @@
+import { DASHBOARD, pinnedCommit } from './deployable.js';
+import { required } from './settings.js';
+import { ownerOf, readWorkerOf, settingProblems, workerTarget, } from './worker.js';
+const refuseOwner = (owner, { repo, takeOverFrom }) => {
+    if (owner.kind === 'none')
+        return undefined;
+    if (owner.kind === 'unmarked') {
+        return takeOverFrom === 'unmarked'
+            ? undefined
+            : 'This Worker is in use and is unmarked: nothing says which repo deployed it. ' +
+                'Use another name, or take over from "unmarked" if its owner agreed to have it replaced.';
+    }
+    return owner.repo === repo || owner.repo === takeOverFrom
+        ? undefined
+        : `${owner.repo} deployed this Worker, not ${repo}. Use another name, ` +
+            `or take over from "${owner.repo}" if its owner agreed.`;
+};
+const MAYBE_ANOTHER = 'If this Worker was not made for the dashboard, use another name: a deploy replaces it.';
+const refusalOf = (bindings, claim) => {
+    if (bindings === undefined) {
+        return ('There is no Worker of that name in the account. ' +
+            'Set its settings first, with wrangler secret put, which makes it.');
+    }
+    const owner = ownerOf(bindings);
+    const problems = settingProblems(bindings);
+    return (refuseOwner(owner, claim) ??
+        (problems.length === 0
+            ? undefined
+            : [...problems, ...(owner.kind === 'none' ? [MAYBE_ANOTHER] : [])].join(' ')));
+};
+const describe = (owner) => {
+    if (owner.kind === 'none')
+        return 'as its first deploy';
+    return owner.kind === 'unmarked'
+        ? 'over an unmarked Worker'
+        : `over what ${owner.repo} deployed at ${owner.commit}`;
+};
+export const guardDashboard = async ({ takeOverFrom }, { env, files, connect }) => {
+    const repo = required(env, 'GITHUB_REPOSITORY');
+    const commit = pinnedCommit(files, DASHBOARD);
+    const { account, worker, address } = workerTarget(env);
+    const bindings = await readWorkerOf(env, connect)();
+    const name = `Worker ${JSON.stringify(worker)} in account ${account}`;
+    const refusal = refusalOf(bindings, { repo, takeOverFrom });
+    if (refusal !== undefined)
+        throw new Error(`${name}: ${refusal}`);
+    return {
+        exitCode: 0,
+        output: `${name}: ${repo} may deploy ${commit} ${describe(ownerOf(bindings ?? []))}, to be opened at ${address}.\n`,
+    };
+};
