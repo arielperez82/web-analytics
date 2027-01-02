@@ -17,8 +17,8 @@ const chosenProject = (projects: readonly Project[], asked: readonly string[]): 
   if (asked.length > 1) return "Give one project";
   const [id] = asked;
   if (id === undefined || id === "") {
-    const configured = projects.filter(({ pasted }) => !pasted);
-    return configured.length === 1 ? configured[0] : "project is required";
+    const [only, ...others] = projects.filter(({ pasted }) => !pasted);
+    return only !== undefined && others.length === 0 ? only : "project is required";
   }
   return projects.find((project) => project.id === id) ?? (isPastedId(id) ? PASTED_PROJECT_ENDED : "Unknown project");
 };
